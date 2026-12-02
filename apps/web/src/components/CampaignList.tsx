@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Trophy,
-  ChevronRight,
-  Hash,
+  Send,
   Sparkles,
   AlertCircle,
   RefreshCw,
@@ -503,155 +502,202 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
           }
 
           // ------------------------------------------------------------------
-          // 3. DRAFT / OPEN TICKETING CAMPAIGN CARD
+          // 3. DRAFT / OPEN TICKETING CAMPAIGN CARD (Visual Showcase Layout)
           // ------------------------------------------------------------------
+          const availableCount = Math.max(0, total - sold);
+
           return (
             <div
               key={camp.id}
               onClick={() => handleCampaignClick(camp)}
-              className={`ticket-stub p-4 sm:p-5 cursor-pointer transition-all duration-200 group active:scale-[0.99] select-none ${
+              className={`group relative rounded-[28px] p-2.5 sm:p-3 cursor-pointer transition-all duration-200 active:scale-[0.99] select-none shadow-[0_18px_40px_rgba(0,0,0,0.55)] border ${
                 isDraft
-                  ? 'border-amber-500/35 hover:border-amber-400/60 bg-gradient-to-br from-[#13151f] via-[#11131b] to-[#1a160c]'
-                  : 'hover:border-fulus-green/50'
+                  ? 'bg-[#151520] border-amber-500/35 hover:border-amber-400/60'
+                  : 'bg-[#101824] border-[#213042] hover:border-emerald-500/45'
               }`}
             >
-              {/* Top Row: Trophy Icon + Prize + Price */}
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {camp.imageUrl ? (
-                    <img
-                      src={camp.imageUrl}
-                      alt={camp.prizeDescription || camp.title}
-                      loading="lazy"
-                      decoding="async"
-                      width={48}
-                      height={48}
-                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl object-cover border shadow-sm shrink-0 transition-opacity duration-300 ${
-                        isDraft
-                          ? 'border-amber-500/30 shadow-amber-500/10 bg-[#1c180f]'
-                          : 'border-[#123c2a] shadow-[#00d26a]/20 bg-[#0c251b]'
-                      }`}
-                    />
-                  ) : (
-                    <div
-                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center shrink-0 border ${
-                        isDraft
-                          ? 'bg-amber-500/15 border-amber-500/30 text-amber-400 shadow-sm shadow-amber-500/10'
-                          : 'fulus-icon-box-green shadow-sm shadow-[#00d26a]/20'
-                      }`}
-                    >
-                      <Trophy className={`w-5 h-5 sm:w-6 sm:h-6 ${isDraft ? 'text-amber-400' : 'text-[#00d26a]'}`} />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight truncate font-display">
-                        {camp.prizeDescription}
-                      </h3>
-                      {isDraft && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider shrink-0 animate-pulse">
-                          <Sparkles className="w-3 h-3 text-amber-300" />
-                          <span>{t('comingSoonBadge')}</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs sm:text-sm text-fulus-muted font-medium mt-0.5 truncate">{camp.title}</p>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
+              {/* Upper Visual Showcase Frame */}
+              <div className="relative h-44 sm:h-52 w-full rounded-[22px] overflow-hidden bg-[#0a131d]">
+                {camp.imageUrl ? (
+                  <img
+                    src={camp.imageUrl}
+                    alt={camp.prizeDescription || camp.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                ) : (
                   <div
-                    className={`px-3 py-1.5 rounded-xl border shadow-sm ${
+                    className={`w-full h-full relative flex items-center justify-center ${
                       isDraft
-                        ? 'bg-amber-500/10 border-amber-500/30'
-                        : 'bg-[#0c251b] border-[#123c2a]'
+                        ? 'bg-gradient-to-br from-[#231b0e] via-[#121622] to-[#1a1426]'
+                        : 'bg-gradient-to-br from-[#0c2d20] via-[#0c1a28] to-[#10261e]'
                     }`}
                   >
-                    <span
-                      className={`text-sm sm:text-base font-black tracking-tight font-mono ${
-                        isDraft ? 'text-amber-300' : 'text-fulus-green'
+                    <div
+                      className={`w-28 h-28 rounded-full blur-2xl opacity-50 ${
+                        isDraft ? 'bg-amber-500/30' : 'bg-[#00d26a]/30'
+                      }`}
+                    />
+                    <div
+                      className={`relative w-16 h-16 rounded-2xl flex items-center justify-center border backdrop-blur-sm shadow-xl ${
+                        isDraft
+                          ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                          : 'bg-[#00d26a]/15 border-[#00d26a]/35 text-[#00d26a]'
                       }`}
                     >
-                      +{priceEtb}{' '}
-                      <span className="text-xs font-semibold text-fulus-muted">ETB</span>
+                      <Trophy className="w-8 h-8" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom Gradient Scrim for Crisp Typography */}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10" />
+
+                {/* Top-Left Live / Coming Soon Pill */}
+                <div className="absolute top-3 left-3 z-10">
+                  {isDraft ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <span>{t('comingSoonBadge')}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md border border-emerald-400/30 text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#00d26a] animate-pulse" />
+                      <span>LIVE</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Bottom Overlay: Prize + Title (Left) & Frosted Price Pill (Right) */}
+                <div className="absolute inset-x-0 bottom-0 z-10 p-3.5 sm:p-4 flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black text-white leading-tight truncate font-display drop-shadow-sm">
+                      {camp.prizeDescription}
+                    </h3>
+                    <p className="text-xs text-slate-200/90 font-medium truncate mt-0.5 drop-shadow-sm">
+                      {camp.title}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-lg ${
+                      isDraft
+                        ? 'bg-amber-500/20 border-amber-300/35 text-amber-100'
+                        : 'bg-white/15 border-white/25 text-white'
+                    }`}
+                  >
+                    <span className="text-xs sm:text-sm font-black tracking-tight font-mono">
+                      {priceEtb} <span className="text-[10px] font-bold opacity-85">ETB</span>
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Middle Row: Progress Bar (OPEN) or Pre-Launch Notice (DRAFT) */}
-              {isDraft ? (
-                <div className="space-y-1.5 pt-1 mb-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-amber-300/90 text-xs flex items-center gap-1.5 font-mono font-medium">
-                      <Clock className="w-3.5 h-3.5 text-amber-400" />
-                      {t('comingSoonSubtitle')}
-                    </span>
-                    <span className="text-amber-400 font-bold text-xs font-mono">
-                      {total.toLocaleString()} tickets
-                    </span>
+              {/* Lower Recessed Info Tray */}
+              <div
+                className={`mt-2.5 rounded-[20px] px-3.5 py-3 border shadow-inner flex items-center justify-between gap-3 ${
+                  isDraft
+                    ? 'bg-[#101019] border-amber-500/20'
+                    : 'bg-[#0a1018]/95 border-[#1c293a]'
+                }`}
+              >
+                {/* Left Details + Thin Progress Line + 3-Column Metrics */}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-xs sm:text-[13px] font-extrabold truncate ${
+                          isDraft ? 'text-amber-300' : 'text-white'
+                        }`}
+                      >
+                        {isDraft ? t('comingSoonSubtitle') : t('viewCampaign')}
+                      </span>
+                      <span
+                        className={`text-[11px] font-black font-mono shrink-0 ${
+                          isDraft ? 'text-amber-400' : 'text-[#00d26a]'
+                        }`}
+                      >
+                        {isDraft ? `${total.toLocaleString()} tix` : `${percentage}%`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">
+                      {camp.description?.trim() || `Range #${camp.numberStart} – #${camp.numberEnd}`}
+                    </p>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#1b1710] overflow-hidden border border-amber-500/20">
+
+                  {/* Thin Progress Divider */}
+                  <div
+                    className={`w-full h-1.5 rounded-full overflow-hidden ${
+                      isDraft ? 'bg-[#1f1910]' : 'bg-[#172130]'
+                    }`}
+                  >
                     <div
-                      className="h-full bg-gradient-to-r from-amber-500/50 via-amber-400 to-amber-500/50 rounded-full animate-pulse"
-                      style={{ width: '100%' }}
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isDraft
+                          ? 'bg-gradient-to-r from-amber-500/60 via-amber-400 to-amber-500/60 animate-pulse'
+                          : 'bg-gradient-to-r from-[#00d26a] to-[#10b981]'
+                      }`}
+                      style={{ width: isDraft ? '100%' : `${percentage}%` }}
                     />
                   </div>
-                </div>
-              ) : (
-                <div className="space-y-1.5 pt-1 mb-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-fulus-dim text-xs flex items-center gap-1 font-mono font-medium">
-                      <Hash className="w-3.5 h-3.5 text-[#00d26a]" />
-                      {sold} / {total} tickets sold
-                    </span>
-                    <span className="text-fulus-green font-bold text-xs font-mono">
-                      {percentage}%
-                    </span>
+
+                  {/* Clean 3-Column Metrics Strip */}
+                  <div className="grid grid-cols-3 gap-2 pt-0.5">
+                    <div className="min-w-0">
+                      <span className="block text-xs font-extrabold text-white font-mono truncate">
+                        {isDraft ? total.toLocaleString() : `${sold}/${total}`}
+                      </span>
+                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
+                        {isDraft ? 'Total Pool' : 'Tickets Sold'}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span
+                        className={`block text-xs font-extrabold font-mono truncate ${
+                          isDraft ? 'text-amber-300' : 'text-[#00d26a]'
+                        }`}
+                      >
+                        {isDraft ? `#${camp.numberStart}–#${camp.numberEnd}` : availableCount.toLocaleString()}
+                      </span>
+                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
+                        {isDraft ? 'Range' : 'Tickets Left'}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-xs font-extrabold text-slate-200 font-mono truncate">
+                        Max {camp.maxNumbersPerPurchase}
+                      </span>
+                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
+                        Per Buy
+                      </span>
+                    </div>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-[#151c27] overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#00d26a] to-[#10b981] rounded-full transition-all duration-500"
-                      style={{ width: `${percentage}%` }}
-                    />
-                  </div>
                 </div>
-              )}
 
-              {/* Perforated divider */}
-              <div className="ticket-notch-divider" />
-
-              {/* Bottom Row: Max limit & Thumb-friendly CTA */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1">
-                <span className="text-xs text-fulus-muted flex items-center gap-1 font-medium">
-                  <span>Max {camp.maxNumbersPerPurchase} tickets per buy</span>
-                </span>
-
-                {isDraft ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCampaignClick(camp);
-                    }}
-                    className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 active:scale-95 transition-all"
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{t('comingSoon')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCampaignClick(camp);
-                    }}
-                    className="fulus-btn-primary w-full sm:w-auto py-2.5 px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-md shadow-[#00d26a]/20"
-                  >
-                    <span>{t('viewCampaign')}</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                {/* Right Raised Circular Action Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCampaignClick(camp);
+                  }}
+                  aria-label={isDraft ? t('comingSoon') : t('viewCampaign')}
+                  title={isDraft ? t('comingSoon') : t('viewCampaign')}
+                  className={`w-12 h-12 rounded-full shrink-0 flex items-center justify-center transition-all duration-200 active:scale-90 border ${
+                    isDraft
+                      ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-105'
+                      : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-105'
+                  }`}
+                >
+                  {isDraft ? (
+                    <Clock className="w-5 h-5 stroke-[2.4]" />
+                  ) : (
+                    <Send className="w-5 h-5 stroke-[2.3] -translate-x-[1px] translate-y-[1px]" />
+                  )}
+                </button>
               </div>
             </div>
           );
