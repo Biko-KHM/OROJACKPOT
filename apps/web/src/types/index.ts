@@ -383,6 +383,8 @@ export interface PlatformSettings {
   maintenanceMode: boolean;
   customerSupportTelegram: string;
   telegramChannelId?: string;
+  autoDeleteJoinLeave?: boolean;
+  autoDeleteLinks?: boolean;
 }
 
 export interface TestChannelResult {

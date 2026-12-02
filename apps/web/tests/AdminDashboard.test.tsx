@@ -383,6 +383,78 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     });
   });
 
+  it('5b. Group Moderation Toggles: clicking instant switches updates settings immediately via PATCH', async () => {
+    const patchCalls: Array<Record<string, unknown>> = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/settings') && options?.method === 'PATCH') {
+        const body = JSON.parse(String(options.body || '{}')) as Record<string, unknown>;
+        patchCalls.push(body);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+            autoDeleteLinks: body.autoDeleteLinks ?? true,
+            autoDeleteJoinLeave: body.autoDeleteJoinLeave ?? true,
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+            autoDeleteLinks: true,
+            autoDeleteJoinLeave: true,
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/users')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<SettingsView currentAdmin={mockSuperadmin} />);
+
+    const linkSwitch = await screen.findByRole('switch', {
+      name: /Toggle Auto-Delete Member Spam Links/i,
+    });
+    const joinLeaveSwitch = await screen.findByRole('switch', {
+      name: /Toggle Auto-Delete Join and Leave Notices/i,
+    });
+
+    expect(linkSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(joinLeaveSwitch).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(linkSwitch);
+    await waitFor(() => {
+      expect(patchCalls.some((p) => p.autoDeleteLinks === false)).toBe(true);
+      expect(linkSwitch).toHaveAttribute('aria-checked', 'false');
+    });
+
+    fireEvent.click(joinLeaveSwitch);
+    await waitFor(() => {
+      expect(patchCalls.some((p) => p.autoDeleteJoinLeave === false)).toBe(true);
+      expect(joinLeaveSwitch).toHaveAttribute('aria-checked', 'false');
+    });
+  });
+
   it('6. Sidebar navigation: clicking every sidebar button routes to its specified view for Superadmin and Coordinator', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       const urlStr = url.toString();

@@ -23,6 +23,9 @@ import {
   Eye,
   EyeOff,
   Power,
+  ShieldAlert,
+  Link2Off,
+  UserMinus,
 } from 'lucide-react';
 import { api } from '../../api/client.js';
 import { AdminUser, AdminTeamMember, PlatformSettings, TestChannelResult } from '../../types/index.js';
@@ -42,7 +45,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     maintenanceMode: false,
     customerSupportTelegram: '@EthiopianLotterySupport',
     telegramChannelId: '',
+    autoDeleteJoinLeave: true,
+    autoDeleteLinks: true,
   });
+  const [togglingModerationKey, setTogglingModerationKey] = useState<
+    'autoDeleteJoinLeave' | 'autoDeleteLinks' | null
+  >(null);
 
   const [isTestingChannel, setIsTestingChannel] = useState(false);
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
@@ -93,7 +101,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         api.getAdminSettings({ forceRefresh: !silent }),
         api.getAdminUsers({ forceRefresh: !silent }),
       ]);
-      setSettings(settingsData);
+      setSettings({
+        autoDeleteJoinLeave: true,
+        autoDeleteLinks: true,
+        ...settingsData,
+      });
       setUsers(usersData);
       setIsDataLoaded(true);
     } catch (err: unknown) {
@@ -123,6 +135,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       alert(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setIsSavingSettings(false);
+    }
+  };
+
+  const handleInstantModerationToggle = async (key: 'autoDeleteJoinLeave' | 'autoDeleteLinks') => {
+    if (!isSuperadmin || togglingModerationKey) return;
+    const currentVal = settings[key] !== false;
+    const nextVal = !currentVal;
+    const previousSettings = settings;
+
+    // Optimistic immediate UI feedback
+    setSettings({ ...settings, [key]: nextVal });
+    setTogglingModerationKey(key);
+    setActionSuccess(null);
+
+    try {
+      const updated = await api.updateAdminSettings({ [key]: nextVal });
+      setSettings((prev) => ({ ...prev, ...updated }));
+      const label =
+        key === 'autoDeleteLinks'
+          ? 'Group Spam/Link Auto-Deletion'
+          : 'Group Join/Leave Message Auto-Deletion';
+      setActionSuccess(`${label} turned ${nextVal ? 'ON' : 'OFF'} — active immediately.`);
+    } catch (err) {
+      setSettings(previousSettings);
+      alert(err instanceof Error ? err.message : 'Failed to update moderation setting');
+    } finally {
+      setTogglingModerationKey(null);
     }
   };
 
@@ -477,6 +516,98 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Telegram Group Auto-Moderation (Instant ON/OFF Switches) */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 md:col-span-2 shadow-inner">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs sm:text-sm font-black text-white">
+                    Telegram Group Auto-Moderation
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-950 text-emerald-400 border border-emerald-800/60">
+                    Instant Effect
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Requires bot promoted to Admin with Delete Messages permission in group
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {/* Auto-Delete Member Links Toggle */}
+                <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800/90 flex items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Link2Off className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="text-xs font-extrabold text-white">
+                        Auto-Delete Member Spam Links
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      Deletes URLs, invite links, and edited link spam sent by non-admin members. Admins remain exempt.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.autoDeleteLinks !== false}
+                    aria-label="Toggle Auto-Delete Member Spam Links"
+                    disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteLinks'}
+                    onClick={() => void handleInstantModerationToggle('autoDeleteLinks')}
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-extrabold text-xs border transition-all active:scale-95 disabled:opacity-50 ${
+                      settings.autoDeleteLinks !== false
+                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40 shadow-sm shadow-emerald-500/10'
+                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {togglingModerationKey === 'autoDeleteLinks' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Power className="w-3.5 h-3.5" />
+                    )}
+                    <span>{settings.autoDeleteLinks !== false ? 'ON' : 'OFF'}</span>
+                  </button>
+                </div>
+
+                {/* Auto-Delete Join / Leave Service Messages Toggle */}
+                <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800/90 flex items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <UserMinus className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span className="text-xs font-extrabold text-white">
+                        Auto-Delete Join & Leave Notices
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      Automatically removes &ldquo;joined the group&rdquo; and &ldquo;left the group&rdquo; system notifications to keep chat clean.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.autoDeleteJoinLeave !== false}
+                    aria-label="Toggle Auto-Delete Join and Leave Notices"
+                    disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteJoinLeave'}
+                    onClick={() => void handleInstantModerationToggle('autoDeleteJoinLeave')}
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-extrabold text-xs border transition-all active:scale-95 disabled:opacity-50 ${
+                      settings.autoDeleteJoinLeave !== false
+                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40 shadow-sm shadow-emerald-500/10'
+                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {togglingModerationKey === 'autoDeleteJoinLeave' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Power className="w-3.5 h-3.5" />
+                    )}
+                    <span>{settings.autoDeleteJoinLeave !== false ? 'ON' : 'OFF'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -266,5 +266,7 @@ export const CACHE_KEYS = {
   USER_PROFILE: (id: string) => `cache:user:${id}`,
   ACTIVE_HOLD: (userId: string) => `session:user:${userId}:active_hold`,
   BOT_DEDUP: (updateId: number | string) => `bot:dedup:${updateId}`,
+  TG_CHAT_ADMIN: (chatId: string | number | bigint, userId: string | number | bigint) =>
+    `tg:chat-admin:${chatId.toString()}:${userId.toString()}`,
   PLATFORM_SETTINGS: 'cache:platform_settings',
 } as const;

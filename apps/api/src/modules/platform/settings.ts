@@ -11,6 +11,8 @@ export interface PlatformSettingsState {
   maintenanceMode?: boolean;
   customerSupportTelegram?: string;
   telegramChannelId?: string;
+  autoDeleteJoinLeave?: boolean;
+  autoDeleteLinks?: boolean;
 }
 
 let platformSettings: PlatformSettingsState = {
@@ -20,6 +22,8 @@ let platformSettings: PlatformSettingsState = {
   maintenanceMode: false,
   customerSupportTelegram: '@orojackpotsupport',
   telegramChannelId: config.TELEGRAM_CHANNEL_ID || '',
+  autoDeleteJoinLeave: true,
+  autoDeleteLinks: true,
 };
 
 let cachedBotUsername: string | null = null;

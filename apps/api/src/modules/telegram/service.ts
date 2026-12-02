@@ -3,7 +3,7 @@ import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 import { getTelegramClient } from './client.js';
-import { getPlatformTelegramChannelId } from '../platform/settings.js';
+import { getPlatformTelegramChannelId, getPlatformSettings } from '../platform/settings.js';
 import {
   approvePaymentSubmission,
   rejectPaymentSubmission,
@@ -45,6 +45,13 @@ export interface TelegramMessage {
   caption?: string;
   entities?: TelegramMessageEntity[];
   caption_entities?: TelegramMessageEntity[];
+  is_automatic_forward?: boolean;
+  link_preview_options?: {
+    url?: string;
+  };
+  reply_markup?: {
+    inline_keyboard?: Array<Array<{ text?: string; url?: string }>>;
+  };
   new_chat_members?: TelegramUser[];
   new_chat_participant?: TelegramUser;
   new_chat_member?: TelegramUser;
@@ -73,10 +80,21 @@ export interface TelegramCallbackQuery {
   data?: string;
 }
 
+export interface TelegramChatMemberUpdated {
+  chat: TelegramChat;
+  from: TelegramUser;
+  date: number;
+  old_chat_member?: { user: TelegramUser; status: string };
+  new_chat_member?: { user: TelegramUser; status: string };
+}
+
 export interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
+  edited_message?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
+  chat_member?: TelegramChatMemberUpdated;
+  my_chat_member?: TelegramChatMemberUpdated;
 }
 
 export interface ItemSnapshot {
@@ -100,6 +118,73 @@ class TelegramUpdateDeduplicator {
 }
 
 export const updateDeduplicator = new TelegramUpdateDeduplicator();
+
+const LINK_PROTOCOL_REGEX = /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/|telegram\.dog\/|tg:\/\/)[^\s]+/i;
+const BARE_DOMAIN_REGEX =
+  /(?:^|[\s(<\[])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|me|gg|ly|co|info|biz|xyz|top|vip|bet|club|online|site|app|tv|cc|tk|ml|ga|cf|gq|pro|click|link|shop|win|live)(?:\/[^\s]*)?(?=$|[\s)>\].,!?;:])/i;
+
+/**
+ * Clears cached group admin/member role lookups used by anti-link moderation.
+ */
+export async function clearModerationCache(): Promise<void> {
+  await cache.delPattern('tg:chat-admin:*');
+}
+
+/**
+ * Fast, zero-I/O check determining whether a Telegram message contains any URL,
+ * Telegram invite link, hyperlink entity, link preview, or inline URL button.
+ */
+export function containsLink(msg: TelegramMessage): boolean {
+  const entities = [...(msg.entities || []), ...(msg.caption_entities || [])];
+  if (entities.some((e) => e.type === 'url' || e.type === 'text_link')) {
+    return true;
+  }
+
+  if (msg.link_preview_options?.url) {
+    return true;
+  }
+
+  const keyboard = msg.reply_markup?.inline_keyboard;
+  if (Array.isArray(keyboard)) {
+    for (const row of keyboard) {
+      if (Array.isArray(row) && row.some((btn) => Boolean(btn.url))) {
+        return true;
+      }
+    }
+  }
+
+  const textToScan = `${msg.text || ''} ${msg.caption || ''}`.trim();
+  if (!textToScan) {
+    return false;
+  }
+
+  return LINK_PROTOCOL_REGEX.test(textToScan) || BARE_DOMAIN_REGEX.test(textToScan);
+}
+
+/**
+ * Checks if a user is a creator/administrator of a Telegram group, caching the
+ * result for 60 seconds so burst spam floods do not trigger repeated getChatMember calls.
+ */
+async function isChatAdminCached(
+  chatId: string | number | bigint,
+  userId: number | bigint,
+): Promise<boolean> {
+  const cacheKey = CACHE_KEYS.TG_CHAT_ADMIN(chatId, userId);
+  const cachedRole = await cache.get<string>(cacheKey);
+  if (cachedRole === 'ADMIN') return true;
+  if (cachedRole === 'MEMBER') return false;
+
+  try {
+    const client = getTelegramClient();
+    const member = await client.getChatMember(chatId, userId);
+    const isAdmin = member.status === 'creator' || member.status === 'administrator';
+    await cache.set(cacheKey, isAdmin ? 'ADMIN' : 'MEMBER', 60);
+    return isAdmin;
+  } catch {
+    // Do not cache transient network/API failures
+    return false;
+  }
+}
 
 /**
  * Helper to build an ASCII visual progress bar.
@@ -515,64 +600,72 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     return { ok: true, status: 'CALLBACK_HANDLED' };
   }
 
-  // 2. Group / Channel Moderation: Autodelete Join/Leave Service Messages & Unauthorized Links
-  if (update.message) {
-    const msg = update.message;
-    const chatType = msg.chat.type;
+  // 2a. Keep cached group admin role status in sync when Telegram sends chat_member updates
+  const memberEvent = update.chat_member || update.my_chat_member;
+  if (memberEvent?.chat?.id && memberEvent.new_chat_member?.user?.id) {
+    await cache.del(
+      CACHE_KEYS.TG_CHAT_ADMIN(memberEvent.chat.id, memberEvent.new_chat_member.user.id),
+    );
+  }
+
+  // 2b. Group / Channel Moderation: Autodelete Join/Leave Service Messages & Unauthorized Links
+  // Inspect both new messages and edited messages so spammers cannot bypass link filtering by editing.
+  const moderatedMsg = update.message || update.edited_message;
+  if (moderatedMsg) {
+    const chatType = moderatedMsg.chat?.type;
     const isGroupOrChannel =
       chatType === 'group' || chatType === 'supergroup' || chatType === 'channel';
+    const settings = getPlatformSettings();
 
     // A. Autodelete user join and leave service notifications in groups and channels
     const isServiceJoinLeave = Boolean(
-      (msg.new_chat_members && msg.new_chat_members.length > 0) ||
-      msg.new_chat_participant ||
-      msg.new_chat_member ||
-      msg.left_chat_member ||
-      msg.left_chat_participant
+      (moderatedMsg.new_chat_members && moderatedMsg.new_chat_members.length > 0) ||
+      moderatedMsg.new_chat_participant ||
+      moderatedMsg.new_chat_member ||
+      moderatedMsg.left_chat_member ||
+      moderatedMsg.left_chat_participant
     );
 
     if (isServiceJoinLeave) {
+      if (settings.autoDeleteJoinLeave === false) {
+        return { ok: true, status: 'SERVICE_JOIN_LEAVE_DISABLED' };
+      }
       logger.info(
-        { chatId: msg.chat.id, messageId: msg.message_id },
+        { chatId: moderatedMsg.chat.id, messageId: moderatedMsg.message_id },
         'Autodeleting user join/leave service message in group/channel',
       );
-      await client.deleteMessage(msg.chat.id, msg.message_id);
+      await client.deleteMessage(moderatedMsg.chat.id, moderatedMsg.message_id);
       return { ok: true, status: 'SERVICE_JOIN_LEAVE_DELETED' };
     }
 
     // B. Autodelete messages containing links in groups/channels when sent by non-administrators
-    if (isGroupOrChannel) {
-      const entities = [...(msg.entities || []), ...(msg.caption_entities || [])];
-      const hasUrlEntity = entities.some(
-        (e) => e.type === 'url' || e.type === 'text_link',
-      );
-      const textToScan = `${msg.text || ''} ${msg.caption || ''}`;
-      const hasUrlText = /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/|tg:\/\/)[^\s]+/i.test(textToScan);
+    if (isGroupOrChannel && settings.autoDeleteLinks !== false && containsLink(moderatedMsg)) {
+      let isSenderAdmin = false;
 
-      if (hasUrlEntity || hasUrlText) {
-        let isSenderAdmin = false;
-        // Allow messages sent directly by the channel itself
-        if (msg.sender_chat && String(msg.sender_chat.id) === String(msg.chat.id)) {
-          isSenderAdmin = true;
-        } else if (msg.from) {
-          try {
-            const member = await client.getChatMember(msg.chat.id, msg.from.id);
-            if (member.status === 'creator' || member.status === 'administrator') {
-              isSenderAdmin = true;
-            }
-          } catch {
-            isSenderAdmin = false;
-          }
-        }
+      // Allow anonymous group admins, channel posts, and linked-channel automatic forwards
+      if (
+        (moderatedMsg.sender_chat &&
+          String(moderatedMsg.sender_chat.id) === String(moderatedMsg.chat.id)) ||
+        moderatedMsg.is_automatic_forward === true ||
+        moderatedMsg.from?.id === 777000
+      ) {
+        isSenderAdmin = true;
+      } else if (moderatedMsg.from) {
+        isSenderAdmin = await isChatAdminCached(moderatedMsg.chat.id, moderatedMsg.from.id);
+      }
 
-        if (!isSenderAdmin) {
-          logger.info(
-            { chatId: msg.chat.id, messageId: msg.message_id, from: msg.from?.id },
-            'Autodeleting unauthorized link message in group/channel',
-          );
-          await client.deleteMessage(msg.chat.id, msg.message_id);
-          return { ok: true, status: 'UNAUTHORIZED_LINK_DELETED' };
-        }
+      if (!isSenderAdmin) {
+        logger.info(
+          {
+            chatId: moderatedMsg.chat.id,
+            messageId: moderatedMsg.message_id,
+            from: moderatedMsg.from?.id,
+            edited: Boolean(update.edited_message),
+          },
+          'Autodeleting unauthorized link message in group/channel',
+        );
+        await client.deleteMessage(moderatedMsg.chat.id, moderatedMsg.message_id);
+        return { ok: true, status: 'UNAUTHORIZED_LINK_DELETED' };
       }
     }
   }
@@ -737,11 +830,11 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     await client.sendMessage(
       chatId,
       `✅ <b>Payment Receipt Registered!</b>\n\n` +
-        `🏆 <b>Campaign:</b> ${pendingReservation.lottery.title}\n` +
-        `🔢 <b>Selected Numbers (${pendingReservation.ticketCount}):</b> [ ${numbersList} ]\n` +
-        `💰 <b>Amount:</b> ${amountFormatted} ETB\n` +
-        `⏳ <b>Status:</b> <i>Pending Verification</i>\n\n` +
-        `<i>Your payment proof has been attached and will be verified by our team. You'll receive a confirmation notification here once approved!</i>`,
+      `🏆 <b>Campaign:</b> ${pendingReservation.lottery.title}\n` +
+      `🔢 <b>Selected Numbers (${pendingReservation.ticketCount}):</b> [ ${numbersList} ]\n` +
+      `💰 <b>Amount:</b> ${amountFormatted} ETB\n` +
+      `⏳ <b>Status:</b> <i>Pending Verification</i>\n\n` +
+      `<i>Your payment proof has been attached and will be verified by our team. You'll receive a confirmation notification here once approved!</i>`,
     );
 
     return { ok: true, status: 'PAYMENT_RECEIPT_ATTACHED' };
@@ -868,7 +961,7 @@ export async function updateChannelProgressPost(
         return { success: false, channelConfigured: false };
       }
       logger.warn({ err, lotteryId }, 'Existing channel post could not be edited; recreating fresh message');
-      await prisma.channelPost.delete({ where: { id: existingPost.id } }).catch(() => {});
+      await prisma.channelPost.delete({ where: { id: existingPost.id } }).catch(() => { });
       // Fall through to initial post
     }
   }
