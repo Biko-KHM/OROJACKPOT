@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
   RefreshCw,
@@ -17,7 +17,7 @@ import {
   RotateCcw,
   User,
 } from 'lucide-react';
-import { api } from '../../api/client.js';
+import { api, peekCached } from '../../api/client.js';
 import { AdminLottery, NumberInventoryItem, NumberStatus } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
@@ -30,10 +30,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   initialLotteryId,
   initialLotteryTitle: _initialLotteryTitle,
 }) => {
-  const [campaigns, setCampaigns] = useState<AdminLottery[]>([]);
-  const [selectedLotteryId, setSelectedLotteryId] = useState<string>(initialLotteryId || '');
-  const [inventory, setInventory] = useState<NumberInventoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const cachedCampaigns = peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [];
+  const defaultLotteryId = initialLotteryId || cachedCampaigns[0]?.id || '';
+  const initialCachedInventory = defaultLotteryId
+    ? peekCached<NumberInventoryItem[]>(`admin_inventory_${defaultLotteryId}_ALL_`) ?? []
+    : [];
+
+  const [campaigns, setCampaigns] = useState<AdminLottery[]>(cachedCampaigns);
+  const [selectedLotteryId, setSelectedLotteryId] = useState<string>(defaultLotteryId);
+  const [rawInventory, setRawInventory] = useState<NumberInventoryItem[]>(initialCachedInventory);
+  const [isLoading, setIsLoading] = useState(
+    Boolean(defaultLotteryId && initialCachedInventory.length === 0),
+  );
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchNumber, setSearchNumber] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -62,45 +70,72 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     }
   }, [initialLotteryId]);
 
-  // Load campaigns list for selector
-  const loadCampaigns = useCallback(async () => {
+  // Load campaigns list for selector once (cached via SWR, never loops on selection change)
+  const loadCampaigns = useCallback(async (forceRefresh = false) => {
     try {
-      const data = await api.getAdminLotteries(undefined, { forceRefresh: true });
+      const data = await api.getAdminLotteries(undefined, { forceRefresh });
       const list = Array.isArray(data) ? data : [];
       setCampaigns(list);
-      if (!selectedLotteryId && list.length > 0) {
-        setSelectedLotteryId(initialLotteryId || list[0].id);
+      if (list.length > 0) {
+        setSelectedLotteryId((prev) => prev || initialLotteryId || list[0].id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load campaigns');
     }
-  }, [initialLotteryId, selectedLotteryId]);
+  }, [initialLotteryId]);
 
   useEffect(() => {
-    void loadCampaigns();
+    void loadCampaigns(false);
   }, [loadCampaigns]);
 
-  const fetchInventory = useCallback(async () => {
+  const fetchInventory = useCallback(async (forceRefresh = false) => {
     if (!selectedLotteryId) return;
-    setIsLoading(true);
+    const cached = !forceRefresh
+      ? peekCached<NumberInventoryItem[]>(`admin_inventory_${selectedLotteryId}_ALL_`)
+      : null;
+
+    if (cached) {
+      setRawInventory(cached);
+      setIsLoading(false);
+    } else if (forceRefresh || rawInventory.length === 0) {
+      setIsLoading(true);
+    }
+
     setError(null);
     try {
-      const searchVal = searchNumber.trim() ? parseInt(searchNumber.trim(), 10) : undefined;
-      const statusVal = statusFilter !== 'ALL' ? (statusFilter as NumberStatus) : undefined;
-      const data = await api.getLotteryInventory(selectedLotteryId, statusVal, searchVal);
-      setInventory(Array.isArray(data) ? data : []);
+      const data = await api.getLotteryInventory(selectedLotteryId, undefined, undefined, {
+        forceRefresh,
+      });
+      setRawInventory(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load number inventory');
+      if (!cached) {
+        setError(err instanceof Error ? err.message : 'Failed to load number inventory');
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [selectedLotteryId, statusFilter, searchNumber]);
+  }, [selectedLotteryId]);
 
   useEffect(() => {
     if (selectedLotteryId) {
-      void fetchInventory();
+      void fetchInventory(false);
     }
   }, [selectedLotteryId, fetchInventory]);
+
+  // Client-side instant filtering (0ms status/search filtering without extra network round-trips)
+  const inventory = useMemo(() => {
+    const trimmed = searchNumber.trim();
+    const searchVal = trimmed ? parseInt(trimmed, 10) : undefined;
+    return rawInventory.filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== (statusFilter as NumberStatus)) {
+        return false;
+      }
+      if (searchVal !== undefined && !isNaN(searchVal) && item.numberValue !== searchVal) {
+        return false;
+      }
+      return true;
+    });
+  }, [rawInventory, statusFilter, searchNumber]);
 
   // Reset to first page when campaign, filters, or page size change
   useEffect(() => {
@@ -182,7 +217,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       setSelectedItemForReserve(null);
 
       // Refresh both inventory & campaigns so progress bar and stats update
-      await Promise.all([fetchInventory(), loadCampaigns()]);
+      await Promise.all([fetchInventory(true), loadCampaigns(true)]);
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed to reserve number');
     } finally {
@@ -204,7 +239,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       await api.manualReleaseNumber(selectedLotteryId, selectedItemForRelease.numberValue);
       setSuccessToast(`Ticket #${selectedItemForRelease.numberValue} has been released back to AVAILABLE.`);
       setSelectedItemForRelease(null);
-      await Promise.all([fetchInventory(), loadCampaigns()]);
+      await Promise.all([fetchInventory(true), loadCampaigns(true)]);
     } catch (err) {
       setReleaseError(err instanceof Error ? err.message : 'Failed to release number');
     } finally {
@@ -264,7 +299,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </p>
         </div>
         <button
-          onClick={() => void fetchInventory()}
+          onClick={() => void fetchInventory(true)}
           disabled={isLoading || !selectedLotteryId}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors self-start sm:self-auto"
         >

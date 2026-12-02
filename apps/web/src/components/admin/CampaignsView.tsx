@@ -27,7 +27,7 @@ import {
   ExternalLink,
   Radio,
 } from 'lucide-react';
-import { api, ApiError } from '../../api/client.js';
+import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { compressImageFile } from '../../utils/imageCompressor.js';
@@ -42,8 +42,12 @@ const isImageFileType = (file: File): boolean => {
 };
 
 export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory }) => {
-  const [campaigns, setCampaigns] = useState<AdminLottery[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [campaigns, setCampaigns] = useState<AdminLottery[]>(
+    () => peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [],
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => (peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? []).length === 0,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -402,14 +406,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     }
   };
 
-  const fetchCampaigns = useCallback(async (silent = false) => {
-    if (!silent && campaigns.length === 0) {
+  const fetchCampaigns = useCallback(async (useCache = false) => {
+    if (!useCache && campaigns.length === 0) {
       setIsLoading(true);
-    } else {
+    } else if (!useCache) {
       setIsRefreshing(true);
     }
     try {
-      const data = await api.getAdminLotteries(undefined, { forceRefresh: !silent });
+      const data = await api.getAdminLotteries(undefined, { forceRefresh: !useCache });
       setCampaigns(Array.isArray(data) ? data : []);
       setError(null);
     } catch (err: unknown) {
@@ -423,7 +427,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   }, [campaigns.length]);
 
   useEffect(() => {
-    void fetchCampaigns(campaigns.length > 0);
+    void fetchCampaigns(true);
   }, []);
 
   const handlePublish = async (id: string) => {

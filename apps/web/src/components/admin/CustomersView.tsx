@@ -20,7 +20,7 @@ import {
   X,
   History,
 } from 'lucide-react';
-import { api } from '../../api/client.js';
+import { api, peekCached } from '../../api/client.js';
 import { AdminCustomerItem, CustomerDetail } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
@@ -28,9 +28,12 @@ interface CustomersViewProps {
   onNavigateToAudit?: (userId: string, userName?: string) => void;
 }
 
+const DEFAULT_CUSTOMERS_CACHE_KEY = 'admin_customers_?sortBy=createdAt&sortOrder=desc';
+
 export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit }) => {
-  const [customers, setCustomers] = useState<AdminCustomerItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCachedCustomers = peekCached<AdminCustomerItem[]>(DEFAULT_CUSTOMERS_CACHE_KEY) ?? [];
+  const [customers, setCustomers] = useState<AdminCustomerItem[]>(initialCachedCustomers);
+  const [isLoading, setIsLoading] = useState(initialCachedCustomers.length === 0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BLOCKED' | 'WITH_TICKETS' | 'WITH_HOLDS'>('ALL');
@@ -53,10 +56,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
   // Copy feedback state
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const fetchCustomers = useCallback(async (silent = false) => {
-    if (!silent && customers.length === 0) {
+  const fetchCustomers = useCallback(async (useCache = false) => {
+    if (!useCache && customers.length === 0) {
       setIsLoading(true);
-    } else {
+    } else if (!useCache) {
       setIsRefreshing(true);
     }
     setError(null);
@@ -66,7 +69,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
         status: statusFilter,
         sortBy,
         sortOrder,
-      }, { forceRefresh: !silent });
+      }, { forceRefresh: !useCache });
       setCustomers(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
       if (customers.length === 0) {
@@ -79,11 +82,15 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
   }, [searchQuery, statusFilter, sortBy, sortOrder, customers.length]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchCustomers(customers.length > 0);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [fetchCustomers]);
+    // Only debounce free-text search; mount, filters, and sort transitions execute immediately via cache
+    if (searchQuery.trim()) {
+      const timer = setTimeout(() => {
+        void fetchCustomers(true);
+      }, 220);
+      return () => clearTimeout(timer);
+    }
+    void fetchCustomers(true);
+  }, [searchQuery, statusFilter, sortBy, sortOrder]);
 
   // Fetch customer detail when selectedCustomerId changes
   const fetchCustomerDetail = useCallback(async (id: string) => {

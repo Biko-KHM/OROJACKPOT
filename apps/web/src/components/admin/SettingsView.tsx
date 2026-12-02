@@ -27,7 +27,7 @@ import {
   Link2Off,
   UserMinus,
 } from 'lucide-react';
-import { api } from '../../api/client.js';
+import { api, peekCached } from '../../api/client.js';
 import { AdminUser, AdminTeamMember, PlatformSettings, TestChannelResult } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
@@ -37,8 +37,11 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const isSuperadmin = currentAdmin.role === 'SUPERADMIN';
+  const cachedSettings = peekCached<PlatformSettings>('admin_settings');
+  const cachedUsers = peekCached<AdminTeamMember[]>('admin_users');
+  const hasCachedInitial = Boolean(cachedSettings && cachedUsers);
 
-  const [settings, setSettings] = useState<PlatformSettings>({
+  const [settings, setSettings] = useState<PlatformSettings>(() => ({
     dualApprovalRequired: false,
     dualApprovalThresholdMinor: '1000000',
     reviewEscalationDelayMinutes: 120,
@@ -47,17 +50,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     telegramChannelId: '',
     autoDeleteJoinLeave: true,
     autoDeleteLinks: true,
-  });
+    ...(cachedSettings || {}),
+  }));
   const [togglingModerationKey, setTogglingModerationKey] = useState<
     'autoDeleteJoinLeave' | 'autoDeleteLinks' | null
   >(null);
 
   const [isTestingChannel, setIsTestingChannel] = useState(false);
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
-  const [users, setUsers] = useState<AdminTeamMember[]>([]);
+  const [users, setUsers] = useState<AdminTeamMember[]>(() => cachedUsers ?? []);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [isLoading, setIsLoading] = useState(!hasCachedInitial);
+  const [isDataLoaded, setIsDataLoaded] = useState(hasCachedInitial);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,15 +95,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [newRole, setNewRole] = useState<'ADMIN' | 'SUPERADMIN'>('ADMIN');
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
-  const fetchData = useCallback(async (silent = false) => {
-    if (!silent && !isDataLoaded) {
+  const fetchData = useCallback(async (useCache = false) => {
+    if (!useCache && !isDataLoaded) {
       setIsLoading(true);
     }
     setError(null);
     try {
       const [settingsData, usersData] = await Promise.all([
-        api.getAdminSettings({ forceRefresh: !silent }),
-        api.getAdminUsers({ forceRefresh: !silent }),
+        api.getAdminSettings({ forceRefresh: !useCache }),
+        api.getAdminUsers({ forceRefresh: !useCache }),
       ]);
       setSettings({
         autoDeleteJoinLeave: true,
@@ -118,7 +122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   }, [isDataLoaded]);
 
   useEffect(() => {
-    void fetchData(isDataLoaded);
+    void fetchData(true);
   }, []);
 
   const handleSaveSettings = async (e: React.FormEvent) => {

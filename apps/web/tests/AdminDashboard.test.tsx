@@ -862,5 +862,60 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByRole('button', { name: /Payment History/i })).toBeInTheDocument();
     });
   });
+
+  it('10. Performance SWR Caching & Dedup: switching tabs and re-mounting renders immediately without duplicate fetches or loaders', async () => {
+    let overviewCalls = 0;
+    let lotteriesCalls = 0;
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/overview')) {
+        overviewCalls++;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => mockOverview,
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        lotteriesCalls++;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaignDraft],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    const { unmount } = render(
+      <AdminDashboard
+        admin={mockSuperadmin}
+        onLogout={vi.fn()}
+        onSwitchToMiniApp={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+    });
+
+    // AdminDashboard + AdminOverviewView mounted simultaneously must dedup into 1 overview fetch
+    expect(overviewCalls).toBe(1);
+
+    // Navigate to Campaigns
+    fireEvent.click(screen.getByRole('button', { name: /Campaigns/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Test Draft Campaign')).toBeInTheDocument();
+    });
+    expect(lotteriesCalls).toBe(1);
+
+    // Unmount and remount CampaignsView -> renders immediately with 0 extra fetch calls & no loader
+    unmount();
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+    expect(screen.getByText('Test Draft Campaign')).toBeInTheDocument();
+    expect(screen.queryByText(/Loading campaigns/i)).not.toBeInTheDocument();
+    expect(lotteriesCalls).toBe(1);
+  });
 });
 

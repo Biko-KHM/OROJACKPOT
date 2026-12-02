@@ -228,11 +228,25 @@ interface CacheEntry<T> {
   timestamp: number;
 }
 const memoryCache = new Map<string, CacheEntry<any>>();
+const inFlightRequests = new Map<string, Promise<any>>();
 
 export function getCached<T>(key: string, maxAgeMs: number): T | null {
   const entry = memoryCache.get(key);
   if (!entry) return null;
   if (Date.now() - entry.timestamp > maxAgeMs) {
+    return null;
+  }
+  return entry.data as T;
+}
+
+/**
+ * Synchronously peeks at cached data (up to 10 minutes stale) for 0ms component hydration
+ * so tab switches never flash a loading spinner when data is already available.
+ */
+export function peekCached<T>(key: string, maxStaleMs = 10 * 60 * 1000): T | null {
+  const entry = memoryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > maxStaleMs) {
     return null;
   }
   return entry.data as T;
@@ -245,6 +259,7 @@ export function setCached<T>(key: string, data: T): void {
 export function clearClientCache(keyPrefix?: string): void {
   if (!keyPrefix) {
     memoryCache.clear();
+    inFlightRequests.clear();
     return;
   }
   for (const key of memoryCache.keys()) {
@@ -252,6 +267,40 @@ export function clearClientCache(keyPrefix?: string): void {
       memoryCache.delete(key);
     }
   }
+  for (const key of inFlightRequests.keys()) {
+    if (key.startsWith(keyPrefix)) {
+      inFlightRequests.delete(key);
+    }
+  }
+}
+
+async function dedupedCachedFetch<T>(
+  cacheKey: string,
+  ttlMs: number,
+  forceRefresh: boolean | undefined,
+  fetcher: () => Promise<T>,
+): Promise<T> {
+  if (!forceRefresh) {
+    const cached = getCached<T>(cacheKey, ttlMs);
+    if (cached !== null) return cached;
+
+    const existing = inFlightRequests.get(cacheKey);
+    if (existing) return existing as Promise<T>;
+  }
+
+  const promise = fetcher()
+    .then((data) => {
+      setCached(cacheKey, data);
+      return data;
+    })
+    .finally(() => {
+      if (inFlightRequests.get(cacheKey) === promise) {
+        inFlightRequests.delete(cacheKey);
+      }
+    });
+
+  inFlightRequests.set(cacheKey, promise);
+  return promise;
 }
 
 export const api = {
@@ -491,29 +540,20 @@ export const api = {
     });
   },
 
-  // 13. Admin Overview KPIs (Accelerated with in-memory SWR cache for 0ms transitions)
+  // 13. Admin Overview KPIs (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)
   async getAdminOverview(options?: { forceRefresh?: boolean }): Promise<AdminOverview> {
-    const cacheKey = 'admin_overview';
-    if (!options?.forceRefresh) {
-      const cached = getCached<AdminOverview>(cacheKey, 15000);
-      if (cached) return cached;
-    }
-    const data = await request<AdminOverview>('/admin/overview');
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch('admin_overview', 60000, options?.forceRefresh, () =>
+      request<AdminOverview>('/admin/overview'),
+    );
   },
 
-  // 14. Admin Campaigns (Accelerated with in-memory SWR cache for 0ms transitions)
+  // 14. Admin Campaigns (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)
   async getAdminLotteries(status?: string, options?: { forceRefresh?: boolean }): Promise<AdminLottery[]> {
     const query = status && status !== 'ALL' ? `?status=${status}` : '';
     const cacheKey = `admin_lotteries_${status || 'ALL'}`;
-    if (!options?.forceRefresh) {
-      const cached = getCached<AdminLottery[]>(cacheKey, 15000);
-      if (cached) return cached;
-    }
-    const data = await request<AdminLottery[]>(`/admin/lotteries${query}`);
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch(cacheKey, 60000, options?.forceRefresh, () =>
+      request<AdminLottery[]>(`/admin/lotteries${query}`),
+    );
   },
 
   async createAdminLottery(payload: {
@@ -897,18 +937,22 @@ export const api = {
     return resolveUrl(`/lotteries/${lotteryId}/draw-video`);
   },
 
-  // 15. Number Inventory
+  // 15. Number Inventory (Cached + deduplicated for instant switching)
   async getLotteryInventory(
     lotteryId: string,
     status?: string,
     search?: number,
+    options?: { forceRefresh?: boolean },
   ): Promise<NumberInventoryItem[]> {
     const params = new URLSearchParams();
     if (status) params.set('status', status);
     if (search !== undefined && !isNaN(search)) params.set('search', search.toString());
     params.set('limit', '2500');
     const query = params.toString() ? `?${params.toString()}` : '';
-    return request<NumberInventoryItem[]>(`/admin/lotteries/${lotteryId}/inventory${query}`);
+    const cacheKey = `admin_inventory_${lotteryId}_${status || 'ALL'}_${search !== undefined && !isNaN(search) ? search : ''}`;
+    return dedupedCachedFetch(cacheKey, 30000, options?.forceRefresh, () =>
+      request<NumberInventoryItem[]>(`/admin/lotteries/${lotteryId}/inventory${query}`),
+    );
   },
 
   async manualReserveNumber(
@@ -950,6 +994,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    clearClientCache(`admin_inventory_${lotteryId}`);
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     clearClientCache('open_campaigns');
@@ -967,13 +1012,14 @@ export const api = {
         body: JSON.stringify({ numberValue }),
       },
     );
+    clearClientCache(`admin_inventory_${lotteryId}`);
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     clearClientCache('open_campaigns');
     return res;
   },
 
-  // 16. Payment Review (Accelerated with in-memory SWR cache for 0ms transitions)
+  // 16. Payment Review (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)
   async getAdminSubmissions(
     status?: string,
     reservationId?: string,
@@ -988,13 +1034,9 @@ export const api = {
     if (page) params.set('page', String(page));
     const query = params.toString() ? `?${params.toString()}` : '';
     const cacheKey = `admin_submissions_${query}`;
-    if (!options?.forceRefresh) {
-      const cached = getCached<PaymentSubmissionReviewItem[]>(cacheKey, 15000);
-      if (cached) return cached;
-    }
-    const data = await request<PaymentSubmissionReviewItem[]>(`/admin/payment-submissions${query}`);
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch(cacheKey, 60000, options?.forceRefresh, () =>
+      request<PaymentSubmissionReviewItem[]>(`/admin/payment-submissions${query}`),
+    );
   },
 
   async getAdminSubmissionEvidenceUrl(
@@ -1022,6 +1064,7 @@ export const api = {
       },
     );
     clearClientCache('admin_submissions');
+    clearClientCache('admin_inventory');
     clearClientCache('admin_overview');
     return res;
   },
@@ -1039,6 +1082,7 @@ export const api = {
       },
     );
     clearClientCache('admin_submissions');
+    clearClientCache('admin_inventory');
     clearClientCache('admin_overview');
     return res;
   },
@@ -1052,6 +1096,7 @@ export const api = {
       body: JSON.stringify({ lotteryId, mode }),
     });
     clearClientCache('admin_submissions');
+    clearClientCache(`admin_inventory_${lotteryId}`);
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     return res;
@@ -1095,13 +1140,9 @@ export const api = {
       query = searchParams.toString() ? `?${searchParams.toString()}` : '';
     }
     const cacheKey = `admin_customers_${query}`;
-    if (!options?.forceRefresh) {
-      const cached = getCached<AdminCustomerItem[]>(cacheKey, 15000);
-      if (cached) return cached;
-    }
-    const data = await request<AdminCustomerItem[]>(`/admin/customers${query}`);
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch(cacheKey, 60000, options?.forceRefresh, () =>
+      request<AdminCustomerItem[]>(`/admin/customers${query}`),
+    );
   },
 
   async getCustomerDetail(id: string): Promise<CustomerDetail> {
@@ -1197,16 +1238,11 @@ export const api = {
     });
   },
 
-  // 21. Administrative Users & Settings (Accelerated with in-memory SWR cache for 0ms transitions)
+  // 21. Administrative Users & Settings (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)
   async getAdminUsers(options?: { forceRefresh?: boolean }): Promise<AdminTeamMember[]> {
-    const cacheKey = 'admin_users';
-    if (!options?.forceRefresh) {
-      const cached = getCached<AdminTeamMember[]>(cacheKey, 30000);
-      if (cached) return cached;
-    }
-    const data = await request<AdminTeamMember[]>('/admin/users');
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch('admin_users', 60000, options?.forceRefresh, () =>
+      request<AdminTeamMember[]>('/admin/users'),
+    );
   },
 
   async createAdminUser(payload: {
@@ -1268,14 +1304,9 @@ export const api = {
   },
 
   async getAdminSettings(options?: { forceRefresh?: boolean }): Promise<PlatformSettings> {
-    const cacheKey = 'admin_settings';
-    if (!options?.forceRefresh) {
-      const cached = getCached<PlatformSettings>(cacheKey, 30000);
-      if (cached) return cached;
-    }
-    const data = await request<PlatformSettings>('/admin/settings');
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch('admin_settings', 60000, options?.forceRefresh, () =>
+      request<PlatformSettings>('/admin/settings'),
+    );
   },
 
   async updateAdminSettings(payload: Partial<PlatformSettings>): Promise<PlatformSettings> {

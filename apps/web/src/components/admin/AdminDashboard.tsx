@@ -166,12 +166,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Dynamic desktop check: sidebar is rendered exclusively on desktop PC viewports (>= 1024px)
   const isDesktop = useIsDesktop();
 
-  // Periodic overview badge polling without firing redundant requests on every tab click
+  // Periodic overview badge polling & idle background prefetching of other admin tabs
   useEffect(() => {
     let isMounted = true;
-    const fetchBadge = () => {
+    const fetchBadge = (forceRefresh = false) => {
       api
-        .getAdminOverview()
+        .getAdminOverview({ forceRefresh })
         .then((data) => {
           if (isMounted && data && typeof data.pendingReviewsCount === 'number') {
             setPendingReviewsCount(data.pendingReviewsCount);
@@ -179,11 +179,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         })
         .catch(() => { });
     };
-    fetchBadge();
-    const timer = setInterval(fetchBadge, 30000);
+    fetchBadge(false);
+    const timer = setInterval(() => fetchBadge(true), 45000);
+
+    // Pre-warm remaining Superadmin tabs quietly in the background after initial render
+    const prefetchTimer = setTimeout(() => {
+      if (!isMounted) return;
+      void api.getAdminLotteries().catch(() => { });
+      void api.getAdminSubmissions('SUBMITTED').catch(() => { });
+      void api
+        .getAdminCustomers({ status: 'ALL', sortBy: 'createdAt', sortOrder: 'desc' })
+        .catch(() => { });
+      void api.getAdminSettings().catch(() => { });
+      void api.getAdminUsers().catch(() => { });
+    }, 350);
+
     return () => {
       isMounted = false;
       clearInterval(timer);
+      clearTimeout(prefetchTimer);
     };
   }, []);
 

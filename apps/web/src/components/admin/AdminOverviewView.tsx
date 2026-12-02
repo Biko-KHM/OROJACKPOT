@@ -10,7 +10,7 @@ import {
   ArrowRight,
   Coins,
 } from 'lucide-react';
-import { api } from '../../api/client.js';
+import { api, peekCached } from '../../api/client.js';
 import { AdminOverview } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
@@ -19,19 +19,19 @@ interface AdminOverviewViewProps {
 }
 
 export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigateTab }) => {
-  const [metrics, setMetrics] = useState<AdminOverview | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [metrics, setMetrics] = useState<AdminOverview | null>(() => peekCached<AdminOverview>('admin_overview'));
+  const [isLoading, setIsLoading] = useState(() => peekCached<AdminOverview>('admin_overview') === null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchOverview = useCallback(async (silent = false) => {
-    if (!silent && !metrics) {
+  const fetchOverview = useCallback(async (useCache = false) => {
+    if (!useCache && !metrics) {
       setIsLoading(true);
-    } else {
+    } else if (!useCache) {
       setIsRefreshing(true);
     }
     try {
-      const data = await api.getAdminOverview({ forceRefresh: !silent });
+      const data = await api.getAdminOverview({ forceRefresh: !useCache });
       setMetrics(data);
       setError(null);
     } catch (err: unknown) {
@@ -45,7 +45,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigate
   }, [metrics]);
 
   useEffect(() => {
-    void fetchOverview(metrics !== null);
+    void fetchOverview(true);
   }, []);
 
   const formatETB = (minor: string | undefined): string => {

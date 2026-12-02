@@ -18,14 +18,20 @@ import {
   ArrowLeft,
   Trash2,
 } from 'lucide-react';
-import { api, ApiError, resolveUrl } from '../../api/client.js';
+import { api, ApiError, resolveUrl, peekCached } from '../../api/client.js';
 import { PaymentSubmissionReviewItem, AdminLottery } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
 export const PaymentReviewsView: React.FC = () => {
-  const [submissions, setSubmissions] = useState<PaymentSubmissionReviewItem[]>([]);
-  const [lotteries, setLotteries] = useState<AdminLottery[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [submissions, setSubmissions] = useState<PaymentSubmissionReviewItem[]>(
+    () => peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?status=SUBMITTED') ?? [],
+  );
+  const [lotteries, setLotteries] = useState<AdminLottery[]>(
+    () => peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [],
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => (peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?status=SUBMITTED') ?? []).length === 0,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'SUBMITTED' | 'ALL'>('SUBMITTED');
   const [historySubFilter, setHistorySubFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -72,17 +78,24 @@ export const PaymentReviewsView: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const fetchSubmissions = useCallback(async (silent = false) => {
-    if (!silent && submissions.length === 0) {
+  const fetchSubmissions = useCallback(async (useCache = false) => {
+    const queryKey = statusFilter === 'ALL' ? 'admin_submissions_' : 'admin_submissions_?status=SUBMITTED';
+    const cachedSubs = useCache ? peekCached<PaymentSubmissionReviewItem[]>(queryKey) : null;
+    if (cachedSubs) {
+      setSubmissions(cachedSubs);
+      setIsLoading(false);
+    }
+
+    if (!useCache && submissions.length === 0) {
       setIsLoading(true);
-    } else {
+    } else if (!useCache) {
       setIsRefreshing(true);
     }
     setError(null);
     try {
       const [submissionsData, lotteriesData] = await Promise.all([
-        api.getAdminSubmissions(statusFilter === 'ALL' ? undefined : 'SUBMITTED', undefined, undefined, undefined, { forceRefresh: !silent }),
-        api.getAdminLotteries(undefined, { forceRefresh: !silent }).catch(() => []),
+        api.getAdminSubmissions(statusFilter === 'ALL' ? undefined : 'SUBMITTED', undefined, undefined, undefined, { forceRefresh: !useCache }),
+        api.getAdminLotteries(undefined, { forceRefresh: !useCache }).catch(() => []),
       ]);
       setSubmissions(Array.isArray(submissionsData) ? submissionsData : []);
       if (Array.isArray(lotteriesData)) {
@@ -99,8 +112,8 @@ export const PaymentReviewsView: React.FC = () => {
   }, [statusFilter, submissions.length]);
 
   useEffect(() => {
-    void fetchSubmissions(submissions.length > 0);
-  }, [fetchSubmissions]);
+    void fetchSubmissions(true);
+  }, [statusFilter]);
 
   // Duplicate Receipt File SHA256 Detection (FR-20)
   const duplicatesMap = useMemo(() => {
