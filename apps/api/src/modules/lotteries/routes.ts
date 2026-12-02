@@ -558,11 +558,69 @@ adminLotteriesRouter.post('/presign-upload', async (req: Request, res: Response)
   }
 });
 
-// Raw body parser for direct binary image uploads
+// Raw body parser for direct binary and multipart/form-data image uploads
 const imageRawParser = express.raw({
   type: (req: any) => !req.headers['content-type']?.includes('application/json'),
   limit: '12mb',
 });
+
+/**
+ * Extracts a single uploaded file part from a raw `multipart/form-data` Buffer
+ * without requiring external dependencies or modifying existing auth/storage behavior.
+ */
+function parseMultipartSingleFile(
+  body: Buffer,
+  contentTypeHeader: string,
+  expectedField = 'file',
+): { buffer: Buffer; filename: string; mimeType: string } | null {
+  const boundaryMatch = contentTypeHeader.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  const boundary = boundaryMatch?.[1] || boundaryMatch?.[2];
+  if (!boundary) return null;
+
+  const delimiter = Buffer.from(`--${boundary}`);
+  const headerSeparator = Buffer.from('\r\n\r\n');
+  let offset = body.indexOf(delimiter);
+
+  while (offset !== -1) {
+    const partStart = offset + delimiter.length;
+    // End boundary marker `--`
+    if (body[partStart] === 0x2d && body[partStart + 1] === 0x2d) {
+      break;
+    }
+
+    const nextOffset = body.indexOf(delimiter, partStart);
+    if (nextOffset === -1) break;
+
+    const headerEnd = body.indexOf(headerSeparator, partStart);
+    if (headerEnd !== -1 && headerEnd < nextOffset) {
+      const headersText = body.subarray(partStart, headerEnd).toString('utf8');
+      const dispMatch = headersText.match(/Content-Disposition:\s*form-data;([^\r\n]+)/i);
+      if (dispMatch) {
+        const disp = dispMatch[1] || '';
+        const nameMatch = disp.match(/\bname="([^"]+)"/i);
+        const fieldName = nameMatch?.[1] || '';
+        if (fieldName === expectedField || fieldName === 'image') {
+          const filenameMatch = disp.match(/\bfilename="([^"]*)"/i);
+          const typeMatch = headersText.match(/Content-Type:\s*([^\r\n;]+)/i);
+          let payloadEnd = nextOffset;
+          if (body[payloadEnd - 2] === 0x0d && body[payloadEnd - 1] === 0x0a) {
+            payloadEnd -= 2;
+          }
+          const fileBuffer = body.subarray(headerEnd + headerSeparator.length, payloadEnd);
+          return {
+            buffer: fileBuffer,
+            filename: filenameMatch?.[1] || 'campaign.jpg',
+            mimeType: typeMatch?.[1]?.trim().toLowerCase() || 'image/jpeg',
+          };
+        }
+      }
+    }
+
+    offset = nextOffset;
+  }
+
+  return null;
+}
 
 // POST /admin/lotteries/upload-image
 // Authenticated Admin endpoint that validates image, strips EXIF, and uploads to Supabase Storage
@@ -572,11 +630,24 @@ adminLotteriesRouter.post('/upload-image', imageRawParser, async (req: Request, 
   let mimeType = 'image/jpeg';
   let clientFilename = 'campaign.jpg';
   const campaignId = (req.query.campaignId as string) || undefined;
+  const rawContentType = (req.headers['content-type'] as string) || '';
 
-  if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+  if (Buffer.isBuffer(req.body) && req.body.length > 0 && rawContentType.toLowerCase().includes('multipart/form-data')) {
+    // 0. Standard browser FormData multipart/form-data upload (field: 'file')
+    const parsedPart = parseMultipartSingleFile(req.body, rawContentType, 'file');
+    if (!parsedPart || parsedPart.buffer.length === 0) {
+      res.status(400).json({
+        error: { code: 'INVALID_MULTIPART_FILE', message: 'Multipart form-data must contain a non-empty "file" image field', requestId },
+      });
+      return;
+    }
+    buffer = parsedPart.buffer;
+    mimeType = parsedPart.mimeType || 'image/jpeg';
+    clientFilename = parsedPart.filename || (req.query.filename as string) || 'campaign.jpg';
+    logger.info({ requestId, mode: 'multipart', clientFilename, mimeType, sizeBytes: buffer.length }, 'Received FormData campaign image upload');
+  } else if (Buffer.isBuffer(req.body) && req.body.length > 0) {
     // 1. Direct binary upload (via native streaming body)
     buffer = req.body;
-    const rawContentType = req.headers['content-type'];
     mimeType = (rawContentType ? rawContentType.split(';')[0]?.trim().toLowerCase() : '') || 'image/jpeg';
     const queryFilename = (req.query.filename as string) || '';
     if (queryFilename) {
@@ -592,6 +663,7 @@ adminLotteriesRouter.post('/upload-image', imageRawParser, async (req: Request, 
         clientFilename = req.headers['x-filename'] as string;
       }
     }
+    logger.info({ requestId, mode: 'binary', clientFilename, mimeType, sizeBytes: buffer.length }, 'Received raw binary campaign image upload');
   } else if (req.body?.dataUrl && typeof req.body.dataUrl === 'string') {
     // 2. Base64 fallback (converts to binary on server, NEVER stores base64 in DB)
     const matches = req.body.dataUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
@@ -604,6 +676,7 @@ adminLotteriesRouter.post('/upload-image', imageRawParser, async (req: Request, 
     mimeType = matches[1].toLowerCase();
     buffer = Buffer.from(matches[2], 'base64');
     clientFilename = req.body.filename || (req.query.filename as string) || 'campaign.jpg';
+    logger.info({ requestId, mode: 'dataUrl', clientFilename, mimeType, sizeBytes: buffer.length }, 'Received dataUrl campaign image upload');
   } else {
     res.status(400).json({
       error: { code: 'INVALID_PAYLOAD', message: 'Image file or dataUrl is required', requestId },

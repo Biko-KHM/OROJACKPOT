@@ -22,6 +22,11 @@ import {
   DrawVerificationData,
   AdminRefundItem,
 } from '../types/index.js';
+import {
+  createUploadFile,
+  inferImageMimeType,
+  readBlobBytesImmediately,
+} from '../utils/imageCompressor.js';
 
 const TOKEN_KEY = 'tg_lottery_token';
 const CSRF_KEY = 'tg_admin_csrf';
@@ -617,63 +622,17 @@ export const api = {
     }
 
     const resolvedFilename = filename || (fileOrBlob instanceof File ? fileOrBlob.name : 'campaign.jpg');
-    let contentType = typeof fileOrBlob !== 'string' ? (fileOrBlob.type || 'image/jpeg') : 'image/jpeg';
-    if (!contentType) contentType = 'image/jpeg';
+    const contentType =
+      typeof fileOrBlob !== 'string'
+        ? inferImageMimeType(resolvedFilename, fileOrBlob.type)
+        : 'image/jpeg';
 
-    // 2. TIER 1: High-Performance Direct Presigned Upload to Supabase Storage Bucket 'campaign-images'
-    let tier1Error: string | null = null;
-    if (typeof fileOrBlob !== 'string') {
-      try {
-        const presignRes = await request<{
-          success: boolean;
-          uploadUrl: string;
-          publicUrl: string;
-          storedFileName: string;
-          bucket: string;
-        }>('/admin/lotteries/presign-upload', {
-          method: 'POST',
-          body: JSON.stringify({
-            filename: resolvedFilename,
-            contentType,
-            campaignId,
-          }),
-        });
-
-        if (presignRes?.uploadUrl && presignRes?.publicUrl) {
-          const directUploadRes = await fetch(presignRes.uploadUrl, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': contentType,
-            },
-            body: fileOrBlob,
-          });
-
-          if (directUploadRes.ok) {
-            return {
-              success: true,
-              url: presignRes.publicUrl,
-              storagePath: presignRes.storedFileName,
-            };
-          }
-
-          const putErr = await directUploadRes.text().catch(() => '');
-          tier1Error = `Supabase PUT (${directUploadRes.status}): ${putErr || directUploadRes.statusText}`;
-          console.warn(`Direct Supabase upload returned ${directUploadRes.status}, falling back to backend relay:`, tier1Error);
-        }
-      } catch (presignErr: any) {
-        tier1Error = `Presign request failed: ${presignErr?.message || presignErr}`;
-        console.warn('Direct Supabase presigned upload error, falling back to backend relay:', presignErr);
-      }
-    }
-
-    // 3. TIER 2: Fast Backend Upload Relay (/admin/lotteries/upload-image)
-    const adminSession = getStoredAdminSession();
-    const token = getStoredToken();
-    const activeSession = adminSession || token;
-    const csrf = getStoredCsrf();
-
-    // If string dataUrl was passed
+    // Handle string dataUrl directly
     if (typeof fileOrBlob === 'string' && fileOrBlob.startsWith('data:')) {
+      console.info('[ImageUpload] Uploading pre-encoded dataUrl to backend relay:', {
+        filename: resolvedFilename,
+        contentType,
+      });
       return request<{ success: boolean; url: string; storagePath?: string }>(
         '/admin/lotteries/upload-image',
         {
@@ -687,94 +646,138 @@ export const api = {
       );
     }
 
-    // Eagerly read file bytes into memory
-    let fileBuffer: ArrayBuffer | null = null;
-    if (fileOrBlob instanceof Blob) {
-      if (typeof fileOrBlob.arrayBuffer === 'function') {
-        try {
-          fileBuffer = await fileOrBlob.arrayBuffer();
-        } catch (bufErr) {
-          console.warn('fileOrBlob.arrayBuffer() failed, will try FileReader:', bufErr);
-        }
-      }
-      if (!fileBuffer) {
-        try {
-          fileBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => {
-              if (reader.result instanceof ArrayBuffer) resolve(reader.result);
-              else reject(new Error('FileReader did not return ArrayBuffer'));
-            };
-            reader.onerror = () => reject(reader.error || new Error('FileReader failed'));
-            reader.readAsArrayBuffer(fileOrBlob);
-          });
-        } catch (readerErr) {
-          console.warn('FileReader arrayBuffer failed:', readerErr);
-        }
-      }
+    if (!(fileOrBlob instanceof Blob)) {
+      throw new Error('Invalid image input: expected File, Blob, or URL');
     }
+
+    // Buffer into detached in-memory Blob/File BEFORE any async network request (prevents NotReadableError)
+    const inMemoryBuffer = await readBlobBytesImmediately(fileOrBlob);
+    if (!inMemoryBuffer || inMemoryBuffer.byteLength === 0) {
+      throw new Error('Image buffer is empty (0 bytes) [DEVICE_FILE_READ_ERROR]');
+    }
+    const inMemoryBlob = new Blob([inMemoryBuffer], { type: contentType });
+    const uploadFile = createUploadFile(inMemoryBlob, resolvedFilename, contentType);
+
+    console.info('[ImageUpload] Ready for upload:', {
+      filename: resolvedFilename,
+      sizeBytes: inMemoryBlob.size,
+      mimeType: contentType,
+      isFileInstance: typeof File !== 'undefined' && uploadFile instanceof File,
+    });
+
+    // 2. TIER 1: Direct Presigned PUT to Supabase Storage Bucket 'campaign-images'
+    let tier1Error: string | null = null;
+    try {
+      const presignRes = await request<{
+        success: boolean;
+        uploadUrl: string;
+        publicUrl: string;
+        storedFileName: string;
+        bucket: string;
+      }>('/admin/lotteries/presign-upload', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: resolvedFilename,
+          contentType,
+          campaignId,
+        }),
+      });
+
+      if (presignRes?.uploadUrl && presignRes?.publicUrl) {
+        const directUploadRes = await fetch(presignRes.uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': contentType,
+          },
+          body: uploadFile,
+        });
+
+        if (directUploadRes.ok) {
+          console.info('[ImageUpload] Tier 1 Supabase direct upload succeeded:', presignRes.storedFileName);
+          return {
+            success: true,
+            url: presignRes.publicUrl,
+            storagePath: presignRes.storedFileName,
+          };
+        }
+
+        const putErr = await directUploadRes.text().catch(() => '');
+        tier1Error = `Supabase PUT (${directUploadRes.status}): ${putErr || directUploadRes.statusText}`;
+        console.warn('[ImageUpload] Tier 1 direct Supabase upload failed, falling back to FormData relay:', tier1Error);
+      }
+    } catch (presignErr: any) {
+      tier1Error = `Presign request failed: ${presignErr?.message || presignErr}`;
+      console.warn('[ImageUpload] Tier 1 presign/PUT error, falling back to FormData relay:', presignErr);
+    }
+
+    // 3. TIER 2: Standard FormData multipart upload to Backend Relay (/admin/lotteries/upload-image)
+    // Do NOT set Content-Type manually so the browser automatically sets the multipart boundary.
+    const adminSession = getStoredAdminSession();
+    const token = getStoredToken();
+    const activeSession = adminSession || token;
+    const csrf = getStoredCsrf();
 
     let tier2Error: string | null = null;
-    if (fileBuffer && fileBuffer.byteLength > 0) {
-      try {
-        const queryParams = new URLSearchParams();
-        if (resolvedFilename) queryParams.set('filename', resolvedFilename);
-        if (campaignId) queryParams.set('campaignId', campaignId);
-        const queryStr = queryParams.toString() ? `?${queryParams.toString()}` : '';
-        const targetUrl = resolveUrl(`/admin/lotteries/upload-image${queryStr}`);
+    try {
+      const queryParams = new URLSearchParams();
+      if (resolvedFilename) queryParams.set('filename', resolvedFilename);
+      if (campaignId) queryParams.set('campaignId', campaignId);
+      const queryStr = queryParams.toString() ? `?${queryParams.toString()}` : '';
+      const targetUrl = resolveUrl(`/admin/lotteries/upload-image${queryStr}`);
 
-        const headers: Record<string, string> = {
-          'Content-Type': contentType,
-          'x-filename': encodeURIComponent(resolvedFilename),
-          'Accept': 'application/json',
-        };
-        if (activeSession) {
-          headers['Authorization'] = `Bearer ${activeSession}`;
-          headers['x-admin-session'] = activeSession;
-        }
-        if (csrf) {
-          headers['x-csrf-token'] = csrf;
-        }
+      const formData = new FormData();
+      formData.append('file', uploadFile, resolvedFilename);
 
-        const response = await fetch(targetUrl, {
-          method: 'POST',
-          headers,
-          credentials: 'include',
-          body: new Uint8Array(fileBuffer),
-        });
-
-        if (response.ok) {
-          return (await response.json()) as { success: boolean; url: string; storagePath?: string };
-        }
-
-        const errText = await response.text().catch(() => '');
-        tier2Error = `Binary relay (${response.status}): ${errText || response.statusText}`;
-        console.warn(`Binary upload returned status ${response.status}, attempting JSON dataUrl fallback...`, tier2Error);
-      } catch (streamErr: any) {
-        tier2Error = `Binary relay error: ${streamErr?.message || streamErr}`;
-        console.warn('Binary fetch failed, attempting JSON dataUrl fallback:', streamErr);
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'x-filename': encodeURIComponent(resolvedFilename),
+      };
+      if (activeSession) {
+        headers['Authorization'] = `Bearer ${activeSession}`;
+        headers['x-admin-session'] = activeSession;
       }
+      if (csrf) {
+        headers['x-csrf-token'] = csrf;
+      }
+
+      console.info('[ImageUpload] Sending Tier 2 FormData request to backend:', targetUrl);
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: formData,
+      });
+
+      if (response.ok) {
+        console.info('[ImageUpload] Tier 2 FormData backend upload succeeded');
+        return (await response.json()) as { success: boolean; url: string; storagePath?: string };
+      }
+
+      const errText = await response.text().catch(() => '');
+      tier2Error = `FormData relay (${response.status}): ${errText || response.statusText}`;
+      console.warn('[ImageUpload] Tier 2 FormData relay failed, trying JSON dataUrl fallback:', tier2Error);
+    } catch (formErr: any) {
+      tier2Error = `FormData relay error: ${formErr?.message || formErr}`;
+      console.warn('[ImageUpload] Tier 2 FormData fetch error, trying JSON dataUrl fallback:', formErr);
     }
 
-    // 4. TIER 3: JSON dataUrl Fallback via native FileReader (immune to call-stack overflow)
+    // 4. TIER 3: JSON dataUrl Fallback reading strictly from the already-buffered in-memory Blob
     let tier3Error: string | null = null;
     let dataUrl: string | null = null;
-    if (fileOrBlob instanceof Blob) {
-      try {
-        dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(reader.error || new Error('Failed to read file as data URL'));
-          reader.readAsDataURL(fileOrBlob);
-        });
-      } catch (readErr: any) {
-        tier3Error = `FileReader: ${readErr?.message || readErr}`;
-        console.warn('FileReader.readAsDataURL failed:', readErr);
-      }
+    try {
+      dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error || new Error('Failed to encode buffered Blob as data URL'));
+        reader.readAsDataURL(inMemoryBlob);
+      });
+    } catch (readErr: any) {
+      tier3Error = `DataURL encode: ${readErr?.message || readErr}`;
     }
 
     if (dataUrl) {
       try {
+        console.info('[ImageUpload] Sending Tier 3 JSON dataUrl request to backend');
         return await request<{ success: boolean; url: string; storagePath?: string }>(
           '/admin/lotteries/upload-image',
           {
@@ -792,6 +795,7 @@ export const api = {
     }
 
     const detailMsg = [tier1Error, tier2Error, tier3Error].filter(Boolean).join(' | ');
+    console.error('[ImageUpload] All upload tiers failed:', detailMsg);
     throw new Error(detailMsg || 'Upload failed across all strategies. Please check your admin session.');
   },
 

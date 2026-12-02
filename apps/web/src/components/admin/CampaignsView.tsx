@@ -30,16 +30,17 @@ import {
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
-import { compressImageFile } from '../../utils/imageCompressor.js';
+import {
+  compressImageFile,
+  createUploadFile,
+  DeviceFileReadError,
+  isValidImageSelection,
+  readSelectedFileIntoMemory,
+} from '../../utils/imageCompressor.js';
 
 interface CampaignsViewProps {
   onInspectInventory: (lotteryId: string, title: string) => void;
 }
-
-const isImageFileType = (file: File): boolean => {
-  if (file.type && file.type.startsWith('image/')) return true;
-  return /\.(jpe?g|png|webp|gif|svg|bmp|ico|jfif|avif|heic|heif)$/i.test(file.name || '');
-};
 
 export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory }) => {
   const [campaigns, setCampaigns] = useState<AdminLottery[]>(
@@ -125,64 +126,100 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!isImageFileType(file)) {
-      setCreateError('Selected file must be an image (PNG, JPG, WebP, GIF, etc.)');
+  /**
+   * Shared upload pipeline for Create and Edit modals:
+   * Immediately reads and buffers the selected File into RAM inside the change handler
+   * before creating previews, compressing, or running any async network calls.
+   */
+  const processAndUploadCampaignImage = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    options: {
+      campaignId?: string;
+      clearImageOnError: boolean;
+      setUploading: (v: boolean) => void;
+      setError: (msg: string | null) => void;
+      setPreviewUrl: (url: string | null) => void;
+      setImageUrl: (url: string) => void;
+    },
+  ) => {
+    const inputEl = e.currentTarget || e.target;
+    const file = inputEl?.files?.[0];
+    if (!file) {
+      console.info('[ImageUpload] Picker closed without selecting a file (cancelled)');
       return;
     }
 
-    setIsUploadingImage(true);
-    setCreateError(null);
-
-    // Instant local preview via ObjectURL
-    let tempBlobUrl: string | null = null;
-    try {
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        tempBlobUrl = URL.createObjectURL(file);
-        setLocalPreviewUrl(tempBlobUrl);
+    if (!isValidImageSelection(file)) {
+      options.setError('Selected file must be an image (PNG, JPG, WebP, GIF, AVIF, or SVG)');
+      try {
+        inputEl.value = '';
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore preview failure
+      return;
     }
 
+    options.setUploading(true);
+    options.setError(null);
+
+    let tempBlobUrl: string | null = null;
+
     try {
-      // Client-side auto-optimization: Resizes camera photos down to max 1200px (150KB - 300KB)
-      // Eliminates mobile Telegram upload drops and 'failed to fetch' errors
-      const optimizedBlob = await compressImageFile(file, {
+      // 1. Read & buffer raw bytes immediately BEFORE any preview, compression, or network I/O
+      const buffered = await readSelectedFileIntoMemory(file);
+
+      // 2. Instant preview created safely from the detached in-memory Blob (never raw File)
+      try {
+        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          tempBlobUrl = URL.createObjectURL(buffered.blob);
+          options.setPreviewUrl(tempBlobUrl);
+        }
+      } catch {
+        // ignore preview failure
+      }
+
+      // 3. Compress/resize in-memory Blob while preserving JPEG/PNG/WebP MIME type
+      const optimizedBlob = await compressImageFile(buffered.blob, {
         maxDimension: 1200,
         quality: 0.85,
-        mimeType: 'image/jpeg',
       });
 
       if (optimizedBlob.size > 10 * 1024 * 1024) {
-        setCreateError('Image file is too large (maximum limit is 10MB)');
-        setIsUploadingImage(false);
+        options.setError('Image file is too large (maximum limit is 10MB)');
+        options.setPreviewUrl(null);
         return;
       }
 
-      // Upload directly to Supabase Storage bucket 'campaign-images'
-      const uploadRes = await api.uploadCampaignImage(optimizedBlob, file.name);
-      setNewImageUrl(uploadRes.url);
-      setLocalPreviewUrl(null);
+      // 4. Wrap as a File preserving original filename + correct MIME type, then upload
+      const finalMime = optimizedBlob.type || buffered.mimeType;
+      const uploadFile = createUploadFile(optimizedBlob, buffered.filename, finalMime);
+      const uploadRes = await api.uploadCampaignImage(uploadFile, buffered.filename, options.campaignId);
+      options.setImageUrl(uploadRes.url);
+      options.setPreviewUrl(null);
     } catch (err: unknown) {
-      console.error('Image upload failed:', err);
-      setLocalPreviewUrl(null);
-      setNewImageUrl('');
+      console.error('[ImageUpload] Campaign image upload failed:', err);
+      options.setPreviewUrl(null);
+      if (options.clearImageOnError) {
+        options.setImageUrl('');
+      }
       const rawMsg = err instanceof Error ? err.message : '';
-      if (rawMsg.includes('permission') || rawMsg.includes('NotReadableError') || rawMsg.includes('could not be read')) {
-        setCreateError(
-          'Could not read the selected photo from device storage. If stored in Google Photos or cloud drive, ' +
-          'please download it to your gallery first, or paste the image URL directly in the field below.',
+      if (
+        err instanceof DeviceFileReadError ||
+        rawMsg.includes('DEVICE_FILE_READ_ERROR') ||
+        rawMsg.includes('NotReadableError') ||
+        rawMsg.includes('permission') ||
+        rawMsg.includes('could not be read')
+      ) {
+        options.setError(
+          'Could not read the selected photo from device storage (NotReadableError). ' +
+            'Try tapping "From Files" to pick from Downloads/Gallery, or paste the image URL directly below. [DEVICE_FILE_READ_ERROR]',
         );
       } else if (rawMsg === 'Failed to fetch' || rawMsg === 'NetworkError') {
-        setCreateError(
+        options.setError(
           'Backend connection failed. The server may be waking up from sleep. Please wait 10 seconds and try uploading again.',
         );
       } else {
-        setCreateError(rawMsg || 'Failed to upload image file to Supabase Storage');
+        options.setError(rawMsg || 'Failed to upload image file to Supabase Storage');
       }
     } finally {
       if (tempBlobUrl) {
@@ -194,13 +231,24 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
           }
         }, 1500);
       }
-      setIsUploadingImage(false);
+      options.setUploading(false);
+      // Always reset input value AFTER reading finishes so user can re-pick the same file on retry
       try {
-        e.target.value = '';
+        if (inputEl) inputEl.value = '';
       } catch {
         // ignore
       }
     }
+  };
+
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await processAndUploadCampaignImage(e, {
+      clearImageOnError: true,
+      setUploading: setIsUploadingImage,
+      setError: setCreateError,
+      setPreviewUrl: setLocalPreviewUrl,
+      setImageUrl: setNewImageUrl,
+    });
   };
 
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -273,76 +321,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   };
 
   const handleEditImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!isImageFileType(file)) {
-      setUpdateError('Selected file must be an image (PNG, JPG, WebP, GIF, etc.)');
-      return;
-    }
-
-    setIsUploadingEditImage(true);
-    setUpdateError(null);
-
-    let tempBlobUrl: string | null = null;
-    try {
-      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-        tempBlobUrl = URL.createObjectURL(file);
-        setLocalEditPreviewUrl(tempBlobUrl);
-      }
-    } catch {
-      // ignore preview failure
-    }
-
-    try {
-      const optimizedBlob = await compressImageFile(file, {
-        maxDimension: 1200,
-        quality: 0.85,
-        mimeType: 'image/jpeg',
-      });
-
-      if (optimizedBlob.size > 10 * 1024 * 1024) {
-        setUpdateError('Image file is too large (maximum limit is 10MB)');
-        setIsUploadingEditImage(false);
-        return;
-      }
-
-      const uploadRes = await api.uploadCampaignImage(optimizedBlob, file.name, editingLottery?.id);
-      setEditImageUrl(uploadRes.url);
-      setLocalEditPreviewUrl(null);
-    } catch (err: unknown) {
-      console.error('Edit image upload failed:', err);
-      setLocalEditPreviewUrl(null);
-      const rawMsg = err instanceof Error ? err.message : '';
-      if (rawMsg.includes('permission') || rawMsg.includes('NotReadableError') || rawMsg.includes('could not be read')) {
-        setUpdateError(
-          'Could not read the selected photo from device storage. If stored in Google Photos or cloud drive, ' +
-          'please download it to your gallery first, or paste the image URL directly in the field below.',
-        );
-      } else if (rawMsg === 'Failed to fetch' || rawMsg === 'NetworkError') {
-        setUpdateError(
-          'Backend connection failed. The server may be waking up from sleep. Please wait 10 seconds and try uploading again.',
-        );
-      } else {
-        setUpdateError(rawMsg || 'Failed to upload image file to Supabase Storage');
-      }
-    } finally {
-      if (tempBlobUrl) {
-        setTimeout(() => {
-          try {
-            URL.revokeObjectURL(tempBlobUrl!);
-          } catch {
-            // ignore
-          }
-        }, 1500);
-      }
-      setIsUploadingEditImage(false);
-      try {
-        e.target.value = '';
-      } catch {
-        // ignore
-      }
-    }
+    await processAndUploadCampaignImage(e, {
+      campaignId: editingLottery?.id,
+      clearImageOnError: false,
+      setUploading: setIsUploadingEditImage,
+      setError: setUpdateError,
+      setPreviewUrl: setLocalEditPreviewUrl,
+      setImageUrl: setEditImageUrl,
+    });
   };
 
   const handleUpdateSubmit = async (e: React.FormEvent) => {
@@ -1366,7 +1352,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
                   {/* Upload button or URL input */}
                   <div className="flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingImage ? 'pointer-events-none opacity-60' : ''
@@ -1377,6 +1363,20 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <input
                           type="file"
                           accept="image/*"
+                          onChange={handleImageFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <label
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                          isUploadingImage ? 'pointer-events-none opacity-60' : ''
+                        }`}
+                        title="Browse Downloads / Files picker on mobile devices"
+                      >
+                        <span>From Files</span>
+                        <input
+                          type="file"
+                          accept="*/*"
                           onChange={handleImageFileChange}
                           className="hidden"
                         />
@@ -1805,7 +1805,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   </div>
 
                   <div className="flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingEditImage ? 'pointer-events-none opacity-60' : ''
@@ -1816,6 +1816,20 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <input
                           type="file"
                           accept="image/*"
+                          onChange={handleEditImageFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <label
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                          isUploadingEditImage ? 'pointer-events-none opacity-60' : ''
+                        }`}
+                        title="Browse Downloads / Files picker on mobile devices"
+                      >
+                        <span>From Files</span>
+                        <input
+                          type="file"
+                          accept="*/*"
                           onChange={handleEditImageFileChange}
                           className="hidden"
                         />
