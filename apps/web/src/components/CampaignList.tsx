@@ -6,7 +6,6 @@ import {
   Sparkles,
   AlertCircle,
   RefreshCw,
-  Zap,
   ShieldCheck,
   Clock,
   X,
@@ -65,7 +64,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCached);
   // Zero-wait startup: If cached campaigns exist, render immediately (isLoading = false)!
   const [isLoading, setIsLoading] = useState<boolean>(initialCached.length === 0);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedComingSoon, setSelectedComingSoon] = useState<CampaignSummary | null>(null);
   const [confettiBurstKeys, setConfettiBurstKeys] = useState<Record<string, number>>({});
@@ -75,8 +73,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
   const fetchCampaigns = async (silent = false) => {
     if (!silent && campaigns.length === 0) {
       setIsLoading(true);
-    } else {
-      setIsRefreshing(true);
     }
     setError(null);
     try {
@@ -94,7 +90,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
       }
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   };
 
@@ -210,52 +205,40 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
   return (
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-3 sm:py-5 space-y-4 sm:space-y-5 pb-safe-dock">
       {/* ------------------------------------------------------------------------ */}
-      {/* Mobile Creative Hero Showcase Banner                                     */}
+      {/* Compact Authentic Hero Trust Card                                        */}
       {/* ------------------------------------------------------------------------ */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0c251b] via-[#0e1724] to-[#121c2c] border border-[#1a2d24] p-4 sm:p-5 shadow-xl">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-[#00d26a]/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3.5">
-            <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/60 via-amber-400/40 to-[#00d26a]/50 shadow-lg shadow-[#00d26a]/20 shrink-0">
-              <img
-                src="/logojackpot.jpg"
-                alt="HIREE Lottery"
-                loading="eager"
-                decoding="async"
-                width={56}
-                height={56}
-                className="w-full h-full object-cover rounded-[14px]"
-              />
-            </div>
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#00d26a]/15 border border-[#00d26a]/30 text-[#00d26a] text-xs font-black uppercase tracking-wider">
-                <Zap className="w-3.5 h-3.5 text-[#00d26a] animate-bounce" />
-                <span>Verified Ethiopian Draw</span>
-              </div>
-              <h2 className="text-base sm:text-lg font-black text-white tracking-tight font-display">
-                {t('openCampaigns')}
-              </h2>
-              <p className="text-xs text-fulus-muted font-medium">
-                Pick your lucky tickets • Pay via CBE / Telebirr • Win grand prizes
-              </p>
-            </div>
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0c231a] via-[#0d1623] to-[#111b2a] border border-emerald-500/20 px-3.5 py-3 shadow-lg">
+        <div className="pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-[#00d26a]/10 blur-2xl" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-emerald-400/40 to-transparent" />
+
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/70 via-amber-400/50 to-[#00d26a]/50 shadow-md shadow-[#00d26a]/15 shrink-0">
+            <img
+              src="/logojackpot.jpg"
+              alt="OROJACKPOT"
+              loading="eager"
+              decoding="async"
+              width={44}
+              height={44}
+              className="w-full h-full object-cover rounded-[10px]"
+            />
           </div>
 
-          <div className="flex items-center gap-2 pt-1 sm:pt-0 shrink-0">
-            <span className="flex items-center gap-1 text-xs text-[#00d26a] font-bold bg-[#0c251b] px-2.5 py-1 rounded-xl border border-[#123c2a] shadow-sm select-none">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a]" />
-              100% Trusted
-            </span>
-            <button
-              onClick={() => {
-                triggerHaptic('light');
-                void fetchCampaigns();
-              }}
-              className="p-1.5 rounded-xl bg-[#0e131b] border border-[#1a2230] text-fulus-green hover:text-white transition-colors active:scale-95 text-xs font-semibold flex items-center gap-1"
-              title="Refresh availability"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            </button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-black text-white tracking-tight font-display truncate">
+                {t('openCampaigns')}
+              </h2>
+              <span className="shrink-0 inline-flex items-center gap-1 text-[10.5px] text-[#00d26a] font-extrabold bg-[#091f16] px-2 py-0.5 rounded-lg border border-emerald-500/25 select-none">
+                <ShieldCheck className="w-3 h-3 text-[#00d26a]" />
+                100% Trusted
+              </span>
+            </div>
+
+            <p className="mt-1 text-[11.5px] sm:text-xs text-slate-300 font-medium leading-snug">
+              <span className="text-emerald-300 font-semibold">Online &amp; easy on-hand lottery</span>{' '}
+              to change your future.
+            </p>
           </div>
         </div>
       </div>
