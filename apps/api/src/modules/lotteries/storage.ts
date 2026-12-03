@@ -23,6 +23,45 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB limit (Supabase bucket limit)
 
 /**
+ * Ensures the target Supabase Storage bucket exists and is public.
+ * Automatically creates the bucket if missing (resolving NoSuchBucket / 404 errors).
+ */
+export async function ensureSupabaseBucketExists(
+  supabaseUrl: string,
+  supabaseKey: string,
+  bucket: string,
+): Promise<boolean> {
+  if (!supabaseUrl || !supabaseKey || !bucket) return false;
+  try {
+    const createRes = await fetch(`${supabaseUrl}/storage/v1/bucket`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${supabaseKey}`,
+        apikey: supabaseKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        id: bucket,
+        name: bucket,
+        public: true,
+        file_size_limit: MAX_IMAGE_SIZE,
+      }),
+    });
+
+    if (createRes.ok || createRes.status === 409) {
+      logger.info({ bucket }, 'Verified/provisioned public Supabase Storage bucket');
+      return true;
+    }
+    const errText = await createRes.text().catch(() => '');
+    logger.warn({ bucket, status: createRes.status, errText }, 'Failed to provision Supabase bucket');
+    return false;
+  } catch (err) {
+    logger.warn({ err, bucket }, 'Error checking/creating Supabase bucket');
+    return false;
+  }
+}
+
+/**
  * Validates image buffer magic bytes against common image formats.
  */
 function validateImageMagicBytes(buffer: Buffer, declaredMimeType: string): boolean {
@@ -164,24 +203,43 @@ export async function uploadCampaignImageToSupabase(
 
   const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${bucket}/${storagePath}`;
 
-  const response = await fetch(uploadEndpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${supabaseKey}`,
-      apikey: supabaseKey,
-      'Content-Type': mimeType,
-      'x-upsert': 'true',
-    },
-    body: new Uint8Array(processedBuffer),
-  });
+  const performUpload = () =>
+    fetch(uploadEndpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${supabaseKey}`,
+        apikey: supabaseKey,
+        'Content-Type': mimeType,
+        'x-upsert': 'true',
+      },
+      body: new Uint8Array(processedBuffer),
+    });
+
+  let response = await performUpload();
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => '');
-    logger.error(
-      { status: response.status, statusText: response.statusText, errorBody },
-      'Supabase Storage upload failed',
-    );
-    throw new Error(`Supabase Storage upload failed (${response.status}): ${errorBody || response.statusText}`);
+    let errorBody = await response.text().catch(() => '');
+    if (
+      errorBody.includes('Bucket not found') ||
+      errorBody.includes('NoSuchBucket') ||
+      response.status === 404
+    ) {
+      const provisioned = await ensureSupabaseBucketExists(supabaseUrl, supabaseKey, bucket);
+      if (provisioned) {
+        response = await performUpload();
+        if (!response.ok) {
+          errorBody = await response.text().catch(() => '');
+        }
+      }
+    }
+
+    if (!response.ok) {
+      logger.error(
+        { status: response.status, statusText: response.statusText, errorBody },
+        'Supabase Storage upload failed',
+      );
+      throw new Error(`Supabase Storage upload failed (${response.status}): ${errorBody || response.statusText}`);
+    }
   }
 
   const publicUrl = `${supabaseUrl}/storage/v1/object/public/${bucket}/${storagePath}`;

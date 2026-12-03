@@ -59,23 +59,73 @@ describe('Campaign Image Multipart FormData Upload Route', () => {
         mimeType: 'image/png',
       });
 
-    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    try {
+      const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 
-    const res = await request(app)
-      .post('/admin/lotteries/upload-image')
-      .set('Cookie', adminCookie)
-      .set('x-csrf-token', csrfToken)
-      .attach('file', pngHeader, { filename: 'my_banner.png', contentType: 'image/png' });
+      const res = await request(app)
+        .post('/admin/lotteries/upload-image')
+        .set('Cookie', adminCookie)
+        .set('x-csrf-token', csrfToken)
+        .attach('file', pngHeader, { filename: 'my_banner.png', contentType: 'image/png' });
 
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.url).toBe(
-      'https://supabase.example.co/storage/v1/object/public/campaign-images/banner.png',
-    );
-    expect(uploadSpy).toHaveBeenCalledTimes(1);
-    const [receivedBuffer, receivedFilename, receivedMime] = uploadSpy.mock.calls[0]!;
-    expect(Buffer.compare(receivedBuffer, pngHeader)).toBe(0);
-    expect(receivedFilename).toBe('my_banner.png');
-    expect(receivedMime).toBe('image/png');
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.url).toBe(
+        'https://supabase.example.co/storage/v1/object/public/campaign-images/banner.png',
+      );
+      expect(uploadSpy).toHaveBeenCalledTimes(1);
+      const [receivedBuffer, receivedFilename, receivedMime] = uploadSpy.mock.calls[0]!;
+      expect(Buffer.compare(receivedBuffer, pngHeader)).toBe(0);
+      expect(receivedFilename).toBe('my_banner.png');
+      expect(receivedMime).toBe('image/png');
+    } finally {
+      uploadSpy.mockRestore();
+    }
+  });
+
+  it('3. Auto-provisions missing Supabase bucket (NoSuchBucket / 404) and retries upload cleanly', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const prevBucket = process.env.SUPABASE_STORAGE_BUCKET;
+    process.env.SUPABASE_URL = 'https://mock-proj.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
+    process.env.SUPABASE_STORAGE_BUCKET = 'campaign-images';
+
+    let uploadAttempts = 0;
+    let bucketCreateCalled = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: string | URL | Request) => {
+      const u = url.toString();
+      if (u.endsWith('/storage/v1/bucket')) {
+        bucketCreateCalled = true;
+        return new Response(JSON.stringify({ name: 'campaign-images' }), { status: 200 });
+      }
+      if (u.includes('/storage/v1/object/campaign-images/')) {
+        uploadAttempts++;
+        if (uploadAttempts === 1) {
+          return new Response(
+            JSON.stringify({ statusCode: '404', error: 'Bucket not found', code: 'NoSuchBucket' }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify({ Key: 'campaign-images/test.png' }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    try {
+      const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+      const result = await storageModule.uploadCampaignImageToSupabase(pngHeader, 'test.png', 'image/png');
+      expect(bucketCreateCalled).toBe(true);
+      expect(uploadAttempts).toBe(2);
+      expect(result.url).toContain('https://mock-proj.supabase.co/storage/v1/object/public/campaign-images/');
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+      if (prevBucket === undefined) delete process.env.SUPABASE_STORAGE_BUCKET;
+      else process.env.SUPABASE_STORAGE_BUCKET = prevBucket;
+    }
   });
 });

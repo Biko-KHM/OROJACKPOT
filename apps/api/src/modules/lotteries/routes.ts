@@ -485,6 +485,7 @@ adminLotteriesRouter.post('/:id/release-number', async (req: Request, res: Respo
 import {
   uploadCampaignImageToSupabase,
   deleteCampaignImageFromSupabase,
+  ensureSupabaseBucketExists,
 } from './storage.js';
 
 // POST /admin/lotteries/presign-upload (Direct Supabase Storage bucket signed upload URL)
@@ -517,19 +518,39 @@ adminLotteriesRouter.post('/presign-upload', async (req: Request, res: Response)
 
   try {
     const signEndpoint = `${supabaseUrl}/storage/v1/object/upload/sign/${bucket}/${storedFileName}`;
-    const signRes = await fetch(signEndpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${supabaseKey}`,
-        apikey: supabaseKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ expiresIn: 3600 }),
-    });
+    const performPresign = () =>
+      fetch(signEndpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${supabaseKey}`,
+          apikey: supabaseKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ expiresIn: 3600 }),
+      });
+
+    let signRes = await performPresign();
 
     if (!signRes.ok) {
-      const errText = await signRes.text();
-      throw new Error(`Supabase presign returned ${signRes.status}: ${errText}`);
+      let errText = await signRes.text();
+      if (
+        errText.includes('Bucket not found') ||
+        errText.includes('The related resource does not exist') ||
+        errText.includes('NoSuchBucket') ||
+        signRes.status === 404
+      ) {
+        const provisioned = await ensureSupabaseBucketExists(supabaseUrl, supabaseKey, bucket);
+        if (provisioned) {
+          signRes = await performPresign();
+          if (!signRes.ok) {
+            errText = await signRes.text();
+          }
+        }
+      }
+
+      if (!signRes.ok) {
+        throw new Error(`Supabase presign returned ${signRes.status}: ${errText}`);
+      }
     }
 
     const signData = (await signRes.json()) as { url: string; token: string };
