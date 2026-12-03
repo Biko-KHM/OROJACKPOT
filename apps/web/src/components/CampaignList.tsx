@@ -213,8 +213,8 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
         <div className="relative z-10 flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/70 via-amber-400/50 to-[#00d26a]/50 shadow-md shadow-[#00d26a]/15 shrink-0">
             <img
-              src="/logojackpot.jpg"
-              alt="OROJACKPOT"
+              src="/ablogo-128.png"
+              alt="Abera Hailu House Equb"
               loading="eager"
               decoding="async"
               width={44}

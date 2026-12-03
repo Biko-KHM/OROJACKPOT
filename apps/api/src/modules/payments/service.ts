@@ -211,7 +211,7 @@ export async function submitPaymentEvidence(
         .sort((a, b) => a - b)
         .join(', ');
       const amountFormatted = (Number(reservation.totalAmountMinor) / 100).toFixed(2);
-      const campaignTitle = reservation.lottery?.title || 'OROJACKPOT';
+      const campaignTitle = reservation.lottery?.title || 'Abera Hailu House Equb';
 
       const caption =
         `🧾 <b>${campaignTitle} • Payment Receipt Received!</b>\n\n` +

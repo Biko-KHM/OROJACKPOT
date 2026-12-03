@@ -31,20 +31,22 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, onOpenA
       <div className="max-w-4xl mx-auto px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Brand */}
         <div
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 transition-transform shrink-0"
+          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 transition-transform min-w-0"
           onClick={() => handleTabClick('campaigns')}
         >
           <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/50 via-amber-400/30 to-[#00d26a]/40 shadow-md shadow-[#00d26a]/25 shrink-0">
             <img
-              src="/logojackpot.jpg"
-              alt="OROJACKPOT"
+              src="/ablogo-128.png"
+              alt="Abera Hailu House Equb"
+              width={36}
+              height={36}
               className="w-full h-full object-cover rounded-[10px]"
             />
           </div>
-          <div className="shrink-0">
-            <h1 className="text-sm sm:text-base font-black tracking-tight text-white flex items-center gap-1 sm:gap-1.5 leading-none font-display whitespace-nowrap">
-              <span>{t('appTitle')}</span>
-              <span className="text-[9px] sm:text-[10px] px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full bg-[#0c251b] text-fulus-green font-black border border-[#123c2a]">
+          <div className="min-w-0">
+            <h1 className="text-[11.5px] sm:text-sm md:text-base font-black tracking-tight text-white flex items-center gap-1 sm:gap-1.5 leading-none font-display">
+              <span className="truncate">{t('appTitle')}</span>
+              <span className="text-[9px] sm:text-[10px] px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full bg-[#0c251b] text-fulus-green font-black border border-[#123c2a] shrink-0">
                 ETB
               </span>
             </h1>

@@ -223,21 +223,21 @@ export async function handleStartCommand(chatId: number | string | bigint): Prom
   const miniAppUrl = getCleanMiniAppUrl();
 
   const welcomeText =
-    `👋 <b>Welcome to OROJACKPOT!</b>\n` +
+    `👋 <b>Welcome to Abera Hailu House Equb!</b>\n` +
     `<i>Your chance. Your destiny.</i>\n\n` +
-    `Baga nagaan dhuftan! Official verifiable digital lottery platform.\n\n` +
+    `Baga nagaan dhuftan! Official verifiable digital equb platform.\n\n` +
     `• Select as many lucky numbers as you like\n` +
     `• Complete payment safely via Telebirr or CBE\n` +
     `• Upload receipt and receive instant confirmation\n` +
     `• Transparent, verifiable cryptographic prize draws\n\n` +
-    `Tap <b>Open Lottery App</b> below to begin!`;
+    `Tap <b>Open App</b> below to begin!`;
 
   await client.sendMessage(chatId, welcomeText, {
     reply_markup: {
       inline_keyboard: [
         [
           {
-            text: '🎟 Open OROJACKPOT App',
+            text: '🎟 Open Abera Hailu House Equb',
             web_app: { url: miniAppUrl },
           },
         ],
@@ -422,8 +422,8 @@ export async function handleHelpCommand(chatId: number | string | bigint): Promi
   const miniAppUrl = getCleanMiniAppUrl();
 
   const helpText =
-    `ℹ️ <b>How to Play OROJACKPOT:</b>\n\n` +
-    `1️⃣ <b>Select Numbers:</b> Open the Mini App and pick up to 20 numbers from the transparent grid.\n` +
+    `ℹ️ <b>How to Play Abera Hailu House Equb:</b>\n\n` +
+    `1️⃣ <b>Select Numbers:</b> Open the Mini App and pick as many lucky numbers as you like from the transparent grid.\n` +
     `2️⃣ <b>Hold & Transfer:</b> Once held, you have 10 minutes to transfer the exact amount via Telebirr or Commercial Bank of Ethiopia (CBE).\n` +
     `3️⃣ <b>Upload Evidence:</b> Submit your transfer screenshot directly in the app or send the receipt here in chat.\n` +
     `4️⃣ <b>Admin Verification:</b> Our team verifies your transaction against official bank records.\n` +
@@ -435,7 +435,7 @@ export async function handleHelpCommand(chatId: number | string | bigint): Promi
       inline_keyboard: [
         [
           {
-            text: '🎟 Open OROJACKPOT App',
+            text: '🎟 Open Abera Hailu House Equb',
             web_app: { url: miniAppUrl },
           },
         ],

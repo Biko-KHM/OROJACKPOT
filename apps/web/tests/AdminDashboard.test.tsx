@@ -109,7 +109,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     render(<AdminLogin onLoginSuccess={loginMock} />);
 
     expect(screen.getByText('Operator & Admin Portal')).toBeInTheDocument();
-    expect(screen.getByText(/OROJACKPOT Management System/i)).toBeInTheDocument();
+    expect(screen.getByText(/Abera Hailu House Equb Management System/i)).toBeInTheDocument();
 
     // Fill credentials
     const emailInput = screen.getByPlaceholderText('admin@lottery.et');

@@ -333,4 +333,77 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
       expect(urlInput.value).toBe('https://cdn.example.com/ok.jpg');
     });
   });
+
+  it('6. Rescues Android Photo Picker NotReadableError via createImageBitmap + Canvas fallback', async () => {
+    const pickerFile = new File([], 'android_picker.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(pickerFile, 'arrayBuffer', {
+      value: vi.fn().mockRejectedValue(new DOMException('File not readable', 'NotReadableError')),
+    });
+
+    const origFileReader = globalThis.FileReader;
+    const origResponse = globalThis.Response;
+    const origBitmap = (globalThis as unknown as { createImageBitmap?: unknown }).createImageBitmap;
+    const origCreateElement = document.createElement.bind(document);
+
+    class FailingFileReader {
+      public error = new DOMException('File not readable', 'NotReadableError');
+      public onerror: (() => void) | null = null;
+      readAsArrayBuffer() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+      readAsDataURL() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    }
+    (globalThis as unknown as { FileReader: unknown }).FileReader = FailingFileReader;
+    (globalThis as unknown as { Response: unknown }).Response = class {
+      arrayBuffer() {
+        return Promise.reject(new DOMException('File not readable', 'NotReadableError'));
+      }
+    };
+
+    const closeMock = vi.fn();
+    (globalThis as unknown as { createImageBitmap: unknown }).createImageBitmap = vi
+      .fn()
+      .mockResolvedValue({ width: 800, height: 600, close: closeMock });
+
+    const rescuedBytes = makeJpegBytes(2048);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      if (tagName === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            fillStyle: '',
+            fillRect: vi.fn(),
+            drawImage: vi.fn(),
+          }),
+          toBlob: (cb: (b: Blob | null) => void, mime: string) => {
+            const outBlob = new Blob([rescuedBytes], { type: mime });
+            Object.defineProperty(outBlob, 'arrayBuffer', {
+              value: async () => rescuedBytes.buffer.slice(0),
+            });
+            cb(outBlob);
+          },
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tagName);
+    });
+
+    try {
+      const buffered = await readSelectedFileIntoMemory(pickerFile);
+      expect(buffered.stageUsed).toBe('ImageBitmapCanvasDecode');
+      expect(buffered.bytes.byteLength).toBe(2048);
+      expect(buffered.mimeType).toBe('image/jpeg');
+      expect(closeMock).toHaveBeenCalled();
+    } finally {
+      (globalThis as unknown as { FileReader: unknown }).FileReader = origFileReader;
+      (globalThis as unknown as { Response: unknown }).Response = origResponse;
+      if (origBitmap === undefined) {
+        delete (globalThis as unknown as { createImageBitmap?: unknown }).createImageBitmap;
+      } else {
+        (globalThis as unknown as { createImageBitmap?: unknown }).createImageBitmap = origBitmap;
+      }
+    }
+  });
 });

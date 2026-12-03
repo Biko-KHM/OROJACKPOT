@@ -30,14 +30,14 @@ export function parsePaymentInstructions(raw?: string | null): StructuredPayment
       type: 'bank',
       title: 'Commercial Bank of Ethiopia (CBE)',
       accountNumber: '1000 0000 0000 0',
-      accountName: 'OROJACKPOT Official Bank Account',
+      accountName: 'Abera Hailu House Equb Bank Account',
     },
     {
       id: 'acc-telebirr',
       type: 'telebirr',
       title: 'Telebirr SuperApp Transfer',
       accountNumber: '0900 00 00 00',
-      accountName: 'OROJACKPOT Official Telebirr',
+      accountName: 'Abera Hailu House Equb Telebirr',
     },
   ];
 

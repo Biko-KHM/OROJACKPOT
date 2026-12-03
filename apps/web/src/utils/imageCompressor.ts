@@ -36,7 +36,7 @@ export class DeviceFileReadError extends Error {
   }
 }
 
-const SUPPORTED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+const SUPPORTED_IMAGE_EXTENSIONS = /\.(jpe?g|png|webp|gif|svg|avif|heic|heif)$/i;
 
 /**
  * Resolves a normalized image MIME type from `file.type` or filename extension.
@@ -98,24 +98,27 @@ function readViaFileReaderArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
+function decodeDataUrlToArrayBuffer(dataUrl: string): ArrayBuffer {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('Invalid data URL');
+  }
+  const base64 = dataUrl.slice(commaIdx + 1);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
 function readViaFileReaderDataUrlBytes(blob: Blob): Promise<ArrayBuffer> {
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const result = typeof reader.result === 'string' ? reader.result : '';
-        const commaIdx = result.indexOf(',');
-        if (commaIdx === -1) {
-          reject(new Error('Invalid data URL returned by FileReader'));
-          return;
-        }
-        const base64 = result.slice(commaIdx + 1);
-        const binary = atob(base64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        resolve(bytes.buffer);
+        resolve(decodeDataUrlToArrayBuffer(result));
       } catch (err) {
         reject(err);
       }
@@ -125,7 +128,83 @@ function readViaFileReaderDataUrlBytes(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
-function loadHtmlImageWithTimeout(src: string, errorMessage: string, timeoutMs = 3500): Promise<HTMLImageElement> {
+async function exportCanvasToBytes(
+  canvas: HTMLCanvasElement,
+  targetMime: string,
+  quality = 0.9,
+): Promise<{ bytes: ArrayBuffer; mimeType: string }> {
+  const exportMime =
+    targetMime === 'image/png' || targetMime === 'image/webp' ? targetMime : 'image/jpeg';
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    try {
+      canvas.toBlob((b) => resolve(b), exportMime, quality);
+    } catch {
+      resolve(null);
+    }
+  });
+
+  if (blob && blob.size > 0) {
+    try {
+      const bytes = await readBlobBytesImmediately(blob);
+      if (bytes.byteLength > 0) {
+        return { bytes, mimeType: blob.type || exportMime };
+      }
+    } catch {
+      // Fall through to canvas.toDataURL
+    }
+  }
+
+  // Fallback for older WebViews where canvas.toBlob returns null
+  if (typeof canvas.toDataURL === 'function') {
+    const dataUrl = canvas.toDataURL(exportMime, quality);
+    const bytes = decodeDataUrlToArrayBuffer(dataUrl);
+    if (bytes.byteLength > 0) {
+      return { bytes, mimeType: exportMime };
+    }
+  }
+
+  throw new Error('Canvas export returned empty image');
+}
+
+function drawResizedToCanvas(
+  imageSource: CanvasImageSource,
+  width: number,
+  height: number,
+  targetMime: string,
+): { canvas: HTMLCanvasElement; exportMime: string } {
+  const maxDim = 1200;
+  let targetW = width;
+  let targetH = height;
+  if (targetW > maxDim || targetH > maxDim) {
+    if (targetW > targetH) {
+      targetH = Math.round((targetH * maxDim) / targetW);
+      targetW = maxDim;
+    } else {
+      targetW = Math.round((targetW * maxDim) / targetH);
+      targetH = maxDim;
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D context unavailable');
+  }
+
+  const exportMime =
+    targetMime === 'image/png' || targetMime === 'image/webp' ? targetMime : 'image/jpeg';
+  if (exportMime === 'image/jpeg') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+  }
+  ctx.drawImage(imageSource, 0, 0, targetW, targetH);
+  return { canvas, exportMime };
+}
+
+function loadHtmlImageWithTimeout(src: string, errorMessage: string, timeoutMs = 15000): Promise<HTMLImageElement> {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     let settled = false;
@@ -155,12 +234,43 @@ function loadHtmlImageWithTimeout(src: string, errorMessage: string, timeoutMs =
 }
 
 /**
+ * Rescue stage using createImageBitmap() which uses Chromium's native C++ ImageDecoder IPC
+ * and can succeed on Android Photo Picker URIs even when FileReader throws NotReadableError.
+ */
+async function rescueViaImageBitmapCanvas(
+  file: Blob,
+  targetMime: string,
+): Promise<{ bytes: ArrayBuffer; mimeType: string }> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    throw new Error('createImageBitmap API unavailable for WebView rescue');
+  }
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    if (bitmap.width <= 0 || bitmap.height <= 0) {
+      throw new Error('Decoded ImageBitmap has zero dimensions');
+    }
+    const { canvas, exportMime } = drawResizedToCanvas(bitmap, bitmap.width, bitmap.height, targetMime);
+    return await exportCanvasToBytes(canvas, exportMime);
+  } finally {
+    if (typeof bitmap.close === 'function') {
+      try {
+        bitmap.close();
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+/**
  * Last-resort WebView rescue when Android's File/FileReader throws `NotReadableError`
  * on a Photo Picker `content://` URI while Chromium's native `<img>` decoder can still read it.
  */
 async function rescueViaImageElementCanvas(
   file: Blob,
   targetMime: string,
+  pinnedObjectUrl?: string | null,
 ): Promise<{ bytes: ArrayBuffer; mimeType: string }> {
   if (
     typeof URL === 'undefined' ||
@@ -171,12 +281,13 @@ async function rescueViaImageElementCanvas(
     throw new Error('DOM Image/Canvas APIs unavailable for WebView rescue');
   }
 
-  const objectUrl = URL.createObjectURL(file);
+  const createdHere = !pinnedObjectUrl;
+  const objectUrl = pinnedObjectUrl || URL.createObjectURL(file);
   try {
     const img = await loadHtmlImageWithTimeout(
       objectUrl,
       'HTMLImageElement failed to decode selected file',
-      typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '') ? 150 : 3500,
+      typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '') ? 150 : 15000,
     );
 
     const width = img.naturalWidth || img.width;
@@ -185,49 +296,15 @@ async function rescueViaImageElementCanvas(
       throw new Error('Decoded image has zero dimensions');
     }
 
-    const maxDim = 1200;
-    let targetW = width;
-    let targetH = height;
-    if (targetW > maxDim || targetH > maxDim) {
-      if (targetW > targetH) {
-        targetH = Math.round((targetH * maxDim) / targetW);
-        targetW = maxDim;
-      } else {
-        targetW = Math.round((targetW * maxDim) / targetH);
-        targetH = maxDim;
-      }
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas 2D context unavailable');
-    }
-
-    const exportMime =
-      targetMime === 'image/png' || targetMime === 'image/webp' ? targetMime : 'image/jpeg';
-    if (exportMime === 'image/jpeg') {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, targetW, targetH);
-    }
-    ctx.drawImage(img, 0, 0, targetW, targetH);
-
-    const rescuedBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), exportMime, 0.9),
-    );
-    if (!rescuedBlob || rescuedBlob.size === 0) {
-      throw new Error('Canvas.toBlob returned empty image');
-    }
-
-    const bytes = await readBlobBytesImmediately(rescuedBlob);
-    return { bytes, mimeType: rescuedBlob.type || exportMime };
+    const { canvas, exportMime } = drawResizedToCanvas(img, width, height, targetMime);
+    return await exportCanvasToBytes(canvas, exportMime);
   } finally {
-    try {
-      URL.revokeObjectURL(objectUrl);
-    } catch {
-      // ignore
+    if (createdHere && objectUrl) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // ignore
+      }
     }
   }
 }
@@ -238,12 +315,27 @@ async function rescueViaImageElementCanvas(
 export async function readBlobBytesImmediately(blob: Blob): Promise<ArrayBuffer> {
   if (typeof blob.arrayBuffer === 'function') {
     try {
-      return await blob.arrayBuffer();
+      const buf = await blob.arrayBuffer();
+      if (buf.byteLength > 0) return buf;
     } catch {
       // Fall through to FileReader
     }
   }
-  return readViaFileReaderArrayBuffer(blob);
+  if (typeof FileReader !== 'undefined') {
+    try {
+      const buf = await readViaFileReaderArrayBuffer(blob);
+      if (buf.byteLength > 0) return buf;
+    } catch {
+      // Fall through to Response
+    }
+  }
+  if (typeof Response !== 'undefined') {
+    const buf = await new Response(blob).arrayBuffer();
+    if (buf.byteLength > 0 && (blob.size === 0 || buf.byteLength === blob.size)) {
+      return buf;
+    }
+  }
+  throw new Error('Unable to read Blob bytes');
 }
 
 /**
@@ -268,119 +360,200 @@ export async function readSelectedFileIntoMemory(file: File): Promise<BufferedIm
 
   const failures: Array<{ stage: string; err: unknown }> = [];
 
-  // Stage 1: Native Blob.arrayBuffer()
-  if (typeof file.arrayBuffer === 'function') {
-    try {
-      const bytes = await file.arrayBuffer();
-      if (bytes.byteLength > 0) {
-        const blob = new Blob([bytes], { type: resolvedMime });
-        console.info('[ImageUpload] Buffered file into memory:', {
-          stage: 'file.arrayBuffer',
-          byteLength: bytes.byteLength,
-          mimeType: resolvedMime,
-        });
-        return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'file.arrayBuffer' };
-      }
-      failures.push({ stage: 'file.arrayBuffer', err: new Error('0 bytes returned') });
-    } catch (err) {
-      console.warn('[ImageUpload] Stage file.arrayBuffer failed:', err);
-      failures.push({ stage: 'file.arrayBuffer', err });
-    }
-  }
-
-  // Stage 2: FileReader.readAsArrayBuffer
-  if (typeof FileReader !== 'undefined') {
-    try {
-      const bytes = await readViaFileReaderArrayBuffer(file);
-      if (bytes.byteLength > 0) {
-        const blob = new Blob([bytes], { type: resolvedMime });
-        console.info('[ImageUpload] Buffered file into memory:', {
-          stage: 'FileReader.readAsArrayBuffer',
-          byteLength: bytes.byteLength,
-          mimeType: resolvedMime,
-        });
-        return {
-          blob,
-          bytes,
-          filename,
-          mimeType: resolvedMime,
-          stageUsed: 'FileReader.readAsArrayBuffer',
-        };
-      }
-      failures.push({ stage: 'FileReader.readAsArrayBuffer', err: new Error('0 bytes returned') });
-    } catch (err) {
-      console.warn('[ImageUpload] Stage FileReader.readAsArrayBuffer failed:', err);
-      failures.push({ stage: 'FileReader.readAsArrayBuffer', err });
-    }
-  }
-
-  // Stage 3: Response(file).arrayBuffer() stream reader
-  if (typeof Response !== 'undefined') {
-    try {
-      const bytes = await new Response(file).arrayBuffer();
-      if (bytes.byteLength > 0) {
-        const blob = new Blob([bytes], { type: resolvedMime });
-        console.info('[ImageUpload] Buffered file into memory:', {
-          stage: 'Response.arrayBuffer',
-          byteLength: bytes.byteLength,
-          mimeType: resolvedMime,
-        });
-        return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'Response.arrayBuffer' };
-      }
-      failures.push({ stage: 'Response.arrayBuffer', err: new Error('0 bytes returned') });
-    } catch (err) {
-      console.warn('[ImageUpload] Stage Response.arrayBuffer failed:', err);
-      failures.push({ stage: 'Response.arrayBuffer', err });
-    }
-  }
-
-  // Stage 4: FileReader.readAsDataURL -> binary decode
-  if (typeof FileReader !== 'undefined') {
-    try {
-      const bytes = await readViaFileReaderDataUrlBytes(file);
-      if (bytes.byteLength > 0) {
-        const blob = new Blob([bytes], { type: resolvedMime });
-        console.info('[ImageUpload] Buffered file into memory:', {
-          stage: 'FileReader.readAsDataURL',
-          byteLength: bytes.byteLength,
-          mimeType: resolvedMime,
-        });
-        return {
-          blob,
-          bytes,
-          filename,
-          mimeType: resolvedMime,
-          stageUsed: 'FileReader.readAsDataURL',
-        };
-      }
-      failures.push({ stage: 'FileReader.readAsDataURL', err: new Error('0 bytes returned') });
-    } catch (err) {
-      console.warn('[ImageUpload] Stage FileReader.readAsDataURL failed:', err);
-      failures.push({ stage: 'FileReader.readAsDataURL', err });
-    }
-  }
-
-  // Stage 5: HTMLImageElement + Canvas decode rescue for Android Photo Picker URIs
+  // Synchronously pin a blob URL before any `await` so Android WebView holds the underlying
+  // content:// descriptor reference even if async FileReader calls yield.
+  let pinnedObjectUrl: string | null = null;
   try {
-    const rescued = await rescueViaImageElementCanvas(file, resolvedMime);
-    if (rescued.bytes.byteLength > 0) {
-      const blob = new Blob([rescued.bytes], { type: rescued.mimeType });
-      console.info('[ImageUpload] Rescued image via HTMLImageElement+Canvas:', {
-        stage: 'ImageElementCanvasDecode',
-        byteLength: rescued.bytes.byteLength,
-        mimeType: rescued.mimeType,
-      });
-      return {
-        blob,
-        bytes: rescued.bytes,
-        filename,
-        mimeType: rescued.mimeType,
-        stageUsed: 'ImageElementCanvasDecode',
-      };
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      pinnedObjectUrl = URL.createObjectURL(file);
     }
-  } catch (err) {
-    console.warn('[ImageUpload] Stage ImageElementCanvasDecode failed:', err);
-    failures.push({ stage: 'ImageElementCanvasDecode', err });
+  } catch {
+    pinnedObjectUrl = null;
+  }
+
+  try {
+    // Stage 1: Native Blob.arrayBuffer()
+    if (typeof file.arrayBuffer === 'function') {
+      try {
+        const bytes = await file.arrayBuffer();
+        if (bytes.byteLength > 0) {
+          const blob = new Blob([bytes], { type: resolvedMime });
+          console.info('[ImageUpload] Buffered file into memory:', {
+            stage: 'file.arrayBuffer',
+            byteLength: bytes.byteLength,
+            mimeType: resolvedMime,
+          });
+          return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'file.arrayBuffer' };
+        }
+        failures.push({ stage: 'file.arrayBuffer', err: new Error('0 bytes returned') });
+      } catch (err) {
+        console.warn('[ImageUpload] Stage file.arrayBuffer failed:', err);
+        failures.push({ stage: 'file.arrayBuffer', err });
+      }
+    }
+
+    // Stage 2: FileReader.readAsArrayBuffer
+    if (typeof FileReader !== 'undefined') {
+      try {
+        const bytes = await readViaFileReaderArrayBuffer(file);
+        if (bytes.byteLength > 0) {
+          const blob = new Blob([bytes], { type: resolvedMime });
+          console.info('[ImageUpload] Buffered file into memory:', {
+            stage: 'FileReader.readAsArrayBuffer',
+            byteLength: bytes.byteLength,
+            mimeType: resolvedMime,
+          });
+          return {
+            blob,
+            bytes,
+            filename,
+            mimeType: resolvedMime,
+            stageUsed: 'FileReader.readAsArrayBuffer',
+          };
+        }
+        failures.push({ stage: 'FileReader.readAsArrayBuffer', err: new Error('0 bytes returned') });
+      } catch (err) {
+        console.warn('[ImageUpload] Stage FileReader.readAsArrayBuffer failed:', err);
+        failures.push({ stage: 'FileReader.readAsArrayBuffer', err });
+      }
+    }
+
+    // Stage 3: Response(file).arrayBuffer() stream reader
+    if (typeof Response !== 'undefined') {
+      try {
+        const bytes = await new Response(file).arrayBuffer();
+        if (bytes.byteLength > 0 && (file.size === 0 || bytes.byteLength === file.size)) {
+          const blob = new Blob([bytes], { type: resolvedMime });
+          console.info('[ImageUpload] Buffered file into memory:', {
+            stage: 'Response.arrayBuffer',
+            byteLength: bytes.byteLength,
+            mimeType: resolvedMime,
+          });
+          return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'Response.arrayBuffer' };
+        }
+        failures.push({
+          stage: 'Response.arrayBuffer',
+          err: new Error(`Invalid byte length (${bytes.byteLength} vs file.size ${file.size})`),
+        });
+      } catch (err) {
+        console.warn('[ImageUpload] Stage Response.arrayBuffer failed:', err);
+        failures.push({ stage: 'Response.arrayBuffer', err });
+      }
+    }
+
+    // Stage 4: FileReader.readAsDataURL -> binary decode
+    if (typeof FileReader !== 'undefined') {
+      try {
+        const bytes = await readViaFileReaderDataUrlBytes(file);
+        if (bytes.byteLength > 0) {
+          const blob = new Blob([bytes], { type: resolvedMime });
+          console.info('[ImageUpload] Buffered file into memory:', {
+            stage: 'FileReader.readAsDataURL',
+            byteLength: bytes.byteLength,
+            mimeType: resolvedMime,
+          });
+          return {
+            blob,
+            bytes,
+            filename,
+            mimeType: resolvedMime,
+            stageUsed: 'FileReader.readAsDataURL',
+          };
+        }
+        failures.push({ stage: 'FileReader.readAsDataURL', err: new Error('0 bytes returned') });
+      } catch (err) {
+        console.warn('[ImageUpload] Stage FileReader.readAsDataURL failed:', err);
+        failures.push({ stage: 'FileReader.readAsDataURL', err });
+      }
+    }
+
+    // Stage 5: XHR / Fetch over pinned blob: URL (uses Chromium BlobURL pipeline on mobile WebViews)
+    if (pinnedObjectUrl && pinnedObjectUrl !== 'blob:mock-preview') {
+      if (typeof XMLHttpRequest !== 'undefined') {
+        try {
+          const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('GET', pinnedObjectUrl!, true);
+            xhr.responseType = 'arraybuffer';
+            xhr.onload = () => {
+              if (xhr.response instanceof ArrayBuffer && xhr.response.byteLength > 0) {
+                resolve(xhr.response);
+              } else {
+                reject(new Error('XHR blob read returned empty buffer'));
+              }
+            };
+            xhr.onerror = () => reject(new Error('XHR blob URL read failed'));
+            xhr.send();
+          });
+          if (bytes.byteLength > 0) {
+            const blob = new Blob([bytes], { type: resolvedMime });
+            console.info('[ImageUpload] Rescued via XHR blob URL:', {
+              stage: 'XhrBlobUrl',
+              byteLength: bytes.byteLength,
+              mimeType: resolvedMime,
+            });
+            return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'XhrBlobUrl' };
+          }
+        } catch (err) {
+          console.warn('[ImageUpload] Stage XhrBlobUrl failed:', err);
+          failures.push({ stage: 'XhrBlobUrl', err });
+        }
+      }
+    }
+
+    // Stage 6: createImageBitmap + Canvas rescue (matches Chromium native MediaDecoder used by HoldScreen)
+    try {
+      const rescued = await rescueViaImageBitmapCanvas(file, resolvedMime);
+      if (rescued.bytes.byteLength > 0) {
+        const blob = new Blob([rescued.bytes], { type: rescued.mimeType });
+        console.info('[ImageUpload] Rescued image via createImageBitmap+Canvas:', {
+          stage: 'ImageBitmapCanvasDecode',
+          byteLength: rescued.bytes.byteLength,
+          mimeType: rescued.mimeType,
+        });
+        return {
+          blob,
+          bytes: rescued.bytes,
+          filename,
+          mimeType: rescued.mimeType,
+          stageUsed: 'ImageBitmapCanvasDecode',
+        };
+      }
+    } catch (err) {
+      console.warn('[ImageUpload] Stage ImageBitmapCanvasDecode failed:', err);
+      failures.push({ stage: 'ImageBitmapCanvasDecode', err });
+    }
+
+    // Stage 7: HTMLImageElement + Canvas decode rescue for Android Photo Picker URIs
+    try {
+      const rescued = await rescueViaImageElementCanvas(file, resolvedMime, pinnedObjectUrl);
+      if (rescued.bytes.byteLength > 0) {
+        const blob = new Blob([rescued.bytes], { type: rescued.mimeType });
+        console.info('[ImageUpload] Rescued image via HTMLImageElement+Canvas:', {
+          stage: 'ImageElementCanvasDecode',
+          byteLength: rescued.bytes.byteLength,
+          mimeType: rescued.mimeType,
+        });
+        return {
+          blob,
+          bytes: rescued.bytes,
+          filename,
+          mimeType: rescued.mimeType,
+          stageUsed: 'ImageElementCanvasDecode',
+        };
+      }
+    } catch (err) {
+      console.warn('[ImageUpload] Stage ImageElementCanvasDecode failed:', err);
+      failures.push({ stage: 'ImageElementCanvasDecode', err });
+    }
+  } finally {
+    if (pinnedObjectUrl) {
+      try {
+        URL.revokeObjectURL(pinnedObjectUrl);
+      } catch {
+        // ignore
+      }
+    }
   }
 
   const lastFailure = failures[failures.length - 1];

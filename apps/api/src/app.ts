@@ -146,7 +146,7 @@ const handlePublicConfig = async (_req: Request, res: Response) => {
   res.status(200).json({
     botUsername,
     telegramChannelId: getPlatformTelegramChannelId(),
-    appTitle: 'OROJACKPOT',
+    appTitle: 'Abera Hailu House Equb',
   });
 };
 app.get('/public-config', handlePublicConfig);

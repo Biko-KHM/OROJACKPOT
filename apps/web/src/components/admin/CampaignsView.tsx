@@ -74,7 +74,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       type: 'bank',
       title: 'Commercial Bank of Ethiopia (CBE)',
       accountNumber: '',
-      accountName: 'OROJACKPOT Official CBE Account',
+      accountName: 'Abera Hailu House Equb Official CBE Account',
     },
   ]);
   const [paymentNote, setPaymentNote] = useState<string>(
@@ -103,7 +103,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     const newId = `acc-${Date.now()}`;
     const nextDefaultTitle = paymentAccounts.length === 1 ? 'Telebirr SuperApp Transfer' : '';
     const nextDefaultNumber = paymentAccounts.length === 1 ? '' : '';
-    const nextDefaultName = paymentAccounts.length === 1 ? 'OROJACKPOT Official Telebirr' : '';
+    const nextDefaultName = paymentAccounts.length === 1 ? 'Abera Hailu House Equb Official Telebirr' : '';
     const isTelebirr = /telebirr|phone|mobile/i.test(nextDefaultTitle);
     const newAcc: PaymentAccount = {
       id: newId,
@@ -158,6 +158,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       return;
     }
 
+    // Start reading/pinning the file handle synchronously BEFORE scheduling React state re-renders
+    const readPromise = readSelectedFileIntoMemory(file);
+
     options.setUploading(true);
     options.setError(null);
 
@@ -165,7 +168,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
     try {
       // 1. Read & buffer raw bytes immediately BEFORE any preview, compression, or network I/O
-      const buffered = await readSelectedFileIntoMemory(file);
+      const buffered = await readPromise;
 
       // 2. Instant preview created safely from the detached in-memory Blob (never raw File)
       try {
@@ -205,9 +208,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       if (
         err instanceof DeviceFileReadError ||
         rawMsg.includes('DEVICE_FILE_READ_ERROR') ||
-        rawMsg.includes('NotReadableError') ||
-        rawMsg.includes('permission') ||
-        rawMsg.includes('could not be read')
+        rawMsg.includes('NotReadableError')
       ) {
         options.setError(
           'Could not read the selected photo from device storage (NotReadableError). ' +
@@ -733,7 +734,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
           type: 'bank',
           title: 'Commercial Bank of Ethiopia (CBE)',
           accountNumber: '',
-          accountName: 'OROJACKPOT Official CBE Account',
+          accountName: 'Abera Hailu House Equb Official CBE Account',
         },
       ]);
       setPaymentNote('Please upload your payment screenshot after completing transfer.');

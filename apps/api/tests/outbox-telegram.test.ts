@@ -338,7 +338,7 @@ describe('Step 8: Outbox, Bot, and Channel Integration Tests', () => {
         },
       });
     expect(mockTelegram.sentMessages.length).toBe(1);
-    expect(mockTelegram.sentMessages[0]?.text).toContain('Welcome to OROJACKPOT');
+    expect(mockTelegram.sentMessages[0]?.text).toContain('Welcome to Abera Hailu House Equb');
 
     // Test /help
     mockTelegram.reset();

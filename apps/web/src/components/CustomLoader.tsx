@@ -17,21 +17,21 @@ export const CustomLoader: React.FC<CustomLoaderProps> = ({
     sm: {
       container: 'w-16 h-16',
       badge: 'w-11 h-11 rounded-xl',
-      text: 'text-xl',
+      text: 'text-base',
       msgText: 'text-xs',
       rx: 22,
     },
     md: {
       container: 'w-20 h-20',
       badge: 'w-14 h-14 rounded-2xl',
-      text: 'text-2xl',
+      text: 'text-xl',
       msgText: 'text-sm',
       rx: 24,
     },
     lg: {
       container: 'w-24 h-24',
       badge: 'w-16 h-16 rounded-3xl',
-      text: 'text-3xl',
+      text: 'text-2xl',
       msgText: 'text-base',
       rx: 26,
     },
@@ -93,26 +93,15 @@ export const CustomLoader: React.FC<CustomLoaderProps> = ({
           />
         </svg>
 
-        {/* Static Inner Dark Squircle Badge with Brand Logo */}
+        {/* Static Inner Dark Squircle Badge with instant AH monogram (0ms, no image fetch) */}
         <div
-          className={`absolute ${sizeClasses.badge} bg-[#0c251b] border border-[#123c2a] overflow-hidden flex items-center justify-center shadow-lg shadow-black/80`}
+          className={`absolute ${sizeClasses.badge} bg-gradient-to-br from-[#0e2a1f] to-[#081711] border border-[#144430] flex items-center justify-center shadow-lg shadow-black/80`}
         >
-          <img
-            src="/logojackpot.jpg"
-            alt="OROJACKPOT"
-            className="w-full h-full object-cover"
-            onError={(e) => {
-              // Fallback to stylized 'L' if image cannot load
-              e.currentTarget.style.display = 'none';
-              const parent = e.currentTarget.parentElement;
-              if (parent) {
-                const span = document.createElement('span');
-                span.className = `${sizeClasses.text} font-display font-black text-[#00d26a] tracking-tight leading-none drop-shadow-[0_0_8px_rgba(0,210,106,0.6)]`;
-                span.textContent = 'L';
-                parent.appendChild(span);
-              }
-            }}
-          />
+          <span
+            className={`${sizeClasses.text} font-display font-black tracking-tighter leading-none bg-gradient-to-tr from-[#00d26a] via-[#22f08a] to-[#a7f3d0] bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(0,210,106,0.55)]`}
+          >
+            AH
+          </span>
         </div>
       </div>
 

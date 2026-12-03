@@ -384,7 +384,7 @@ const MainApp: React.FC = () => {
         fallback={
           <CustomLoader
             message="Loading Operator Portal"
-            subtitle="OROJACKPOT Management System"
+            subtitle="Abera Hailu House Equb Management System"
           />
         }
       >
@@ -438,7 +438,7 @@ const MainApp: React.FC = () => {
     return (
       <CustomLoader
         message="Getting things ready"
-        subtitle="OROJACKPOT • Your chance. Your destiny."
+        subtitle="Abera Hailu House Equb • Your chance. Your destiny."
       />
     );
   }
@@ -485,8 +485,14 @@ const MainApp: React.FC = () => {
         />
         <div className="max-w-md mx-auto p-4 sm:p-6 text-center space-y-4 my-auto w-full px-4">
           <div className="ticket-stub p-6 space-y-4 shadow-2xl bg-gradient-to-b from-[#0e141f] to-[#080b10]">
-            <div className="fulus-icon-box-green w-16 h-16 mx-auto shadow-lg shadow-[#00d26a]/20">
-              <span className="text-3xl">🎟</span>
+            <div className="relative w-16 h-16 mx-auto rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/60 via-amber-400/40 to-[#00d26a]/50 shadow-lg shadow-[#00d26a]/20">
+              <img
+                src="/ablogo.png"
+                alt="Abera Hailu House Equb"
+                width={64}
+                height={64}
+                className="w-full h-full object-cover object-[50%_18%] rounded-[14px]"
+              />
             </div>
             <h2 className="text-xl font-black text-white font-display tracking-tight">{t('appTitle')}</h2>
             <p className="text-xs text-fulus-muted leading-relaxed">
@@ -514,7 +520,7 @@ const MainApp: React.FC = () => {
           </div>
         </div>
         <div className="p-4 text-center text-[10px] text-fulus-dim font-medium pb-safe">
-          OROJACKPOT • Your chance. Your destiny.
+          Abera Hailu House Equb • Your chance. Your destiny.
         </div>
       </div>
     );

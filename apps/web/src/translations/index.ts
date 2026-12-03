@@ -3,7 +3,7 @@ export type Language = 'en' | 'om' | 'am';
 export const translations = {
   en: {
     // Header & Nav
-    appTitle: 'OROJACKPOT',
+    appTitle: 'Abera Hailu House Equb',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'Campaigns',
     myTickets: 'My Tickets',
@@ -127,7 +127,7 @@ export const translations = {
   },
   om: {
     // Header & Nav
-    appTitle: 'OROJACKPOT Lootorii',
+    appTitle: 'Abera Hailu House Equb',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'Lootoriiwwan',
     myTickets: 'Tikkeettii Kiyya',
@@ -251,7 +251,7 @@ export const translations = {
   },
   am: {
     // Header & Nav
-    appTitle: 'OROJACKPOT ሎተሪ',
+    appTitle: 'Abera Hailu House Equb',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'ሎተሪዎች',
     myTickets: 'ትኬቶቼ',

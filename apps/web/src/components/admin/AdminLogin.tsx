@@ -162,16 +162,18 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         <div className="text-center mb-6 sm:mb-8">
           <div className="relative w-20 h-20 mx-auto mb-4 rounded-3xl p-1 bg-gradient-to-tr from-[#00d26a]/40 via-amber-400/30 to-[#00d26a]/40 shadow-xl shadow-[#00d26a]/20">
             <img
-              src="/logojackpot.jpg"
-              alt="OROJACKPOT"
-              className="w-full h-full object-cover rounded-[22px] shadow-inner"
+              src="/ablogo.png"
+              alt="Abera Hailu House Equb"
+              width={80}
+              height={80}
+              className="w-full h-full object-cover object-[50%_18%] rounded-[22px] shadow-inner"
             />
           </div>
           <h1 className="text-2xl font-bold font-display tracking-tight text-white">
             Operator & Admin Portal
           </h1>
           <p className="text-xs text-fulus-muted mt-1">
-            OROJACKPOT Management System • Secure Access
+            Abera Hailu House Equb Management System • Secure Access
           </p>
         </div>
 

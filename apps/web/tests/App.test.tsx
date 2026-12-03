@@ -114,7 +114,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     // Verify header and campaign card text changed to Afaan Oromoo
     await waitFor(() => {
-      expect(screen.getByText('OROJACKPOT Lootorii')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
       expect(screen.getByText('Lootoriiwwan Hojii Irra Jiran')).toBeInTheDocument();
       expect(screen.getByText('Lakkoofsa Filadhu')).toBeInTheDocument();
     });
@@ -123,7 +123,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     const amBtn = screen.getByRole('button', { name: /Select Amharic/i });
     fireEvent.click(amBtn);
     await waitFor(() => {
-      expect(screen.getByText('OROJACKPOT ሎተሪ')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
       expect(screen.getByText('ንቁ ሎተሪዎች')).toBeInTheDocument();
       expect(screen.getByText('እድለኛ ቁጥሮችን ይምረጡ')).toBeInTheDocument();
     });
@@ -132,7 +132,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     const enBtn = screen.getByRole('button', { name: /Select English/i });
     fireEvent.click(enBtn);
     await waitFor(() => {
-      expect(screen.getByText('OROJACKPOT')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
     });
   });
 
