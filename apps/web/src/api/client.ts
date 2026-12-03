@@ -609,6 +609,64 @@ export const api = {
     return res;
   },
 
+  async postCampaignImageFormData(
+    fileOrBlob: File | Blob,
+    filename: string,
+    campaignId?: string,
+  ): Promise<{ success: boolean; url: string; storagePath?: string }> {
+    const adminSession = getStoredAdminSession();
+    const token = getStoredToken();
+    const activeSession = adminSession || token;
+    const csrf = getStoredCsrf();
+
+    const queryParams = new URLSearchParams();
+    if (filename) queryParams.set('filename', filename);
+    if (campaignId) queryParams.set('campaignId', campaignId);
+    const queryStr = queryParams.toString() ? `?${queryParams.toString()}` : '';
+    const targetUrl = resolveUrl(`/admin/lotteries/upload-image${queryStr}`);
+
+    const formData = new FormData();
+    formData.append('file', fileOrBlob, filename);
+
+    // Do NOT set Content-Type manually so the browser generates the multipart boundary automatically.
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'x-filename': encodeURIComponent(filename),
+    };
+    if (activeSession) {
+      headers['Authorization'] = `Bearer ${activeSession}`;
+      headers['x-admin-session'] = activeSession;
+    }
+    if (csrf) {
+      headers['x-csrf-token'] = csrf;
+    }
+
+    console.info('[ImageUpload] Sending FormData request to backend:', targetUrl);
+    const response = await fetch(targetUrl, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: formData,
+    });
+
+    if (response.ok) {
+      console.info('[ImageUpload] FormData backend upload succeeded');
+      return (await response.json()) as { success: boolean; url: string; storagePath?: string };
+    }
+
+    const errText = await response.text().catch(() => '');
+    throw new Error(`FormData relay (${response.status}): ${errText || response.statusText}`);
+  },
+
+  async uploadCampaignImageDirectFormData(
+    file: File,
+    filename?: string,
+    campaignId?: string,
+  ): Promise<{ success: boolean; url: string; storagePath?: string }> {
+    const resolvedFilename = filename || file.name || 'campaign.jpg';
+    return this.postCampaignImageFormData(file, resolvedFilename, campaignId);
+  },
+
   async uploadCampaignImage(
     fileOrBlob: File | Blob | string,
     filename?: string,
@@ -709,54 +767,12 @@ export const api = {
     }
 
     // 3. TIER 2: Standard FormData multipart upload to Backend Relay (/admin/lotteries/upload-image)
-    // Do NOT set Content-Type manually so the browser automatically sets the multipart boundary.
-    const adminSession = getStoredAdminSession();
-    const token = getStoredToken();
-    const activeSession = adminSession || token;
-    const csrf = getStoredCsrf();
-
     let tier2Error: string | null = null;
     try {
-      const queryParams = new URLSearchParams();
-      if (resolvedFilename) queryParams.set('filename', resolvedFilename);
-      if (campaignId) queryParams.set('campaignId', campaignId);
-      const queryStr = queryParams.toString() ? `?${queryParams.toString()}` : '';
-      const targetUrl = resolveUrl(`/admin/lotteries/upload-image${queryStr}`);
-
-      const formData = new FormData();
-      formData.append('file', uploadFile, resolvedFilename);
-
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-        'x-filename': encodeURIComponent(resolvedFilename),
-      };
-      if (activeSession) {
-        headers['Authorization'] = `Bearer ${activeSession}`;
-        headers['x-admin-session'] = activeSession;
-      }
-      if (csrf) {
-        headers['x-csrf-token'] = csrf;
-      }
-
-      console.info('[ImageUpload] Sending Tier 2 FormData request to backend:', targetUrl);
-      const response = await fetch(targetUrl, {
-        method: 'POST',
-        headers,
-        credentials: 'include',
-        body: formData,
-      });
-
-      if (response.ok) {
-        console.info('[ImageUpload] Tier 2 FormData backend upload succeeded');
-        return (await response.json()) as { success: boolean; url: string; storagePath?: string };
-      }
-
-      const errText = await response.text().catch(() => '');
-      tier2Error = `FormData relay (${response.status}): ${errText || response.statusText}`;
-      console.warn('[ImageUpload] Tier 2 FormData relay failed, trying JSON dataUrl fallback:', tier2Error);
+      return await this.postCampaignImageFormData(uploadFile, resolvedFilename, campaignId);
     } catch (formErr: any) {
-      tier2Error = `FormData relay error: ${formErr?.message || formErr}`;
-      console.warn('[ImageUpload] Tier 2 FormData fetch error, trying JSON dataUrl fallback:', formErr);
+      tier2Error = formErr?.message || String(formErr);
+      console.warn('[ImageUpload] Tier 2 FormData relay failed, trying JSON dataUrl fallback:', tier2Error);
     }
 
     // 4. TIER 3: JSON dataUrl Fallback reading strictly from the already-buffered in-memory Blob

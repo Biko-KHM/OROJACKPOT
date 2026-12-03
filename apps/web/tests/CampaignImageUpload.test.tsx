@@ -168,8 +168,10 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
     render(<CampaignsView onInspectInventory={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
-    const fileInput = document.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
+    const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
     expect(fileInput).toBeTruthy();
+    // Must include a non-media MIME alongside image/* to bypass Android Telegram Photo Picker bugs
+    expect(fileInput.accept).toBe('image/*,application/pdf');
 
     fireEvent.change(fileInput, { target: { files: [galleryFile] } });
 
@@ -281,7 +283,7 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
     render(<CampaignsView onInspectInventory={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
 
-    const fileInput = document.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
+    const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
 
     // A. Cancellation (no file selected) -> no error, no upload
     fireEvent.change(fileInput, { target: { files: [] } });
@@ -404,6 +406,75 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
       } else {
         (globalThis as unknown as { createImageBitmap?: unknown }).createImageBitmap = origBitmap;
       }
+    }
+  });
+
+  it('7. Attempts native FormData upload fallback when file.size > 0 and JS readers throw NotReadableError', async () => {
+    const nativeOnlyBytes = makeJpegBytes(256);
+    const restrictedFile = new File([nativeOnlyBytes], 'telegram_gallery.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(restrictedFile, 'arrayBuffer', {
+      value: vi.fn().mockRejectedValue(new DOMException('File not readable', 'NotReadableError')),
+    });
+    Object.defineProperty(restrictedFile, 'slice', {
+      value: vi.fn().mockImplementation(() => {
+        throw new DOMException('File not readable', 'NotReadableError');
+      }),
+    });
+
+    const origFileReader = globalThis.FileReader;
+    const origResponse = globalThis.Response;
+    class FailingFileReader {
+      public error = new DOMException('File not readable', 'NotReadableError');
+      public onerror: (() => void) | null = null;
+      readAsArrayBuffer() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+      readAsDataURL() {
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    }
+    (globalThis as unknown as { FileReader: unknown }).FileReader = FailingFileReader;
+    (globalThis as unknown as { Response: unknown }).Response = class {
+      arrayBuffer() {
+        return Promise.reject(new DOMException('File not readable', 'NotReadableError'));
+      }
+    };
+
+    let formUploadCalled = false;
+    global.fetch = vi.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/lotteries') && !urlStr.includes('upload')) {
+        return { ok: true, status: 200, json: async () => [] } as Response;
+      }
+      if (urlStr.includes('/admin/lotteries/upload-image')) {
+        formUploadCalled = true;
+        expect(options?.body).toBeInstanceOf(FormData);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            url: 'https://cdn.example.com/native_stream_rescued.jpg',
+          }),
+        } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({}) } as Response;
+    });
+
+    try {
+      render(<CampaignsView onInspectInventory={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+      const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
+      fireEvent.change(fileInput, { target: { files: [restrictedFile] } });
+
+      await waitFor(() => {
+        const urlInput = screen.getByPlaceholderText(/Or paste image URL/i) as HTMLInputElement;
+        expect(urlInput.value).toBe('https://cdn.example.com/native_stream_rescued.jpg');
+      });
+      expect(formUploadCalled).toBe(true);
+    } finally {
+      (globalThis as unknown as { FileReader: unknown }).FileReader = origFileReader;
+      (globalThis as unknown as { Response: unknown }).Response = origResponse;
     }
   });
 });

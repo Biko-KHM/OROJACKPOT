@@ -168,7 +168,31 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
     try {
       // 1. Read & buffer raw bytes immediately BEFORE any preview, compression, or network I/O
-      const buffered = await readPromise;
+      let buffered: Awaited<ReturnType<typeof readSelectedFileIntoMemory>>;
+      try {
+        buffered = await readPromise;
+      } catch (readErr) {
+        // Last-resort native browser FormData stream attempt if OS reported file size > 0
+        // (Chromium's C++ multipart stream can sometimes read descriptors blocked in JS FileReader)
+        if (file.size > 0 && readErr instanceof DeviceFileReadError) {
+          console.warn('[ImageUpload] JS readers blocked on non-empty File; attempting direct native FormData upload fallback...');
+          try {
+            const directRes = await api.uploadCampaignImageDirectFormData(
+              file,
+              file.name || 'campaign.jpg',
+              options.campaignId,
+            );
+            if (directRes?.url) {
+              options.setImageUrl(directRes.url);
+              options.setPreviewUrl(null);
+              return;
+            }
+          } catch (directErr) {
+            console.warn('[ImageUpload] Direct native FormData fallback also failed:', directErr);
+          }
+        }
+        throw readErr;
+      }
 
       // 2. Instant preview created safely from the detached in-memory Blob (never raw File)
       try {
@@ -1329,9 +1353,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       >
                         <Upload className="w-3 h-3 text-emerald-400" />
                         <span>{isUploadingImage ? 'Processing...' : 'Upload Image'}</span>
+                        {/* Include application/pdf alongside image/* so Android Chromium uses ACTION_GET_CONTENT instead of the broken Telegram Photo Picker; non-image selections are rejected cleanly by isValidImageSelection. */}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
+                          data-testid="campaign-image-upload-input"
                           onChange={handleImageFileChange}
                           className="hidden"
                         />
@@ -1771,7 +1797,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <span>{isUploadingEditImage ? 'Processing...' : 'Upload Image'}</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
+                          data-testid="campaign-edit-image-upload-input"
                           onChange={handleEditImageFileChange}
                           className="hidden"
                         />

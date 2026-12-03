@@ -392,6 +392,27 @@ export async function readSelectedFileIntoMemory(file: File): Promise<BufferedIm
       }
     }
 
+    // Stage 1b: Re-sliced Blob handle (some WebViews reset failed File descriptors on .slice())
+    if (typeof file.slice === 'function' && file.size > 0) {
+      try {
+        const sliced = file.slice(0, file.size, resolvedMime);
+        const bytes = await readBlobBytesImmediately(sliced);
+        if (bytes.byteLength > 0) {
+          const blob = new Blob([bytes], { type: resolvedMime });
+          console.info('[ImageUpload] Buffered file via slice fallback:', {
+            stage: 'file.slice',
+            byteLength: bytes.byteLength,
+            mimeType: resolvedMime,
+          });
+          return { blob, bytes, filename, mimeType: resolvedMime, stageUsed: 'file.slice' };
+        }
+        failures.push({ stage: 'file.slice', err: new Error('0 bytes returned') });
+      } catch (err) {
+        console.warn('[ImageUpload] Stage file.slice failed:', err);
+        failures.push({ stage: 'file.slice', err });
+      }
+    }
+
     // Stage 2: FileReader.readAsArrayBuffer
     if (typeof FileReader !== 'undefined') {
       try {
