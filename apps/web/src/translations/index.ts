@@ -78,6 +78,10 @@ export const translations = {
     copyReference: 'Copy Reference',
     referenceCopied: 'Copied to clipboard!',
     cancelHold: 'Release Hold & Cancel',
+    cancelConfirmTitle: 'Release held numbers?',
+    cancelConfirmBody: 'Your {count} ticket(s) will return to the board immediately for other players, and this hold will close.',
+    cancelKeepHold: 'Keep Hold',
+    cancelReleaseNow: 'Release Numbers',
 
     // Payment & Upload
     paymentInstructions: 'Payment Instructions',
@@ -203,6 +207,10 @@ export const translations = {
     copyReference: 'Lakkoofsa Garagalchi',
     referenceCopied: 'Garagalchameera!',
     cancelHold: 'Dhiisi & Haqi',
+    cancelConfirmTitle: 'Lakkoofsota qabaman gadhiisuu?',
+    cancelConfirmBody: 'Tikkeettiin keessan {count} battalumatti tarree irratti deebi\'u; qabannoon kunis ni cufama.',
+    cancelKeepHold: 'Qabannoo Tursiisi',
+    cancelReleaseNow: 'Gadhiisi & Haqi',
 
     // Payment & Upload
     paymentInstructions: 'Qajeelfama Kaffaltii',
@@ -328,6 +336,10 @@ export const translations = {
     copyReference: 'ማጣቀሻውን ቅዳ',
     referenceCopied: 'ወደ ቅንጥብ ሰሌዳ ተቀድቷል!',
     cancelHold: 'ይዞታውን ይልቀቁ እና ይሰርዙ',
+    cancelConfirmTitle: 'የተያዙ ቁጥሮችን ይልቀቁ?',
+    cancelConfirmBody: 'የያዟቸው {count} ትኬቶች ወዲያውኑ ለሌሎች ተጫዋቾች ይለቀቃሉ፤ ይህ ይዞታም ይዘጋል።',
+    cancelKeepHold: 'ይዞታውን አቆይ',
+    cancelReleaseNow: 'ቁጥሮችን ልቀቅ',
 
     // Payment & Upload
     paymentInstructions: 'የክፍያ መመሪያዎች',

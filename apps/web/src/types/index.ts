@@ -369,6 +369,8 @@ export interface NumberInventoryItem {
     reservationReference: string;
     reservationStatus: string;
     customerUsername: string | null;
+    customerFirstName?: string | null;
+    customerPhone?: string | null;
     customerTelegramId: string;
     heldUntil: string | null;
   } | null;
@@ -494,6 +496,24 @@ export interface AdminRefundItem {
   handler: {
     email: string;
   } | null;
+}
+
+export interface ApprovedMemberExportRow {
+  ticketNumber: number;
+  ticketLabel: string;
+  fullName: string;
+  phoneNumber: string;
+  telegramContact: string;
+  reservationReference: string;
+}
+
+export interface ApprovedMembersExportPayload {
+  lotteryId: string;
+  lotteryTitle: string;
+  lotterySlug: string;
+  exportedAt: string;
+  totalApproved: number;
+  rows: ApprovedMemberExportRow[];
 }
 
 

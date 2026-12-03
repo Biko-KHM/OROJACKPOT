@@ -8,6 +8,7 @@ import { AdminDashboard } from '../src/components/admin/AdminDashboard.js';
 import { PaymentReviewsView } from '../src/components/admin/PaymentReviewsView.js';
 import { CampaignsView } from '../src/components/admin/CampaignsView.js';
 import { SettingsView } from '../src/components/admin/SettingsView.js';
+import { InventoryView } from '../src/components/admin/InventoryView.js';
 import { ForceChangePassword } from '../src/components/admin/ForceChangePassword.js';
 import { AdminUser, AdminOverview, AdminLottery, PaymentSubmissionReviewItem } from '../src/types/index.js';
 import { clearClientCache } from '../src/api/client.js';
@@ -368,8 +369,14 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Role: ADMIN \(Read-Only Settings\)/i)).toBeInTheDocument();
-      // "Add Admin / Operator" button should NOT be rendered for non-superadmin
+      // Default tab is Channels; switch to Operators tab and verify Add Admin is absent for ADMIN role
+      expect(screen.getByRole('tab', { name: /Channels/i })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Operators/i }));
+    await waitFor(() => {
       expect(screen.queryByText(/Add Admin \/ Operator/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Channels & Support Configuration/i)).not.toBeInTheDocument();
     });
 
     // Rerender with SUPERADMIN
@@ -378,11 +385,17 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Read-Only Settings/i)).not.toBeInTheDocument();
       expect(screen.getByText(/Add Admin \/ Operator/i)).toBeInTheDocument();
+    });
+
+    // Switch back to Channels tab -> Save Platform Settings is visible and Operators table hides
+    fireEvent.click(screen.getByRole('tab', { name: /Channels/i }));
+    await waitFor(() => {
       expect(screen.getByText(/Save Platform Settings/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Add Admin \/ Operator/i)).not.toBeInTheDocument();
     });
   });
 
-  it('5b. Group Moderation Toggles: clicking instant switches updates settings immediately via PATCH', async () => {
+  it('5b. Group Moderation Toggles: clicking Moderation top tab shows instant switches and updates settings via PATCH', async () => {
     const patchCalls: Array<Record<string, unknown>> = [];
 
     global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
@@ -430,6 +443,10 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     });
 
     render(<SettingsView currentAdmin={mockSuperadmin} />);
+
+    // Switch to the Moderation top tab
+    const moderationTab = await screen.findByRole('tab', { name: /Moderation/i });
+    fireEvent.click(moderationTab);
 
     const linkSwitch = await screen.findByRole('switch', {
       name: /Toggle Auto-Delete Member Spam Links/i,
@@ -715,6 +732,8 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     render(<SettingsView currentAdmin={mockSuperadmin} />);
 
+    fireEvent.click(await screen.findByRole('tab', { name: /Operators/i }));
+
     await waitFor(() => {
       expect(screen.getByText(/Add Admin \/ Operator/i)).toBeInTheDocument();
     });
@@ -915,6 +934,119 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.getByText('Test Draft Campaign')).toBeInTheDocument();
     expect(screen.queryByText(/Loading campaigns/i)).not.toBeInTheDocument();
     expect(lotteriesCalls).toBe(1);
+  });
+
+  it('11. Inventory Manual Reservation: requires Full Name or Phone Number, treats Telegram as optional, omits Payment Reference', async () => {
+    let reservePayload: any = null;
+    let inventoryStatus: 'AVAILABLE' | 'RESERVED' = 'AVAILABLE';
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+
+      if (urlStr.includes('/admin/lotteries/') && urlStr.includes('/manual-reserve') && options?.method === 'POST') {
+        reservePayload = JSON.parse(String(options.body || '{}'));
+        inventoryStatus = 'RESERVED';
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            lotteryNumberId: 'num-1',
+            numberValue: reservePayload.numberValue,
+            status: 'RESERVED',
+            reservationReference: 'RES-MANUAL-123456',
+            customer: {
+              id: 'cust-1',
+              username: null,
+              telegramUserId: '99123456789',
+              firstName: reservePayload.customerName || reservePayload.customerPhone,
+              phone: reservePayload.customerPhone || null,
+            },
+          }),
+        } as Response);
+      }
+
+      if (urlStr.includes('/inventory')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'num-1',
+              numberValue: 1,
+              status: inventoryStatus,
+              activeClaim:
+                inventoryStatus === 'RESERVED'
+                  ? {
+                    reservationReference: 'RES-MANUAL-123456',
+                    reservationStatus: 'CONFIRMED',
+                    customerUsername: null,
+                    customerFirstName: 'Abebe Kebede',
+                    customerPhone: '0912345678',
+                    customerTelegramId: '99123456789',
+                    heldUntil: null,
+                  }
+                  : null,
+            },
+          ],
+        } as Response);
+      }
+
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaignDraft],
+        } as Response);
+      }
+
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<InventoryView initialLotteryId={mockCampaignDraft.id} />);
+
+    // Open Manual Reserve Modal on ticket #0001
+    const reserveBtn = await screen.findByRole('button', { name: /^Reserve$/i });
+    fireEvent.click(reserveBtn);
+
+    expect(await screen.findByText('Manual Ticket Reservation')).toBeInTheDocument();
+
+    // Payment Reference field must NOT exist
+    expect(screen.queryByText(/Payment Reference/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/CBE-TX-98432/i)).not.toBeInTheDocument();
+
+    // Telegram field must be marked Optional, not required
+    expect(screen.getByText(/Telegram Username or ID/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phone or Full Name required/i)).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole('button', { name: /Confirm & Reserve Ticket/i });
+    expect(confirmBtn).toBeDisabled();
+
+    // Filling ONLY Phone Number enables Confirm (Telegram stays blank)
+    const phoneInput = screen.getByPlaceholderText('e.g. 0912 345 678');
+    fireEvent.change(phoneInput, { target: { value: '0912345678' } });
+    expect(confirmBtn).not.toBeDisabled();
+
+    // Also add Full Name
+    const nameInput = screen.getByPlaceholderText('e.g. Abebe Kebede');
+    fireEvent.change(nameInput, { target: { value: 'Abebe Kebede' } });
+
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(reservePayload).toEqual({
+        numberValue: 1,
+        customerPhone: '0912345678',
+        customerName: 'Abebe Kebede',
+      });
+    });
+
+    // Inventory updates to RESERVED / SOLD showing customer name & phone
+    await waitFor(() => {
+      expect(screen.getByText('RESERVED / SOLD')).toBeInTheDocument();
+      expect(screen.getByText('Abebe Kebede')).toBeInTheDocument();
+      expect(screen.getByText('0912345678')).toBeInTheDocument();
+    });
   });
 });
 

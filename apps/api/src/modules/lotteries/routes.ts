@@ -22,6 +22,7 @@ import {
   updateLotteryDrawLiveUrl,
   manualReserveNumber,
   manualReleaseNumber,
+  exportApprovedCampaignMembers,
   LotteryError,
 } from './service.js';
 import { uploadDrawVideoToTelegram, streamDrawVideo } from './videoStorage.js';
@@ -112,7 +113,7 @@ const numbersSummaryHandler = async (req: Request, res: Response) => {
   const lotteryId = req.params.id as string;
   try {
     const summary = await getLotteryNumbersSummary(lotteryId);
-    res.setHeader('Cache-Control', 'public, max-age=2, s-maxage=2');
+    res.setHeader('Cache-Control', 'no-cache');
     res.status(200).json(summary);
   } catch (err) {
     if (err instanceof LotteryError) {
@@ -478,6 +479,27 @@ adminLotteriesRouter.post('/:id/release-number', async (req: Request, res: Respo
     }
     const message = err instanceof Error ? err.message : 'Failed to release number';
     logger.error({ err, requestId, lotteryId }, 'Error in manualReleaseNumber route');
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
+  }
+});
+
+// GET /admin/lotteries/:id/export-approved
+// Exports approved (CONFIRMED) ticket holders per campaign for Excel generation
+adminLotteriesRouter.get('/:id/export-approved', async (req: Request, res: Response) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const lotteryId = req.params.id as string;
+  try {
+    const payload = await exportApprovedCampaignMembers(lotteryId);
+    res.status(200).json(payload);
+  } catch (err) {
+    if (err instanceof LotteryError) {
+      res.status(err.statusCode).json({
+        error: { code: err.code, message: err.message, requestId },
+      });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Failed to export approved campaign members';
+    logger.error({ err, requestId, lotteryId }, 'Error in exportApprovedCampaignMembers route');
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
   }
 });

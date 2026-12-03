@@ -26,10 +26,12 @@ import {
   Ticket,
   ExternalLink,
   Radio,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { downloadApprovedMembersExcel } from '../../utils/excelExport.js';
 import {
   compressImageFile,
   createUploadFile,
@@ -53,6 +55,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [error, setError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [exportingLotteryId, setExportingLotteryId] = useState<string | null>(null);
 
   // Filter state
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -559,6 +562,22 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     setDrawUploadProgress(null);
   };
 
+  const handleExportExcel = async (camp: AdminLottery) => {
+    setExportingLotteryId(camp.id);
+    setError(null);
+    try {
+      const payload = await api.exportApprovedMembers(camp.id);
+      const filename = downloadApprovedMembersExcel(payload);
+      setActionSuccess(
+        `Exported ${payload.totalApproved} approved ticket(s) for "${camp.title}" to Excel (${filename}).`,
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to export approved members to Excel');
+    } finally {
+      setExportingLotteryId(null);
+    }
+  };
+
   const handleSaveLiveUrlOnly = async () => {
     if (!manualDrawLottery) return;
     setIsSavingLiveUrl(true);
@@ -1014,6 +1033,21 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     >
                       <Grid className="w-3.5 h-3.5" />
                       <span>Inspect Inventory</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleExportExcel(camp)}
+                      disabled={exportingLotteryId === camp.id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-colors disabled:opacity-50 active:scale-95"
+                      title="Download approved members as Excel (.xlsx)"
+                    >
+                      {exportingLotteryId === camp.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                      ) : (
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                      )}
+                      <span>Export Excel</span>
                     </button>
 
                     {camp.status !== 'ARCHIVED' && camp.status !== 'COMPLETED' && (

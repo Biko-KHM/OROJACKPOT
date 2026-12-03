@@ -1475,7 +1475,12 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
             select: {
               publicReference: true,
               status: true,
-              user: { select: { username: true, telegramUserId: true } },
+              user: { select: { username: true, firstName: true, telegramUserId: true } },
+              paymentSubmissions: {
+                select: { paymentReference: true },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+              },
             },
           },
         },
@@ -1488,6 +1493,8 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
 
   const serialized = numbers.map((n) => {
     const activeClaim = n.claims[0];
+    const payRef = activeClaim?.reservation.paymentSubmissions?.[0]?.paymentReference || '';
+    const phoneMatch = payRef.match(/Phone:\s*([^•]+)/i);
     return {
       id: n.id,
       numberValue: n.numberValue,
@@ -1497,6 +1504,8 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
             reservationReference: activeClaim.reservation.publicReference,
             reservationStatus: activeClaim.reservation.status,
             customerUsername: activeClaim.reservation.user.username,
+            customerFirstName: activeClaim.reservation.user.firstName,
+            customerPhone: phoneMatch?.[1]?.trim() || null,
             customerTelegramId: activeClaim.reservation.user.telegramUserId.toString(),
             heldUntil: activeClaim.expiresAt ? activeClaim.expiresAt.toISOString() : null,
           }

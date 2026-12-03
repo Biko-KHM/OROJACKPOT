@@ -21,6 +21,7 @@ import {
   DrawCommitmentItem,
   DrawVerificationData,
   AdminRefundItem,
+  ApprovedMembersExportPayload,
 } from '../types/index.js';
 import {
   createUploadFile,
@@ -986,7 +987,6 @@ export const api = {
       customerIdentifier?: string;
       customerName?: string;
       customerPhone?: string;
-      paymentReference?: string;
       notes?: string;
     },
   ): Promise<{
@@ -1000,6 +1000,7 @@ export const api = {
       username: string | null;
       telegramUserId: string;
       firstName: string | null;
+      phone?: string | null;
     };
   }> {
     const res = await request<{
@@ -1013,6 +1014,7 @@ export const api = {
         username: string | null;
         telegramUserId: string;
         firstName: string | null;
+        phone?: string | null;
       };
     }>(`/admin/lotteries/${lotteryId}/manual-reserve`, {
       method: 'POST',
@@ -1022,6 +1024,11 @@ export const api = {
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     clearClientCache('open_campaigns');
+    try {
+      localStorage.removeItem('tg_lottery_cached_campaigns_v1');
+    } catch {
+      // ignore storage quota/privacy errors
+    }
     return res;
   },
 
@@ -1040,7 +1047,16 @@ export const api = {
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     clearClientCache('open_campaigns');
+    try {
+      localStorage.removeItem('tg_lottery_cached_campaigns_v1');
+    } catch {
+      // ignore storage quota/privacy errors
+    }
     return res;
+  },
+
+  async exportApprovedMembers(lotteryId: string): Promise<ApprovedMembersExportPayload> {
+    return request<ApprovedMembersExportPayload>(`/admin/lotteries/${lotteryId}/export-approved`);
   },
 
   // 16. Payment Review (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)

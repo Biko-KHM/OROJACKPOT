@@ -62,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [isTestingChannel, setIsTestingChannel] = useState(false);
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
   const [showWiringGuide, setShowWiringGuide] = useState(false);
+  const [activeSection, setActiveSection] = useState<'channels' | 'moderation' | 'operators'>('channels');
   const [users, setUsers] = useState<AdminTeamMember[]>(() => cachedUsers ?? []);
 
   const [isLoading, setIsLoading] = useState(!hasCachedInitial);
@@ -535,42 +536,129 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     );
   };
 
+  const activeModerationCount =
+    (settings.autoDeleteLinks !== false ? 1 : 0) +
+    (settings.autoDeleteJoinLeave !== false ? 1 : 0);
+
   return (
     <div className="space-y-4">
-      {/* Compact Top Header + Quick Section Jump Pills */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-800/80">
+      {/* Compact Top Header + Read-Only Badge */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Platform Settings &amp; Security</h2>
           <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
-            Telegram channel, group moderation, support handle, and operator security
+            Switch between Channels, Group Moderation, and Operators without scrolling
           </p>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {!isSuperadmin && (
-            <div className="px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Role: ADMIN (Read-Only Settings)</span>
-            </div>
-          )}
-          <a
-            href="#settings-channels"
-            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+        {!isSuperadmin && (
+          <div className="px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Role: ADMIN (Read-Only Settings)</span>
+          </div>
+        )}
+      </div>
+
+      {/* Creative 3-Button Top Section Switcher */}
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#090d14] border border-[#1a2230] shadow-inner"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'channels'}
+          onClick={() => setActiveSection('channels')}
+          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+            activeSection === 'channels'
+              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
+              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                activeSection === 'channels'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
+                  : 'bg-[#131923] text-slate-400'
+              }`}
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold truncate">Channels</span>
+          </div>
+          <span
+            className={`self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
+              settings.telegramChannelId?.trim()
+                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'bg-slate-800 text-slate-400 border border-slate-700'
+            }`}
           >
-            Channels &amp; Support
-          </a>
-          <a
-            href="#settings-moderation"
-            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+            {settings.telegramChannelId?.trim() ? 'Synced' : 'Setup'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'moderation'}
+          onClick={() => setActiveSection('moderation')}
+          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+            activeSection === 'moderation'
+              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
+              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                activeSection === 'moderation'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
+                  : 'bg-[#131923] text-slate-400'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold truncate">Moderation</span>
+          </div>
+          <span
+            className={`self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
+              activeModerationCount > 0
+                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'bg-slate-800 text-slate-400 border border-slate-700'
+            }`}
           >
-            Moderation
-          </a>
-          <a
-            href="#settings-operators"
-            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-[#00d26a] hover:bg-[#0c251b] transition-colors"
-          >
-            Operators ({safeUsers.length})
-          </a>
-        </div>
+            {activeModerationCount}/2 ON
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'operators'}
+          onClick={() => setActiveSection('operators')}
+          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+            activeSection === 'operators'
+              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
+              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                activeSection === 'operators'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
+                  : 'bg-[#131923] text-slate-400'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold truncate">Operators</span>
+          </div>
+          <span className="self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
+            {safeUsers.length}
+          </span>
+        </button>
       </div>
 
       {actionSuccess && (
@@ -598,9 +686,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         />
       ) : null}
 
-      {/* Structured Operational Settings Card (Compact Bento Layout) */}
+      {/* Panel 1: Channels & Support */}
+      {activeSection === 'channels' && (
       <form
         id="settings-channels"
+        role="tabpanel"
         onSubmit={handleSaveSettings}
         className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-4 shadow-xl"
       >
@@ -610,8 +700,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
               <Settings className="w-3.5 h-3.5" />
             </div>
             <div>
-              <h3 className="text-sm font-extrabold text-white leading-tight">Operational &amp; Bot Configuration</h3>
-              <p className="text-[10.5px] text-slate-400">Support handle, channel broadcast sync, and instant group moderation</p>
+              <h3 className="text-sm font-extrabold text-white leading-tight">Channels &amp; Support Configuration</h3>
+              <p className="text-[10.5px] text-slate-400">Customer support Telegram handle and channel broadcast sync</p>
             </div>
           </div>
 
@@ -737,32 +827,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             )}
           </div>
         </div>
+      </form>
+      )}
 
-        {/* Row 2: Telegram Group Auto-Moderation (Compact Instant ON/OFF Switches) */}
-        <div id="settings-moderation" className="pt-1 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-xs font-extrabold text-white">Group Auto-Moderation</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                Instant
-              </span>
+      {/* Panel 2: Telegram Group Auto-Moderation (Compact Instant ON/OFF Switches) */}
+      {activeSection === 'moderation' && (
+        <div
+          id="settings-moderation"
+          role="tabpanel"
+          className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-4 shadow-xl"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
+                <ShieldAlert className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight">Group Auto-Moderation</h3>
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
+                    Instant
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Switches apply immediately in connected Telegram groups
+                </p>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500 hidden sm:inline">
+
+            <span className="text-[10.5px] text-slate-400 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
               Bot needs Admin Delete Messages permission
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Auto-Delete Member Links Toggle */}
-            <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <Link2Off className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="text-xs font-bold text-white truncate">Auto-Delete Spam Links</span>
                 </div>
-                <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
-                  Deletes non-admin URLs &amp; invite links
+                <p className="text-[10.5px] text-slate-400 mt-1 leading-snug">
+                  Deletes non-admin URLs &amp; invite links automatically
                 </p>
               </div>
 
@@ -789,14 +896,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             </div>
 
             {/* Auto-Delete Join / Leave Service Messages Toggle */}
-            <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <UserMinus className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <span className="text-xs font-bold text-white truncate">Auto-Delete Join &amp; Leave</span>
                 </div>
-                <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
-                  Cleans member join &amp; left notices
+                <p className="text-[10.5px] text-slate-400 mt-1 leading-snug">
+                  Cleans member join &amp; left service notices from chat
                 </p>
               </div>
 
@@ -823,10 +930,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             </div>
           </div>
         </div>
-      </form>
+      )}
 
-      {/* Admin Users Section (Compact Cards on Mobile, Full Table on Desktop) */}
-      <div id="settings-operators" className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-3.5 shadow-xl">
+      {/* Panel 3: Admin Users Section (Compact Cards on Mobile, Full Table on Desktop) */}
+      {activeSection === 'operators' && (
+      <div id="settings-operators" role="tabpanel" className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-3.5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
@@ -1165,6 +1273,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
           </div>
         )}
       </div>
+      )}
 
       {/* Add Admin Modal (SUPERADMIN only) */}
       {isCreateModalOpen && (

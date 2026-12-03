@@ -35,13 +35,17 @@ export class LotteryError extends Error {
 /**
  * Invalidates public number summaries and campaign listings across Redis & in-memory cache.
  */
-export function clearSummaryCache(lotteryId?: string) {
+export async function clearSummaryCache(lotteryId?: string): Promise<void> {
   if (lotteryId) {
-    void cache.del(CACHE_KEYS.NUMBERS_SUMMARY(lotteryId), CACHE_KEYS.LOTTERY(lotteryId));
-    void cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES);
+    await Promise.all([
+      cache.del(CACHE_KEYS.NUMBERS_SUMMARY(lotteryId), CACHE_KEYS.LOTTERY(lotteryId)),
+      cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES),
+    ]);
   } else {
-    void cache.delPattern('cache:lottery:*');
-    void cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES);
+    await Promise.all([
+      cache.delPattern('cache:lottery:*'),
+      cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES),
+    ]);
   }
 }
 
@@ -1006,10 +1010,22 @@ export async function manualReserveNumber(
   input: ManualReserveInput,
   requestId?: string,
 ) {
-  const { numberValue, customerIdentifier, customerName, paymentReference, notes } = input;
+  const { numberValue, customerIdentifier, customerName, customerPhone, paymentReference, notes } = input;
 
   if (typeof numberValue !== 'number' || isNaN(numberValue)) {
     throw new LotteryError('INVALID_STATE', 'Valid ticket number is required.', 400);
+  }
+
+  const cleanPhone = (customerPhone || '').trim();
+  const cleanName = (customerName || '').trim();
+  const rawId = (customerIdentifier || '').trim();
+
+  if (!cleanPhone && !cleanName && !rawId) {
+    throw new LotteryError(
+      'INVALID_STATE',
+      'Please enter at least the customer\'s Phone Number or Full Name.',
+      400,
+    );
   }
 
   // 1. Validate lottery exists and can accept bookings
@@ -1052,7 +1068,6 @@ export async function manualReserveNumber(
 
   // 3. Resolve or auto-provision customer account
   let customerUser = null;
-  const rawId = (customerIdentifier || '').trim();
   const cleanUsername = rawId.replace(/^@/, '').trim();
   const isNumericTgId = /^\d{5,15}$/.test(rawId);
 
@@ -1074,17 +1089,21 @@ export async function manualReserveNumber(
   if (!customerUser) {
     const syntheticTgId = isNumericTgId
       ? BigInt(rawId)
-      : BigInt(Math.floor(100000000 + Math.random() * 900000000));
-    const generatedUsername = cleanUsername || `player_${numberValue}_${Date.now().toString(36).slice(-4)}`;
-    const displayName = customerName?.trim() || cleanUsername || `Player #${numberValue}`;
+      : BigInt(`99${Date.now().toString().slice(-10)}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`);
+    const displayName = cleanName || cleanPhone || cleanUsername || `Buyer #${numberValue}`;
 
     customerUser = await prisma.user.create({
       data: {
         telegramUserId: syntheticTgId,
-        username: generatedUsername,
+        username: cleanUsername || null,
         firstName: displayName,
         role: 'CUSTOMER',
       },
+    });
+  } else if (!customerUser.firstName && cleanName) {
+    customerUser = await prisma.user.update({
+      where: { id: customerUser.id },
+      data: { firstName: cleanName },
     });
   }
 
@@ -1140,11 +1159,20 @@ export async function manualReserveNumber(
       },
     });
 
-    // Mark number as RESERVED
+    // Mark number as RESERVED (displayed as SOLD on user grid)
     const updatedNumber = await tx.lotteryNumber.update({
       where: { id: lockedNum.id },
       data: { status: NumberStatus.RESERVED },
     });
+
+    const contactSummary = [
+      cleanName ? `Name: ${cleanName}` : null,
+      cleanPhone ? `Phone: ${cleanPhone}` : null,
+      cleanUsername ? `TG: @${cleanUsername}` : null,
+      paymentReference?.trim() || null,
+    ]
+      .filter(Boolean)
+      .join(' • ');
 
     // Create approved payment submission record
     const submission = await tx.paymentSubmission.create({
@@ -1156,7 +1184,7 @@ export async function manualReserveNumber(
         mimeType: 'text/plain',
         fileSizeBytes: BigInt(0),
         fileSha256: `manual-admin-${reservation.id}`,
-        paymentReference: paymentReference?.trim() || `MANUAL-${publicRef}`,
+        paymentReference: contactSummary || `MANUAL-${publicRef}`,
         claimedAmountMinor: lottery.ticketPriceMinor,
         status: 'APPROVED',
       },
@@ -1186,9 +1214,11 @@ export async function manualReserveNumber(
           numberValue,
           reservationId: reservation.id,
           publicReference: publicRef,
+          customerName: cleanName || customerUser.firstName,
+          customerPhone: cleanPhone || null,
           customerUsername: customerUser.username,
           customerTelegramId: customerUser.telegramUserId.toString(),
-          paymentReference: paymentReference?.trim() || 'MANUAL',
+          paymentReference: contactSummary || 'MANUAL',
         },
       },
     });
@@ -1214,11 +1244,8 @@ export async function manualReserveNumber(
     };
   });
 
-  // 5. Invalidate caches so progress and summaries update instantly across system
-  clearSummaryCache(lotteryId);
-  await cache.del(CACHE_KEYS.LOTTERY(lotteryId));
-  await cache.del(CACHE_KEYS.OPEN_LOTTERIES);
-  await cache.del(CACHE_KEYS.ALL_LOTTERIES);
+  // 5. Invalidate caches so user-side grid & progress update immediately
+  await clearSummaryCache(lotteryId);
 
   return {
     success: true,
@@ -1231,6 +1258,7 @@ export async function manualReserveNumber(
       username: result.customerUser.username,
       telegramUserId: result.customerUser.telegramUserId.toString(),
       firstName: result.customerUser.firstName,
+      phone: cleanPhone || null,
     },
   };
 }
@@ -1288,12 +1316,156 @@ export async function manualReleaseNumber(
     });
   });
 
-  clearSummaryCache(lotteryId);
-  await cache.del(CACHE_KEYS.LOTTERY(lotteryId));
-  await cache.del(CACHE_KEYS.OPEN_LOTTERIES);
-  await cache.del(CACHE_KEYS.ALL_LOTTERIES);
+  await clearSummaryCache(lotteryId);
 
   return { success: true, numberValue, status: NumberStatus.AVAILABLE };
+}
+
+export interface ApprovedMemberExportRow {
+  ticketNumber: number;
+  ticketLabel: string;
+  fullName: string;
+  phoneNumber: string;
+  telegramContact: string;
+  reservationReference: string;
+}
+
+/**
+ * Extracts clean member contact columns (name, phone number, Telegram username/ID)
+ * across both customer-submitted receipt flows and offline manual admin reservations.
+ */
+function extractApprovedMemberContact(
+  paymentReference: string | null | undefined,
+  user: {
+    telegramUserId: bigint;
+    username: string | null;
+    firstName: string | null;
+    lastName: string | null;
+  },
+) {
+  const payRef = (paymentReference || '').trim();
+  const phoneMatch = payRef.match(/Phone:\s*([^•]+)/i);
+  const explicitNameMatch = payRef.match(/Name:\s*([^•]+)/i);
+  const profileName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+  const looksLikePhone = (val: string) => /^\+?[\d][\d\s-]{6,15}$/.test(val.trim());
+
+  let phoneNumber = phoneMatch?.[1]?.trim() || '';
+  if (!phoneNumber && profileName && looksLikePhone(profileName)) {
+    phoneNumber = profileName;
+  }
+
+  // Fallback for customer HoldScreen submissions where custom name is an unlabeled middle segment
+  let customSegmentName = '';
+  if (!explicitNameMatch && payRef.includes('•')) {
+    const parts = payRef
+      .split('•')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const part of parts) {
+      if (
+        part.startsWith('@') ||
+        part.startsWith('TG:') ||
+        part.startsWith('Phone:') ||
+        part.startsWith('MANUAL-') ||
+        /\(TG:\s*/i.test(part)
+      ) {
+        continue;
+      }
+      customSegmentName = part;
+      break;
+    }
+  }
+
+  let fullName = explicitNameMatch?.[1]?.trim() || customSegmentName;
+  if (!fullName) {
+    if (profileName && profileName !== phoneNumber) {
+      fullName = profileName;
+    } else if (user.username) {
+      fullName = `@${user.username.replace(/^@/, '')}`;
+    } else if (phoneNumber) {
+      fullName = phoneNumber;
+    }
+  }
+
+  const tgIdStr = user.telegramUserId.toString();
+  const isSyntheticOfflineId = /^99\d{13}$/.test(tgIdStr);
+  const telegramContact = user.username
+    ? `@${user.username.replace(/^@/, '')}`
+    : isSyntheticOfflineId
+    ? ''
+    : tgIdStr;
+
+  return {
+    fullName: fullName || 'Verified Buyer',
+    phoneNumber,
+    telegramContact,
+  };
+}
+
+/**
+ * Fetches all approved (CONFIRMED) ticket holders for a campaign ordered by ticket number
+ * for structured Excel export.
+ */
+export async function exportApprovedCampaignMembers(lotteryId: string) {
+  const lottery = await prisma.lottery.findUnique({
+    where: { id: lotteryId },
+    select: { id: true, title: true, slug: true },
+  });
+
+  if (!lottery) {
+    throw new LotteryError('NOT_FOUND', 'Campaign not found.', 404);
+  }
+
+  const items = await prisma.reservationItem.findMany({
+    where: {
+      lotteryId,
+      reservation: { status: ReservationStatus.CONFIRMED },
+    },
+    orderBy: { numberValueSnapshot: 'asc' },
+    include: {
+      reservation: {
+        select: {
+          publicReference: true,
+          user: {
+            select: {
+              telegramUserId: true,
+              username: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+          paymentSubmissions: {
+            where: { status: 'APPROVED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { paymentReference: true },
+          },
+        },
+      },
+    },
+  });
+
+  const rows: ApprovedMemberExportRow[] = items.map((item) => {
+    const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
+    const contact = extractApprovedMemberContact(payRef, item.reservation.user);
+    return {
+      ticketNumber: item.numberValueSnapshot,
+      ticketLabel: `#${String(item.numberValueSnapshot).padStart(4, '0')}`,
+      fullName: contact.fullName,
+      phoneNumber: contact.phoneNumber,
+      telegramContact: contact.telegramContact,
+      reservationReference: item.reservation.publicReference,
+    };
+  });
+
+  return {
+    lotteryId: lottery.id,
+    lotteryTitle: lottery.title,
+    lotterySlug: lottery.slug,
+    exportedAt: new Date().toISOString(),
+    totalApproved: rows.length,
+    rows,
+  };
 }
 
 // Helper: Serializes BigInt values into strings for JSON response

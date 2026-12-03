@@ -471,4 +471,111 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
+
+  it('7. Canceling a held reservation shows custom minimal confirmation dialog without browser confirm()', async () => {
+    const nativeConfirmSpy = vi.spyOn(window, 'confirm');
+
+    render(<App />);
+
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    const campaignCard = (await screen.findAllByText('Ethiopian New Year Grand Draw'))[0];
+    fireEvent.click(campaignCard);
+
+    const num7Btn = await screen.findByRole('button', { name: /Number 7,/i });
+    fireEvent.click(num7Btn);
+
+    const holdBtn = await screen.findByText(/Hold Selected Tickets/i);
+
+    let cancelledCalled = false;
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+
+      if (urlStr.includes('/reservations/res-abc-123/cancel') || (urlStr.includes('/reservations/res-abc-123') && options?.method === 'POST')) {
+        cancelledCalled = true;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: 'CANCELLED' }),
+        } as Response);
+      }
+
+      if (urlStr.includes('/reservations') && options?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: async () => ({
+            id: 'res-abc-123',
+            publicReference: 'RES-ETHIO-987654',
+            lotteryId: 'camp-123',
+            status: 'AWAITING_PAYMENT',
+            currency: 'ETB',
+            unitPriceMinor: '25000',
+            ticketCount: 1,
+            totalAmountMinor: '25000',
+            holdExpiresAt: new Date(Date.now() + 600 * 1000).toISOString(),
+            items: [
+              {
+                id: 'item-1',
+                numberValueSnapshot: 7,
+                unitPriceMinor: '25000',
+              },
+            ],
+          }),
+        } as Response);
+      }
+
+      if (urlStr.includes('/lotteries') && !urlStr.includes('/numbers-summary')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaign],
+        } as Response);
+      }
+
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({}),
+      } as Response);
+    });
+
+    fireEvent.click(holdBtn);
+
+    const cancelHoldBtn = await screen.findByRole('button', { name: /Release Hold & Cancel/i });
+    fireEvent.click(cancelHoldBtn);
+
+    // Native window.confirm must NOT be invoked
+    expect(nativeConfirmSpy).not.toHaveBeenCalled();
+
+    // Custom informative modal should appear with number chip & actions
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText(/Release held numbers\?/i)).toBeInTheDocument();
+    expect(screen.getByText('#7')).toBeInTheDocument();
+    expect(screen.getByText(/Your 1 ticket\(s\) will return to the board immediately/i)).toBeInTheDocument();
+
+    // Clicking "Keep Hold" closes dialog without canceling
+    fireEvent.click(screen.getByRole('button', { name: /Keep Hold/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(cancelledCalled).toBe(false);
+
+    // Opening again and confirming "Release Numbers" calls cancel API
+    fireEvent.click(screen.getByRole('button', { name: /Release Hold & Cancel/i }));
+    const releaseBtn = await screen.findByRole('button', { name: /Release Numbers/i });
+    fireEvent.click(releaseBtn);
+
+    await waitFor(() => {
+      expect(cancelledCalled).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    nativeConfirmSpy.mockRestore();
+  });
 });

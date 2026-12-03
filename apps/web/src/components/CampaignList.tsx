@@ -101,7 +101,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
 
   useEffect(() => {
     // Always fetch live counts from API on initial mount (silent if cache populated)
-    void fetchCampaigns(initialCached.length > 0, initialCached.length === 0);
+    void fetchCampaigns(initialCached.length > 0, true);
 
     // Defer checking winning ticket numbers by 1200ms so initial campaign rendering is 100% unimpeded
     const timer = setTimeout(() => {

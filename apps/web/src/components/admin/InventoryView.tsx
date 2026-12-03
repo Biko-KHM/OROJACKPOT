@@ -16,10 +16,13 @@ import {
   X,
   RotateCcw,
   User,
+  Phone,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
 import { AdminLottery, NumberInventoryItem, NumberStatus } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { downloadApprovedMembersExcel } from '../../utils/excelExport.js';
 
 interface InventoryViewProps {
   initialLotteryId?: string;
@@ -51,9 +54,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Manual Reserve Modal States
   const [selectedItemForReserve, setSelectedItemForReserve] = useState<NumberInventoryItem | null>(null);
-  const [customerIdentifier, setCustomerIdentifier] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [customerName, setCustomerName] = useState('');
-  const [paymentReference, setPaymentReference] = useState('');
+  const [customerIdentifier, setCustomerIdentifier] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -62,6 +65,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [selectedItemForRelease, setSelectedItemForRelease] = useState<NumberInventoryItem | null>(null);
   const [isReleasing, setIsReleasing] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Sync with prop when navigating from Campaigns inspect
   useEffect(() => {
@@ -175,9 +179,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   // Open Reserve Modal
   const handleOpenReserveModal = (item: NumberInventoryItem) => {
     setSelectedItemForReserve(item);
-    setCustomerIdentifier('');
+    setCustomerPhone('');
     setCustomerName('');
-    setPaymentReference('');
+    setCustomerIdentifier('');
     setNotes('');
     setModalError(null);
   };
@@ -191,9 +195,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   // Submit Manual Reservation
   const handleSubmitReserve = async () => {
     if (!selectedLotteryId || !selectedItemForReserve) return;
+    const cleanPhone = customerPhone.trim();
+    const cleanName = customerName.trim();
     const rawId = customerIdentifier.trim();
-    if (!rawId) {
-      setModalError('Customer Telegram Username or ID is required.');
+
+    if (!cleanPhone && !cleanName) {
+      setModalError('Please enter at least the customer\'s Phone Number or Full Name.');
       return;
     }
 
@@ -203,15 +210,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     try {
       const res = await api.manualReserveNumber(selectedLotteryId, {
         numberValue: selectedItemForReserve.numberValue,
-        customerIdentifier: rawId,
-        customerName: customerName.trim() || undefined,
-        paymentReference: paymentReference.trim() || undefined,
+        customerPhone: cleanPhone || undefined,
+        customerName: cleanName || undefined,
+        customerIdentifier: rawId || undefined,
         notes: notes.trim() || undefined,
       });
 
       // Show success toast
-      const customerDisplay = res.customer.username ? `@${res.customer.username}` : `TG ID: ${res.customer.telegramUserId}`;
-      setSuccessToast(`Ticket #${res.numberValue} successfully reserved for ${customerDisplay}! Campaign progress updated.`);
+      const customerDisplay =
+        res.customer.firstName ||
+        (res.customer.username ? `@${res.customer.username}` : null) ||
+        res.customer.phone ||
+        `TG ID: ${res.customer.telegramUserId}`;
+      setSuccessToast(
+        `Ticket #${res.numberValue} marked as SOLD for ${customerDisplay}! User board & progress updated.`,
+      );
 
       // Close modal
       setSelectedItemForReserve(null);
@@ -244,6 +257,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       setReleaseError(err instanceof Error ? err.message : 'Failed to release number');
     } finally {
       setIsReleasing(false);
+    }
+  };
+
+  const handleExportApprovedExcel = async () => {
+    if (!selectedLotteryId) return;
+    setIsExporting(true);
+    setError(null);
+    try {
+      const payload = await api.exportApprovedMembers(selectedLotteryId);
+      const filename = downloadApprovedMembersExcel(payload);
+      setSuccessToast(
+        `Exported ${payload.totalApproved} approved ticket(s) for "${payload.lotteryTitle}" to Excel (${filename}).`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export approved members');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -298,14 +328,27 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             Inspect live claims, allocate numbers manually, and audit owner reservations
           </p>
         </div>
-        <button
-          onClick={() => void fetchInventory(true)}
-          disabled={isLoading || !selectedLotteryId}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
-          <span>Refresh Inventory</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => void handleExportApprovedExcel()}
+            disabled={isExporting || !selectedLotteryId}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-colors disabled:opacity-40 active:scale-95"
+            title="Export approved members for this campaign to Excel (.xlsx)"
+          >
+            <FileSpreadsheet className={`w-3.5 h-3.5 text-emerald-400 ${isExporting ? 'animate-pulse' : ''}`} />
+            <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
+          </button>
+
+          <button
+            onClick={() => void fetchInventory(true)}
+            disabled={isLoading || !selectedLotteryId}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
+            <span>Refresh Inventory</span>
+          </button>
+        </div>
       </div>
 
       {/* Success Notification Banner */}
@@ -421,11 +464,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   key={size}
                   type="button"
                   onClick={() => setPageSize(size)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                    pageSize === size
-                      ? 'bg-emerald-500 text-black shadow-sm font-extrabold'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${pageSize === size
+                    ? 'bg-emerald-500 text-black shadow-sm font-extrabold'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    }`}
                 >
                   {size}
                 </button>
@@ -479,10 +521,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       {item.activeClaim ? (
                         <div>
                           <div className="font-semibold text-white">
-                            {item.activeClaim.customerUsername ? `@${item.activeClaim.customerUsername}` : 'Customer'}
+                            {item.activeClaim.customerFirstName ||
+                              (item.activeClaim.customerUsername ? `@${item.activeClaim.customerUsername}` : null) ||
+                              item.activeClaim.customerPhone ||
+                              'Customer'}
                           </div>
-                          <div className="text-[10px] text-slate-500">
-                            TG ID: {item.activeClaim.customerTelegramId}
+                          <div className="text-[10px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                            {item.activeClaim.customerPhone && (
+                              <span className="font-mono text-emerald-400">{item.activeClaim.customerPhone}</span>
+                            )}
+                            {item.activeClaim.customerUsername && (
+                              <span>@{item.activeClaim.customerUsername}</span>
+                            )}
+                            {!item.activeClaim.customerPhone && !item.activeClaim.customerUsername && (
+                              <span>TG ID: {item.activeClaim.customerTelegramId}</span>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -578,11 +631,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         key={num}
                         type="button"
                         onClick={() => setCurrentPage(num)}
-                        className={`min-w-[28px] h-7 px-2 rounded-lg text-xs font-bold transition-all ${
-                          isActive
-                            ? 'bg-emerald-500 text-black font-extrabold shadow-md shadow-emerald-500/20'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                        }`}
+                        className={`min-w-[28px] h-7 px-2 rounded-lg text-xs font-bold transition-all ${isActive
+                          ? 'bg-emerald-500 text-black font-extrabold shadow-md shadow-emerald-500/20'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          }`}
                       >
                         {num}
                       </button>
@@ -677,10 +729,64 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             )}
 
             {/* Form Fields */}
-            <div className="space-y-4 text-xs">
+            <div className="space-y-3.5 text-xs">
+              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                    Buyer Contact Details
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim() || customerName.trim()
+                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
+                      }`}
+                  >
+                    Phone or Full Name required *
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Customer Phone Number
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      placeholder="e.g. 0912 345 678"
+                      value={customerPhone}
+                      onChange={(e) => {
+                        setCustomerPhone(e.target.value);
+                        if (modalError) setModalError(null);
+                      }}
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Customer Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="e.g. Abebe Kebede"
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (modalError) setModalError(null);
+                      }}
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Customer Telegram Username or ID <span className="text-emerald-400">*</span>
+                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Telegram Username or ID <span className="text-slate-500">(Optional)</span>
                 </label>
                 <div className="relative">
                   <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -689,50 +795,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     placeholder="e.g. @username or 98234812"
                     value={customerIdentifier}
                     onChange={(e) => setCustomerIdentifier(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">
-                  If the user does not exist yet, a customer profile will be auto-created.
+                  Optional. Links to their Telegram profile if provided; otherwise an offline buyer record is saved.
                 </p>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Customer Full Name <span className="text-slate-600">(Optional)</span>
+                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Admin Notes / Remarks <span className="text-slate-500">(Optional)</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Abebe Kebede"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Payment Reference / Receipt # <span className="text-slate-600">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. CBE-TX-98432 or Cash At Office"
-                  value={paymentReference}
-                  onChange={(e) => setPaymentReference(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Admin Notes / Remarks <span className="text-slate-600">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Verified offline deposit at CBE branch"
+                  placeholder="e.g. Paid cash / offline bank transfer"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -741,13 +821,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
               <span>
-                Confirming will mark this number as <strong>RESERVED / SOLD</strong>, advance the campaign ticket
-                progress bar immediately, and show the ticket in the customer&apos;s Mini-App tickets list.
+                Confirming marks this number as <strong>SOLD</strong> on the user ticket board and updates the
+                campaign progress immediately.
               </span>
             </div>
 
             {/* Modal Footer Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-3 pt-1">
               <button
                 type="button"
                 onClick={handleCloseReserveModal}
@@ -759,7 +839,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <button
                 type="button"
                 onClick={handleSubmitReserve}
-                disabled={isSubmitting || !customerIdentifier.trim()}
+                disabled={isSubmitting || (!customerPhone.trim() && !customerName.trim())}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (

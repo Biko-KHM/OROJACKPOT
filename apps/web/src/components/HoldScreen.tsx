@@ -114,6 +114,8 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState<boolean>(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   // Sync if user object resolves asynchronously
   useEffect(() => {
@@ -164,6 +166,18 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
 
     return () => clearInterval(timer);
   }, [secondsRemaining]);
+
+  useEffect(() => {
+    if (!showCancelConfirm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isCancelling) {
+        setCancelError(null);
+        setShowCancelConfirm(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCancelConfirm, isCancelling]);
 
   const minutes = Math.floor(secondsRemaining / 60);
   const seconds = secondsRemaining % 60;
@@ -298,22 +312,33 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     }
   };
 
-  const handleCancelReservation = async () => {
-    if (!confirm('Are you sure you want to cancel this hold and release your numbers?')) {
-      return;
-    }
+  const handleRequestCancel = () => {
+    triggerHaptic('light');
+    setCancelError(null);
+    setShowCancelConfirm(true);
+  };
 
+  const handleCloseCancelModal = () => {
+    if (isCancelling) return;
+    setCancelError(null);
+    setShowCancelConfirm(false);
+  };
+
+  const handleConfirmCancelReservation = async () => {
     triggerHaptic('medium');
     setIsCancelling(true);
+    setCancelError(null);
     try {
       await api.cancelReservation(reservation.id);
       if (typeof window !== 'undefined' && window.Telegram?.WebApp?.disableClosingConfirmation) {
         window.Telegram.WebApp.disableClosingConfirmation();
       }
+      setShowCancelConfirm(false);
       onHoldCancelled();
     } catch (err: unknown) {
+      triggerHaptic('error');
       const msg = err instanceof Error ? err.message : 'Failed to cancel hold';
-      alert(msg);
+      setCancelError(msg);
       setIsCancelling(false);
     }
   };
@@ -607,7 +632,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
         <div className="pt-2">
           <button
             type="button"
-            onClick={handleCancelReservation}
+            onClick={handleRequestCancel}
             disabled={isCancelling || isSubmitting}
             className="w-full py-3 px-4 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 active:bg-rose-500/25 border border-rose-500/25 hover:border-rose-500/40 text-rose-300 hover:text-rose-200 transition-all text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-98 disabled:opacity-40"
           >
@@ -620,6 +645,105 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Custom Minimal & Informative Hold Cancel Confirmation Modal */}
+      {showCancelConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-hold-dialog-title"
+          onClick={handleCloseCancelModal}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-[#0d131d] border border-[#1e293b] shadow-2xl p-5 space-y-4 text-slate-100"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                  <XCircle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4
+                    id="cancel-hold-dialog-title"
+                    className="text-sm sm:text-base font-extrabold text-white leading-tight font-display"
+                  >
+                    {t('cancelConfirmTitle')}
+                  </h4>
+                  <p className="text-[11px] font-mono text-fulus-muted mt-0.5">
+                    {amountEtb} ETB • {reservation.ticketCount}{' '}
+                    {reservation.ticketCount === 1 ? 'ticket' : 'tickets'}
+                  </p>
+                </div>
+              </div>
+
+              {!isExpired && (
+                <span
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold border shrink-0 ${
+                    isUrgent
+                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      : 'bg-[#080b10] border-[#1a2230] text-fulus-green'
+                  }`}
+                >
+                  {timeFormatted}
+                </span>
+              )}
+            </div>
+
+            {/* Compact number preview + informative message */}
+            <div className="rounded-2xl bg-[#080b10] border border-[#1a2230] p-3 space-y-2">
+              {reservation.items.length > 0 && (
+                <div className="flex items-center flex-wrap gap-1.5">
+                  {reservation.items.slice(0, 6).map((item) => (
+                    <span
+                      key={item.id || item.numberValueSnapshot}
+                      className="px-2 py-0.5 rounded-lg bg-[#131923] border border-[#1e293b] text-[11px] font-mono font-bold text-white"
+                    >
+                      #{item.numberValueSnapshot}
+                    </span>
+                  ))}
+                  {reservation.items.length > 6 && (
+                    <span className="text-[11px] font-mono font-semibold text-fulus-muted px-1">
+                      +{reservation.items.length - 6} more
+                    </span>
+                  )}
+                </div>
+              )}
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {t('cancelConfirmBody', { count: reservation.ticketCount })}
+              </p>
+            </div>
+
+            {cancelError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{cancelError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleCloseCancelModal}
+                disabled={isCancelling}
+                className="py-3 px-3 rounded-2xl bg-[#131923] hover:bg-[#1a2230] border border-[#243044] text-slate-200 font-bold text-xs transition-all active:scale-98 disabled:opacity-50"
+              >
+                {t('cancelKeepHold')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancelReservation}
+                disabled={isCancelling}
+                className="py-3 px-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs shadow-lg shadow-rose-500/25 inline-flex items-center justify-center gap-1.5 transition-all active:scale-98 disabled:opacity-60"
+              >
+                {isCancelling && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>{t('cancelReleaseNow')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Ample bottom spacer to ensure clearance above the floating bottom dock navigation */}
       <div className="h-16 sm:h-20" aria-hidden="true" />
