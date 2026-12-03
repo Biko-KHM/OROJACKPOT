@@ -67,7 +67,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [newPriceEtb, setNewPriceEtb] = useState('100');
   const [newStart, setNewStart] = useState('0');
   const [newEnd, setNewEnd] = useState('1999');
-  const [newMaxPerPurchase, setNewMaxPerPurchase] = useState('20');
   const [newHoldMinutes, setNewHoldMinutes] = useState('10');
   const [paymentAccounts, setPaymentAccounts] = useState<PaymentAccount[]>([
     {
@@ -263,7 +262,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [editPrize, setEditPrize] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editPriceEtb, setEditPriceEtb] = useState('100');
-  const [editMaxPerPurchase, setEditMaxPerPurchase] = useState('20');
   const [editHoldMinutes, setEditHoldMinutes] = useState('10');
   const [editImageUrl, setEditImageUrl] = useState('');
   const [localEditPreviewUrl, setLocalEditPreviewUrl] = useState<string | null>(null);
@@ -299,7 +297,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     setEditPrize(camp.prizeDescription || '');
     setEditDesc(camp.description || '');
     setEditPriceEtb((Number(camp.ticketPriceMinor || 0) / 100).toFixed(2));
-    setEditMaxPerPurchase(String(camp.maxNumbersPerPurchase || 20));
     setEditHoldMinutes(String(camp.holdMinutes || 10));
     setEditImageUrl(camp.imageUrl || '');
     setLocalEditPreviewUrl(null);
@@ -338,17 +335,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     setIsUpdating(true);
 
     const priceMinor = Math.round(parseFloat(editPriceEtb) * 100);
-    const maxPerPurchase = parseInt(editMaxPerPurchase, 10);
     const holdMins = parseInt(editHoldMinutes, 10);
 
     if (isNaN(priceMinor) || priceMinor <= 0) {
       setUpdateError('Invalid ticket price');
-      setIsUpdating(false);
-      return;
-    }
-
-    if (isNaN(maxPerPurchase) || maxPerPurchase < 1 || maxPerPurchase > 100) {
-      setUpdateError('Max numbers per user must be between 1 and 100');
       setIsUpdating(false);
       return;
     }
@@ -376,7 +366,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
         prizeDescription: editPrize.trim(),
         description: editDesc.trim() || undefined,
         ticketPriceMinor: priceMinor,
-        maxNumbersPerPurchase: maxPerPurchase,
         holdMinutes: holdMins,
         imageUrl: editImageUrl.trim() || null,
         paymentInstructions: JSON.stringify(paymentPayload),
@@ -648,7 +637,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     const priceMinor = Math.round(parseFloat(newPriceEtb) * 100);
     const start = parseInt(newStart, 10);
     const end = parseInt(newEnd, 10);
-    const maxPerPurchase = parseInt(newMaxPerPurchase, 10);
     const holdMins = parseInt(newHoldMinutes, 10);
 
     if (isNaN(priceMinor) || priceMinor <= 0) {
@@ -671,12 +659,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
     if (end - start >= 10000) {
       setCreateError('Maximum numbers allowed per campaign is 10,000');
-      setIsCreating(false);
-      return;
-    }
-
-    if (isNaN(maxPerPurchase) || maxPerPurchase < 1 || maxPerPurchase > 100) {
-      setCreateError('Max numbers per user must be between 1 and 100');
       setIsCreating(false);
       return;
     }
@@ -715,7 +697,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
         ticketPriceMinor: priceMinor,
         numberStart: start,
         numberEnd: end,
-        maxNumbersPerPurchase: maxPerPurchase,
         holdMinutes: holdMins,
         paymentInstructions: JSON.stringify(paymentPayload),
       });
@@ -958,7 +939,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                 </div>
 
                 {/* Organized Campaign Parameters Matrix */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
                   <div className="bg-[#131923] border border-[#1a2230] rounded-xl p-2.5 flex flex-col justify-center">
                     <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1.5">
                       <Ticket className="w-3 h-3 text-[#00d26a]" />
@@ -969,19 +950,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     </span>
                     <span className="text-[9.5px] text-slate-400">
                       {totalNumbers.toLocaleString()} tickets total
-                    </span>
-                  </div>
-
-                  <div className="bg-[#131923] border border-[#1a2230] rounded-xl p-2.5 flex flex-col justify-center">
-                    <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1.5">
-                      <Layers className="w-3 h-3 text-indigo-400" />
-                      <span>Max Purchase</span>
-                    </span>
-                    <span className="font-bold text-white font-mono mt-0.5 text-xs">
-                      {camp.maxNumbersPerPurchase} tickets
-                    </span>
-                    <span className="text-[9.5px] text-slate-400">
-                      per transaction
                     </span>
                   </div>
 
@@ -1414,8 +1382,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                 </p>
               </div>
 
-              {/* Numbers Grid: Start #, End #, Max / User, Hold (min) */}
-              <div className="grid grid-cols-4 gap-2">
+              {/* Numbers Grid: Start #, End #, Hold (min) */}
+              <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-400 mb-0.5 text-center sm:text-left">Start #</label>
                   <input
@@ -1436,19 +1404,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     required
                     value={newEnd}
                     onChange={(e) => setNewEnd(e.target.value)}
-                    onFocus={handleInputFocus}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-center text-white focus:outline-none focus:border-emerald-500 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5 text-center sm:text-left">Max/User</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    required
-                    value={newMaxPerPurchase}
-                    onChange={(e) => setNewMaxPerPurchase(e.target.value)}
                     onFocus={handleInputFocus}
                     className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-center text-white focus:outline-none focus:border-emerald-500 transition-colors"
                   />
@@ -1877,34 +1832,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                 />
               </div>
 
-              {/* Max Per User & Hold Minutes */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5">Max Tickets / User</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    required
-                    value={editMaxPerPurchase}
-                    onChange={(e) => setEditMaxPerPurchase(e.target.value)}
-                    onFocus={handleInputFocus}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-center text-white focus:outline-none focus:border-emerald-500 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5">Hold Time (minutes)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="60"
-                    required
-                    value={editHoldMinutes}
-                    onChange={(e) => setEditHoldMinutes(e.target.value)}
-                    onFocus={handleInputFocus}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-center text-white focus:outline-none focus:border-emerald-500 transition-colors"
-                  />
-                </div>
+              {/* Hold Minutes */}
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 mb-0.5">Hold Time (minutes)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="60"
+                  required
+                  value={editHoldMinutes}
+                  onChange={(e) => setEditHoldMinutes(e.target.value)}
+                  onFocus={handleInputFocus}
+                  className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-center text-white focus:outline-none focus:border-emerald-500 transition-colors"
+                />
               </div>
 
               </div>

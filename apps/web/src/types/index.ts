@@ -20,7 +20,6 @@ export interface CampaignSummary {
   ticketPriceMinor: string;
   numberStart: number;
   numberEnd: number;
-  maxNumbersPerPurchase: number;
   holdMinutes: number;
   status: string;
   startsAt?: string;
@@ -193,7 +192,6 @@ export interface AdminLottery {
   ticketPriceMinor: string;
   numberStart: number;
   numberEnd: number;
-  maxNumbersPerPurchase: number;
   holdMinutes: number;
   status: string;
   startsAt?: string;

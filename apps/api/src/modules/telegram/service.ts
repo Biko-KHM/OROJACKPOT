@@ -226,7 +226,7 @@ export async function handleStartCommand(chatId: number | string | bigint): Prom
     `👋 <b>Welcome to OROJACKPOT!</b>\n` +
     `<i>Your chance. Your destiny.</i>\n\n` +
     `Baga nagaan dhuftan! Official verifiable digital lottery platform.\n\n` +
-    `• Select your lucky numbers (up to 20 per purchase)\n` +
+    `• Select as many lucky numbers as you like\n` +
     `• Complete payment safely via Telebirr or CBE\n` +
     `• Upload receipt and receive instant confirmation\n` +
     `• Transparent, verifiable cryptographic prize draws\n\n` +

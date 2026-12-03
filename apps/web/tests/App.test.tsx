@@ -16,7 +16,6 @@ const mockCampaign: CampaignSummary = {
   ticketPriceMinor: '25000', // 250.00 ETB
   numberStart: 0,
   numberEnd: 1999, // 2,000 numbers
-  maxNumbersPerPurchase: 20,
   holdMinutes: 10,
   status: 'OPEN',
   totalNumbers: 2000,
@@ -161,7 +160,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     // Verify bottom checkout tray appears with 1 ticket selected
     await waitFor(() => {
-      expect(screen.getByText(/1 of 20 selected/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
       expect(screen.getByText(/Hold Selected Tickets/i)).toBeInTheDocument();
     });
   });
@@ -399,7 +398,6 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       ticketPriceMinor: '50000',
       numberStart: 0,
       numberEnd: 999,
-      maxNumbersPerPurchase: 10,
       holdMinutes: 10,
       status: 'DRAFT',
       totalNumbers: 1000,

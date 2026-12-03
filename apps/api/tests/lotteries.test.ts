@@ -60,7 +60,6 @@ describe('Step 3: Campaigns and Inventory Module', () => {
       ticketPriceMinor: 2500, // 25 ETB
       numberStart: 1,
       numberEnd: 50,
-      maxNumbersPerPurchase: 5,
       holdMinutes: 10,
     };
 
@@ -99,7 +98,6 @@ describe('Step 3: Campaigns and Inventory Module', () => {
         ticketPriceMinor: 10000, // 100 ETB
         numberStart: 1,
         numberEnd: 2000, // 2,000 numbers
-        maxNumbersPerPurchase: 20,
         holdMinutes: 10,
       });
 

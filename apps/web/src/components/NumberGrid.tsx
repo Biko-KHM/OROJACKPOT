@@ -172,14 +172,6 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
   const handleNumberClick = (num: number) => {
     const state = getNumberState(num);
     if (state === 'AVAILABLE' || state === 'SELECTED') {
-      if (
-        !selectedNumbers.includes(num) &&
-        selectedNumbers.length >= campaign.maxNumbersPerPurchase
-      ) {
-        triggerHaptic('warning');
-        alert(t('maxLimitNotice', { max: campaign.maxNumbersPerPurchase }));
-        return;
-      }
       triggerHaptic('selection');
       onToggleNumber(num);
     } else {
@@ -263,7 +255,6 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
           <span>
             {t('numbersSelected', {
               count: selectedNumbers.length,
-              max: campaign.maxNumbersPerPurchase,
             })}
           </span>
           {selectedNumbers.length > 0 && (

@@ -71,7 +71,6 @@ export async function createLottery(
       ticketPriceMinor: data.ticketPriceMinor,
       numberStart: data.numberStart,
       numberEnd: data.numberEnd,
-      maxNumbersPerPurchase: data.maxNumbersPerPurchase,
       holdMinutes: data.holdMinutes,
       startsAt: data.startsAt ? new Date(data.startsAt) : null,
       endsAt: data.endsAt ? new Date(data.endsAt) : null,
@@ -576,7 +575,6 @@ export async function updateLottery(
         prizeDescription: data.prizeDescription ?? lottery.prizeDescription,
         ticketPriceMinor: data.ticketPriceMinor ?? lottery.ticketPriceMinor,
         numberEnd: newNumberEnd,
-        maxNumbersPerPurchase: data.maxNumbersPerPurchase ?? lottery.maxNumbersPerPurchase,
         holdMinutes: data.holdMinutes ?? lottery.holdMinutes,
         startsAt: data.startsAt !== undefined ? (data.startsAt ? new Date(data.startsAt) : null) : lottery.startsAt,
         endsAt: data.endsAt !== undefined ? (data.endsAt ? new Date(data.endsAt) : null) : lottery.endsAt,
@@ -1313,7 +1311,7 @@ function serializeLottery(lottery: {
   ticketPriceMinor: bigint;
   numberStart: number;
   numberEnd: number;
-  maxNumbersPerPurchase: number;
+  maxNumbersPerPurchase?: number;
   holdMinutes: number;
   startsAt: Date | null;
   endsAt: Date | null;
@@ -1322,8 +1320,9 @@ function serializeLottery(lottery: {
   createdAt: Date;
   updatedAt: Date;
 }) {
+  const { maxNumbersPerPurchase: _omitMaxNumbers, ...rest } = lottery;
   return {
-    ...lottery,
+    ...rest,
     ticketPriceMinor: String(lottery.ticketPriceMinor),
   };
 }

@@ -23,7 +23,6 @@ describe('Step 5: Hold Expiry Worker', () => {
         ticketPriceMinor: 2500n,
         numberStart: 1,
         numberEnd: 50,
-        maxNumbersPerPurchase: 10,
         holdMinutes: 10,
       },
     });

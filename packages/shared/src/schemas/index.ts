@@ -79,7 +79,6 @@ export const CreateLotteryRequestSchema = z.object({
   ticketPriceMinor: z.coerce.bigint().positive('Ticket price must be positive'),
   numberStart: z.coerce.number().int().min(0).default(0),
   numberEnd: z.coerce.number().int().min(0, 'numberEnd must be non-negative'),
-  maxNumbersPerPurchase: z.coerce.number().int().min(1).max(100).default(20),
   holdMinutes: z.coerce.number().int().min(1).max(60).default(10),
   startsAt: z.union([z.string().datetime(), z.literal(''), z.null()]).optional().transform((v) => v || undefined),
   endsAt: z.union([z.string().datetime(), z.literal(''), z.null()]).optional().transform((v) => v || undefined),
@@ -107,7 +106,6 @@ export const UpdateLotteryRequestSchema = z.object({
   prizeDescription: z.string().min(1).max(512).optional(),
   ticketPriceMinor: z.coerce.bigint().positive().optional(),
   numberEnd: z.coerce.number().int().positive().optional(),
-  maxNumbersPerPurchase: z.coerce.number().int().min(1).max(100).optional(),
   holdMinutes: z.coerce.number().int().min(1).max(60).optional(),
   startsAt: z.union([z.string().datetime(), z.literal(''), z.null()]).optional().transform((v) => v || undefined),
   endsAt: z.union([z.string().datetime(), z.literal(''), z.null()]).optional().transform((v) => v || undefined),
@@ -141,7 +139,7 @@ export type LotteryNumbersSummary = z.infer<typeof LotteryNumbersSummarySchema>;
 
 // Reservation Schemas
 export const CreateReservationRequestSchema = z.object({
-  numbers: z.array(z.number().int().min(0)).min(1, 'Must select at least one number').max(20, 'Cannot exceed 20 numbers'),
+  numbers: z.array(z.number().int().min(0)).min(1, 'Must select at least one number'),
   idempotencyKey: z.string().min(1).max(128),
 });
 export type CreateReservationRequest = z.infer<typeof CreateReservationRequestSchema>;

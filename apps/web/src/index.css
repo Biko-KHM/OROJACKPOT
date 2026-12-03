@@ -356,16 +356,19 @@ code, kbd, samp, pre, .font-mono {
 }
 
 .pb-safe-dock {
-  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 5.5rem), 6rem);
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 4.75rem), 5.25rem);
 }
 
-/* Remove 300ms double-tap delay and grey flash on mobile browsers */
+/* Remove 300ms double-tap delay and tap-highlight flash on mobile & WebView browsers */
 button,
+button *,
 a,
+a *,
 input,
 label,
-[role='button'] {
-  -webkit-tap-highlight-color: transparent;
+[role='button'],
+[role='button'] * {
+  -webkit-tap-highlight-color: transparent !important;
   touch-action: manipulation;
 }
 

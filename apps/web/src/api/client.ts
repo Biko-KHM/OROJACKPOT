@@ -569,7 +569,6 @@ export const api = {
     ticketPriceMinor: number;
     numberStart: number;
     numberEnd: number;
-    maxNumbersPerPurchase?: number;
     holdMinutes?: number;
     startsAt?: string;
     endsAt?: string;
@@ -593,7 +592,6 @@ export const api = {
       description?: string;
       prizeDescription?: string;
       ticketPriceMinor?: number;
-      maxNumbersPerPurchase?: number;
       holdMinutes?: number;
       startsAt?: string;
       endsAt?: string;

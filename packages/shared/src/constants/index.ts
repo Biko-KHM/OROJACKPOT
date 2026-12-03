@@ -1,5 +1,4 @@
 export const DEFAULT_HOLD_MINUTES = 10;
-export const MAX_NUMBERS_PER_PURCHASE = 20;
 export const MAX_CAMPAIGN_NUMBERS = 10000;
 export const MAX_ACTIVE_AWAITING_PAYMENT = 3;
 export const MAX_ACTIVE_PENDING_REVIEW = 5;

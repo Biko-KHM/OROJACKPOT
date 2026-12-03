@@ -47,7 +47,6 @@ const mockCampaignDraft: AdminLottery = {
   ticketPriceMinor: '25000',
   numberStart: 0,
   numberEnd: 999,
-  maxNumbersPerPurchase: 20,
   holdMinutes: 10,
   status: 'DRAFT',
   createdAt: new Date().toISOString(),

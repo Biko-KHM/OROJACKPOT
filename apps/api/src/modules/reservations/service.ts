@@ -235,11 +235,11 @@ export async function createReservation(
     throw new ReservationError('CAMPAIGN_ENDED', 'Campaign sale window has ended.', 409);
   }
 
-  // Validate count within lottery limit
-  if (sortedNumbers.length < 1 || sortedNumbers.length > lottery.maxNumbersPerPurchase) {
+  // Validate minimum count (customers can purchase as many numbers as they wish)
+  if (sortedNumbers.length < 1) {
     throw new ReservationError(
       'INVALID_NUMBER_COUNT',
-      `Selection must be between 1 and ${lottery.maxNumbersPerPurchase} numbers.`,
+      'Must select at least 1 number.',
       400,
     );
   }

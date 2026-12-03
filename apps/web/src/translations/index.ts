@@ -59,8 +59,7 @@ export const translations = {
     searchNumber: 'Search number (e.g. 42)...',
     clearSearch: 'Clear',
     legend: 'Status',
-    maxLimitNotice: 'You can select up to {max} numbers per purchase.',
-    numbersSelected: '{count} of {max} selected',
+    numbersSelected: '{count} selected',
     refreshAvailability: 'Refresh',
 
     // Cart & Checkout
@@ -184,8 +183,7 @@ export const translations = {
     searchNumber: 'Lakkoofsa barbaadi (fk. 42)...',
     clearSearch: 'Haqi',
     legend: 'Status',
-    maxLimitNotice: 'Yeroo tokkotti lakkoofsota hanga {max} qofa filachuu dandeessu.',
-    numbersSelected: '{count} keessaa {max} filatameera',
+    numbersSelected: '{count} filatameera',
     refreshAvailability: 'Haaromsi',
 
     // Cart & Checkout
@@ -309,8 +307,7 @@ export const translations = {
     searchNumber: 'ቁጥር ይፈልጉ (ምሳሌ 42)...',
     clearSearch: 'አጽዳ',
     legend: 'Status',
-    maxLimitNotice: 'በአንድ ግዢ እስከ {max} ቁጥሮች ድረስ መምረጥ ይችላሉ።',
-    numbersSelected: '{count} ከ {max} ተመርጧል',
+    numbersSelected: '{count} ተመርጧል',
     refreshAvailability: 'አድስ',
 
     // Cart & Checkout

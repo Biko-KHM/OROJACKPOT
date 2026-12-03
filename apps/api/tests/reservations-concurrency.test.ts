@@ -43,7 +43,6 @@ describe('Step 4: Reservation Service & Concurrency Tests', () => {
         ticketPriceMinor: 5000n, // 50 ETB
         numberStart: 1,
         numberEnd: 200,
-        maxNumbersPerPurchase: 20,
         holdMinutes: 10,
       },
     });

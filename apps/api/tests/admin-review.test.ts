@@ -165,7 +165,6 @@ describe('Step 7: Admin Review Module', () => {
         ticketPriceMinor: 2500n, // 25 ETB
         numberStart: 1,
         numberEnd: 50,
-        maxNumbersPerPurchase: 10,
         holdMinutes: 10,
       },
     });

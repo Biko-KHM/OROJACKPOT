@@ -642,8 +642,8 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
                     />
                   </div>
 
-                  {/* Clean 3-Column Metrics Strip */}
-                  <div className="grid grid-cols-3 gap-2 pt-0.5">
+                  {/* Clean 2-Column Metrics Strip */}
+                  <div className="grid grid-cols-2 gap-3 pt-0.5">
                     <div className="min-w-0">
                       <span className="block text-xs font-extrabold text-white font-mono truncate">
                         {isDraft ? total.toLocaleString() : `${sold}/${total}`}
@@ -663,15 +663,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
                       </span>
                       <span className="block text-[9.5px] text-slate-500 font-medium truncate">
                         {isDraft ? 'Range' : 'Tickets Left'}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <span className="block text-xs font-extrabold text-slate-200 font-mono truncate">
-                        Max {camp.maxNumbersPerPurchase}
-                      </span>
-                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
-                        Per Buy
                       </span>
                     </div>
                   </div>

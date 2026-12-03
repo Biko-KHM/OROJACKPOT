@@ -34,7 +34,6 @@ const mockClosedCampaign: AdminLottery = {
   ticketPriceMinor: '5000',
   numberStart: 1,
   numberEnd: 100,
-  maxNumbersPerPurchase: 10,
   holdMinutes: 10,
   status: 'CLOSED',
   createdAt: new Date().toISOString(),

@@ -79,7 +79,6 @@ async function main() {
         ticketPriceMinor: BigInt(5000), // 50 ETB in minor units (cents)
         numberStart: 1,
         numberEnd: 100,
-        maxNumbersPerPurchase: 5,
         holdMinutes: 10,
         paymentInstructions: JSON.stringify({
           accounts: [
