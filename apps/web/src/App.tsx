@@ -259,6 +259,13 @@ const MainApp: React.FC = () => {
         }
       }
       setCurrentScreen('hold');
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.scrollTo === 'function' &&
+        !/jsdom/i.test(navigator?.userAgent || '')
+      ) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
     } catch (err: unknown) {
       triggerHaptic('error');
       if (err instanceof ApiError) {
@@ -697,6 +704,9 @@ const MainApp: React.FC = () => {
               onClick={() => {
                 triggerHaptic('light');
                 setCurrentScreen('hold');
+                if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }
               }}
               className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shrink-0 shadow-lg shadow-amber-500/20 active:scale-95 transition-all"
             >

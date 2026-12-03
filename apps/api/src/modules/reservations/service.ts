@@ -155,21 +155,15 @@ export async function createReservation(
     throw new ReservationError('NOT_FOUND', 'Invalid lottery campaign ID format.', 404);
   }
 
-  // 1. Validate user is not blocked
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, isBlocked: true, role: true },
-  });
-
-  if (!user) {
-    throw new ReservationError('NOT_FOUND', 'User not found', 404);
+  // 1. Validate request shape synchronously before touching PostgreSQL
+  if (numbers.length < 1) {
+    throw new ReservationError(
+      'INVALID_NUMBER_COUNT',
+      'Must select at least 1 number.',
+      400,
+    );
   }
 
-  if (user.isBlocked) {
-    throw new ReservationError('USER_BLOCKED', 'User account is suspended.', 403);
-  }
-
-  // 2. Reject duplicate numbers in request
   const uniqueNumbers = Array.from(new Set(numbers));
   if (uniqueNumbers.length !== numbers.length) {
     throw new ReservationError('DUPLICATE_NUMBERS', 'Duplicate numbers requested.', 400);
@@ -178,26 +172,61 @@ export async function createReservation(
   // Sort numbers ascending to guarantee lock acquisition order and prevent deadlocks
   const sortedNumbers = [...numbers].sort((a, b) => a - b);
 
-  // 3. Check idempotency
   const requestHash = crypto
     .createHash('sha256')
     .update(JSON.stringify({ lotteryId, numbers: sortedNumbers }))
     .digest('hex');
 
-  const existingReservation = await prisma.reservation.findUnique({
-    where: {
-      userId_idempotencyKey: {
-        userId,
-        idempotencyKey,
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
+  // 2. Single parallel DB round-trip for user guard, idempotency, campaign metadata, and user limits
+  const [user, existingReservation, lottery, userStatsRows] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, isBlocked: true, role: true },
+    }),
+    prisma.reservation.findUnique({
+      where: {
+        userId_idempotencyKey: {
+          userId,
+          idempotencyKey,
+        },
       },
-    },
-    include: {
-      items: {
-        orderBy: { numberValueSnapshot: 'asc' },
+      include: {
+        items: {
+          orderBy: { numberValueSnapshot: 'asc' },
+        },
+        lottery: true,
       },
-      lottery: true,
-    },
-  });
+    }),
+    prisma.lottery.findUnique({
+      where: { id: lotteryId },
+    }),
+    prisma.$queryRaw<
+      Array<{
+        awaiting_count: number;
+        pending_count: number;
+        expired_count: number;
+        confirmed_count: number;
+      }>
+    >`
+      SELECT
+        COUNT(*) FILTER (WHERE status = 'AWAITING_PAYMENT' AND hold_expires_at > NOW())::int AS awaiting_count,
+        COUNT(*) FILTER (WHERE status = 'PENDING_REVIEW')::int AS pending_count,
+        COUNT(*) FILTER (WHERE status = 'EXPIRED' AND created_at >= ${oneHourAgo})::int AS expired_count,
+        COUNT(*) FILTER (WHERE status = 'CONFIRMED' AND created_at >= ${oneHourAgo})::int AS confirmed_count
+      FROM reservations
+      WHERE user_id = ${userId}::uuid
+    `,
+  ]);
+
+  if (!user) {
+    throw new ReservationError('NOT_FOUND', 'User not found', 404);
+  }
+
+  if (user.isBlocked) {
+    throw new ReservationError('USER_BLOCKED', 'User account is suspended.', 403);
+  }
 
   if (existingReservation) {
     if (existingReservation.requestHash === requestHash) {
@@ -209,11 +238,6 @@ export async function createReservation(
       422,
     );
   }
-
-  // 4. Validate campaign is OPEN and inside sale window
-  const lottery = await prisma.lottery.findUnique({
-    where: { id: lotteryId },
-  });
 
   if (!lottery) {
     throw new ReservationError('NOT_FOUND', 'Lottery campaign not found.', 404);
@@ -235,15 +259,6 @@ export async function createReservation(
     throw new ReservationError('CAMPAIGN_ENDED', 'Campaign sale window has ended.', 409);
   }
 
-  // Validate minimum count (customers can purchase as many numbers as they wish)
-  if (sortedNumbers.length < 1) {
-    throw new ReservationError(
-      'INVALID_NUMBER_COUNT',
-      'Must select at least 1 number.',
-      400,
-    );
-  }
-
   // Validate range within campaign bounds
   if (sortedNumbers.some((n) => n < lottery.numberStart || n > lottery.numberEnd)) {
     throw new ReservationError(
@@ -253,29 +268,32 @@ export async function createReservation(
     );
   }
 
-  // 5. Enforce user limits: max 3 AWAITING_PAYMENT and max 5 PENDING_REVIEW
-  // First, sweep expired holds so stale reservations never block fresh purchases
-  try {
-    await expireHolds();
-  } catch {
-    // Non-fatal if concurrent sweep occurs
-  }
+  // 3. Enforce user limits (only run expireHolds synchronously when approaching limit so fast path stays unblocked)
+  const stats = userStatsRows[0] ?? {
+    awaiting_count: 0,
+    pending_count: 0,
+    expired_count: 0,
+    confirmed_count: 0,
+  };
+  let awaitingCount = Number(stats.awaiting_count) || 0;
+  const pendingCount = Number(stats.pending_count) || 0;
+  const expiredCount = Number(stats.expired_count) || 0;
+  const confirmedCount = Number(stats.confirmed_count) || 0;
 
-  const [awaitingCount, pendingCount] = await Promise.all([
-    prisma.reservation.count({
-      where: {
-        userId,
-        status: ReservationStatus.AWAITING_PAYMENT,
-        holdExpiresAt: { gt: new Date() },
-      },
-    }),
-    prisma.reservation.count({
-      where: {
-        userId,
-        status: ReservationStatus.PENDING_REVIEW,
-      },
-    }),
-  ]);
+  if (awaitingCount >= 3) {
+    try {
+      await expireHolds();
+      awaitingCount = await prisma.reservation.count({
+        where: {
+          userId,
+          status: ReservationStatus.AWAITING_PAYMENT,
+          holdExpiresAt: { gt: new Date() },
+        },
+      });
+    } catch {
+      // Non-fatal if concurrent sweep occurs
+    }
+  }
 
   if (awaitingCount >= 3) {
     throw new ReservationError(
@@ -292,25 +310,6 @@ export async function createReservation(
       409,
     );
   }
-
-  // 5b. Anti-hoarding check (Section 9, Item 4)
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const [expiredCount, confirmedCount] = await Promise.all([
-    prisma.reservation.count({
-      where: {
-        userId,
-        status: ReservationStatus.EXPIRED,
-        createdAt: { gte: oneHourAgo },
-      },
-    }),
-    prisma.reservation.count({
-      where: {
-        userId,
-        status: ReservationStatus.CONFIRMED,
-        createdAt: { gte: oneHourAgo },
-      },
-    }),
-  ]);
 
   if (expiredCount >= 5 && confirmedCount === 0) {
     await prisma.auditLog.create({
@@ -334,169 +333,183 @@ export async function createReservation(
     );
   }
 
-  // 6. Execute atomic reservation inside database transaction
+  // 4. Execute atomic reservation inside database transaction
   // Use FOR UPDATE NOWAIT on ordered numbers to prevent deadlocks and race conditions
   const unitPriceMinor = lottery.ticketPriceMinor;
   const ticketCount = sortedNumbers.length;
   const totalAmountMinor = unitPriceMinor * BigInt(ticketCount);
   const publicReference = `RES-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-  const created = await prisma.$transaction(async (tx) => {
-    // Acquire row locks in ascending order with NOWAIT
-    let lockedNumbers: Array<{ id: string; number_value: number; status: string }>;
-    try {
-      lockedNumbers = await tx.$queryRaw<Array<{ id: string; number_value: number; status: string }>>`
-        SELECT id, number_value, status
-        FROM lottery_numbers
-        WHERE lottery_id = ${lotteryId}::uuid
-          AND number_value = ANY(${sortedNumbers}::int[])
-        ORDER BY number_value ASC
-        FOR UPDATE NOWAIT
-      `;
-    } catch (err: unknown) {
-      // Postgres error code 55P03 is lock_not_available
-      const errorObj = err as { code?: string; meta?: { code?: string }; message?: string };
-      if (
-        errorObj?.code === '55P03' ||
-        errorObj?.meta?.code === '55P03' ||
-        /lock_not_available|could not obtain lock/i.test(errorObj?.message || '')
-      ) {
+  const executeAtomicReserve = async () => {
+    const holdExpiresAt = new Date(Date.now() + (lottery.holdMinutes || 10) * 60 * 1000);
+
+    return prisma.$transaction(async (tx) => {
+      // Acquire row locks in ascending order with NOWAIT
+      let lockedNumbers: Array<{ id: string; number_value: number; status: string }>;
+      try {
+        lockedNumbers = await tx.$queryRaw<Array<{ id: string; number_value: number; status: string }>>`
+          SELECT id, number_value, status
+          FROM lottery_numbers
+          WHERE lottery_id = ${lotteryId}::uuid
+            AND number_value = ANY(${sortedNumbers}::int[])
+          ORDER BY number_value ASC
+          FOR UPDATE NOWAIT
+        `;
+      } catch (err: unknown) {
+        const errorObj = err as { code?: string; meta?: { code?: string }; message?: string };
+        if (
+          errorObj?.code === '55P03' ||
+          errorObj?.meta?.code === '55P03' ||
+          /lock_not_available|could not obtain lock/i.test(errorObj?.message || '')
+        ) {
+          throw new ReservationError(
+            'NUMBER_UNAVAILABLE',
+            'One or more requested numbers are currently locked or held by another buyer.',
+            409,
+          );
+        }
+        throw err;
+      }
+
+      if (lockedNumbers.length !== sortedNumbers.length) {
         throw new ReservationError(
           'NUMBER_UNAVAILABLE',
-          'One or more requested numbers are currently locked or held by another buyer.',
+          'One or more requested numbers do not exist in this campaign.',
           409,
         );
       }
+
+      const unavailable = lockedNumbers.filter((n) => n.status !== 'AVAILABLE');
+      if (unavailable.length > 0) {
+        const allExpiredCandidateHolds = unavailable.every((u) => u.status === 'HELD');
+        const err = new ReservationError(
+          'NUMBER_UNAVAILABLE',
+          `One or more requested numbers are not available (unavailable: ${unavailable.map((u) => u.number_value).join(', ')}).`,
+          409,
+        );
+        (err as ReservationError & { canRetryAfterSweep?: boolean }).canRetryAfterSweep =
+          allExpiredCandidateHolds;
+        throw err;
+      }
+
+      const reservation = await tx.reservation.create({
+        data: {
+          publicReference,
+          userId,
+          lotteryId,
+          status: ReservationStatus.AWAITING_PAYMENT,
+          currency: lottery.currency,
+          unitPriceMinor,
+          ticketCount,
+          totalAmountMinor,
+          holdExpiresAt,
+          idempotencyKey,
+          requestHash,
+        },
+      });
+
+      const numberIds = lockedNumbers.map((n) => n.id);
+
+      // Update numbers and create reservation items + active claims atomically
+      await Promise.all([
+        tx.lotteryNumber.updateMany({
+          where: { id: { in: numberIds } },
+          data: { status: 'HELD' },
+        }),
+        tx.reservationItem.createMany({
+          data: lockedNumbers.map((n) => ({
+            reservationId: reservation.id,
+            lotteryId,
+            lotteryNumberId: n.id,
+            numberValueSnapshot: n.number_value,
+            unitPriceMinor,
+          })),
+        }),
+        tx.numberClaim.createMany({
+          data: lockedNumbers.map((n) => ({
+            lotteryNumberId: n.id,
+            reservationId: reservation.id,
+            status: 'ACTIVE',
+            expiresAt: holdExpiresAt,
+          })),
+        }),
+      ]);
+
+      return {
+        ...reservation,
+        items: lockedNumbers.map((n) => ({
+          lotteryNumberId: n.id,
+          numberValueSnapshot: n.number_value,
+          unitPriceMinor,
+        })),
+        lottery,
+      };
+    });
+  };
+
+  let created: Awaited<ReturnType<typeof executeAtomicReserve>>;
+  try {
+    created = await executeAtomicReserve();
+  } catch (err) {
+    // If a requested HELD number actually belonged to an expired hold, sweep on-demand and retry once
+    if (
+      err instanceof ReservationError &&
+      (err as ReservationError & { canRetryAfterSweep?: boolean }).canRetryAfterSweep
+    ) {
+      const sweep = await expireHolds().catch(() => ({ expiredCount: 0 }));
+      if (sweep.expiredCount > 0) {
+        created = await executeAtomicReserve();
+      } else {
+        throw err;
+      }
+    } else {
       throw err;
     }
-
-    if (lockedNumbers.length !== sortedNumbers.length) {
-      throw new ReservationError(
-        'NUMBER_UNAVAILABLE',
-        'One or more requested numbers do not exist in this campaign.',
-        409,
-      );
-    }
-
-    const unavailable = lockedNumbers.filter((n) => n.status !== 'AVAILABLE');
-    if (unavailable.length > 0) {
-      throw new ReservationError(
-        'NUMBER_UNAVAILABLE',
-        `One or more requested numbers are not available (unavailable: ${unavailable.map((u) => u.number_value).join(', ')}).`,
-        409,
-      );
-    }
-
-    // Compute hold expiry using database clock with resilient fallback
-    let holdExpiresAt: Date;
-    try {
-      const expiryResult = await tx.$queryRaw<Array<{ expires_at: Date }>>`
-        SELECT NOW() + (${lottery.holdMinutes} * INTERVAL '1 minute') AS expires_at
-      `;
-      holdExpiresAt = expiryResult[0]?.expires_at || new Date(Date.now() + (lottery.holdMinutes || 10) * 60 * 1000);
-    } catch {
-      holdExpiresAt = new Date(Date.now() + (lottery.holdMinutes || 10) * 60 * 1000);
-    }
-
-    // Create reservation record
-    const reservation = await tx.reservation.create({
-      data: {
-        publicReference,
-        userId,
-        lotteryId,
-        status: ReservationStatus.AWAITING_PAYMENT,
-        currency: lottery.currency,
-        unitPriceMinor,
-        ticketCount,
-        totalAmountMinor,
-        holdExpiresAt,
-        idempotencyKey,
-        requestHash,
-      },
-    });
-
-    const numberIds = lockedNumbers.map((n) => n.id);
-
-    // Update numbers to HELD
-    await tx.lotteryNumber.updateMany({
-      where: { id: { in: numberIds } },
-      data: { status: 'HELD' },
-    });
-
-    // Insert reservation items
-    await tx.reservationItem.createMany({
-      data: lockedNumbers.map((n) => ({
-        reservationId: reservation.id,
-        lotteryId,
-        lotteryNumberId: n.id,
-        numberValueSnapshot: n.number_value,
-        unitPriceMinor,
-      })),
-    });
-
-    // Insert active claims
-    await tx.numberClaim.createMany({
-      data: lockedNumbers.map((n) => ({
-        lotteryNumberId: n.id,
-        reservationId: reservation.id,
-        status: 'ACTIVE',
-        expiresAt: holdExpiresAt,
-      })),
-    });
-
-    // Write audit log
-    await tx.auditLog.create({
-      data: {
-        actorUserId: userId,
-        action: 'RESERVATION_CREATED',
-        entityType: 'Reservation',
-        entityId: reservation.id,
-        requestId: requestId || null,
-        details: {
-          ticketCount,
-          numbers: sortedNumbers,
-          totalAmountMinor: totalAmountMinor.toString(),
-          unitPriceMinor: unitPriceMinor.toString(),
-          holdExpiresAt: holdExpiresAt.toISOString(),
-        },
-      },
-    });
-
-    // Write outbox event for progress update
-    await tx.outboxEvent.create({
-      data: {
-        eventType: 'PROGRESS_UPDATE',
-        payload: {
-          lotteryId,
-          reservationId: reservation.id,
-          ticketCount,
-          action: 'RESERVED',
-          timestamp: new Date().toISOString(),
-        },
-      },
-    });
-
-    return {
-      ...reservation,
-      items: lockedNumbers.map((n) => ({
-        lotteryNumberId: n.id,
-        numberValueSnapshot: n.number_value,
-        unitPriceMinor,
-      })),
-      lottery,
-    };
-  });
+  }
 
   // Clear public summary cache so new held status is reflected
   clearSummaryCache(lotteryId);
 
   const serialized = serializeReservation(created);
 
-  // Enterprise Feature: Cache active hold session in Redis/Memory for instant session recovery
+  // Cache active hold session and persist non-critical telemetry/audit asynchronously after commit
   if (created.holdExpiresAt) {
     const holdSecs = Math.max(1, Math.floor((created.holdExpiresAt.getTime() - Date.now()) / 1000));
     void cache.set(CACHE_KEYS.ACTIVE_HOLD(userId), serialized, holdSecs);
   }
+
+  void Promise.all([
+    prisma.auditLog.create({
+      data: {
+        actorUserId: userId,
+        action: 'RESERVATION_CREATED',
+        entityType: 'Reservation',
+        entityId: created.id,
+        requestId: requestId || null,
+        details: {
+          ticketCount,
+          numbers: sortedNumbers,
+          totalAmountMinor: totalAmountMinor.toString(),
+          unitPriceMinor: unitPriceMinor.toString(),
+          holdExpiresAt: created.holdExpiresAt?.toISOString() ?? null,
+        },
+      },
+    }),
+    prisma.outboxEvent.create({
+      data: {
+        eventType: 'PROGRESS_UPDATE',
+        payload: {
+          lotteryId,
+          reservationId: created.id,
+          ticketCount,
+          action: 'RESERVED',
+          timestamp: new Date().toISOString(),
+        },
+      },
+    }),
+  ]).catch(() => {
+    // Non-fatal background audit/telemetry write
+  });
 
   return serialized;
 }

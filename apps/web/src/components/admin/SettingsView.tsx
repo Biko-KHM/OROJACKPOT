@@ -26,6 +26,9 @@ import {
   ShieldAlert,
   Link2Off,
   UserMinus,
+  HelpCircle,
+  MessageCircle,
+  Megaphone,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
 import { AdminUser, AdminTeamMember, PlatformSettings, TestChannelResult } from '../../types/index.js';
@@ -58,6 +61,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
   const [isTestingChannel, setIsTestingChannel] = useState(false);
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
+  const [showWiringGuide, setShowWiringGuide] = useState(false);
   const [users, setUsers] = useState<AdminTeamMember[]>(() => cachedUsers ?? []);
 
   const [isLoading, setIsLoading] = useState(!hasCachedInitial);
@@ -132,8 +136,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     setIsSavingSettings(true);
     setActionSuccess(null);
     try {
-      const updated = await api.updateAdminSettings(settings);
-      setSettings(updated);
+      const updated = await api.updateAdminSettings({
+        customerSupportTelegram: settings.customerSupportTelegram,
+        telegramChannelId: settings.telegramChannelId,
+        autoDeleteJoinLeave: settings.autoDeleteJoinLeave,
+        autoDeleteLinks: settings.autoDeleteLinks,
+        dualApprovalRequired: settings.dualApprovalRequired,
+        dualApprovalThresholdMinor: settings.dualApprovalThresholdMinor,
+        maintenanceMode: settings.maintenanceMode,
+      });
+      setSettings((prev) => ({ ...prev, ...updated }));
       setActionSuccess('System settings updated and audited successfully.');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to save settings');
@@ -327,39 +339,253 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
 
+  const getUserRowMeta = (u: AdminTeamMember) => {
+    const isCurrent = currentAdmin.email === u.email || currentAdmin.id === u.id;
+    const isDeactivated = Boolean(u.isDeactivated);
+    const isLocked = Boolean(u.lockedUntil && new Date(u.lockedUntil) > new Date() && !isDeactivated);
+    const isRootSuperadmin = (u.email || '').toLowerCase() === 'admin@orojackpot.com';
+    const initials = ((u.firstName?.[0] || '') + (u.lastName?.[0] || '')).toUpperCase() || (u.email ? u.email.substring(0, 2).toUpperCase() : 'OP');
+    const displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'System Operator';
+    return { isCurrent, isDeactivated, isLocked, isRootSuperadmin, initials, displayName };
+  };
+
+  const renderUserActions = (u: AdminTeamMember, meta: ReturnType<typeof getUserRowMeta>) => {
+    const { isCurrent, isDeactivated, isLocked, isRootSuperadmin } = meta;
+    return (
+      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+        {isSuperadmin && !isCurrent && !isRootSuperadmin && (
+          isDeactivated ? (
+            <button
+              type="button"
+              disabled={isProcessingAction === u.id}
+              onClick={() => void handleResume(u)}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
+              title="Resume Administrator Role & Restore Console Access"
+            >
+              {isProcessingAction === u.id ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Power className="w-3 h-3 text-emerald-400" />
+              )}
+              <span>Resume</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isProcessingAction === u.id}
+              onClick={() => void handleDeactivate(u)}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
+              title="Revoke Admin Role & Deactivate Console (User treated as normal customer)"
+            >
+              {isProcessingAction === u.id ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <UserX className="w-3 h-3 text-amber-400" />
+              )}
+              <span>Deactivate</span>
+            </button>
+          )
+        )}
+
+        {isSuperadmin && !isDeactivated && (isLocked || (u.failedAttempts && u.failedAttempts > 0)) && (
+          <button
+            type="button"
+            disabled={isProcessingAction === u.id}
+            onClick={() => void handleUnlock(u)}
+            className="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
+            title="Reset Failed Attempts and Unlock Operator"
+          >
+            <Unlock className="w-3 h-3 text-rose-400" />
+            <span>Unlock</span>
+          </button>
+        )}
+
+        {isSuperadmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedUserForResetPassword(u);
+              setResetPasswordValue('');
+            }}
+            className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-[#00d26a] border border-[#1a2230] transition-colors"
+            title="Set New Temporary Password"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {isSuperadmin && !isCurrent && !isRootSuperadmin && (
+          <button
+            type="button"
+            disabled={isProcessingAction === u.id}
+            onClick={() => void handleDelete(u)}
+            className="p-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-[#94a3b8] hover:text-rose-400 border border-[#1a2230] transition-colors"
+            title="Permanently Delete Admin Account from Database"
+          >
+            {isProcessingAction === u.id ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            if (u.email) {
+              void navigator.clipboard.writeText(u.email);
+              setCopiedEmail(u.email);
+              setTimeout(() => setCopiedEmail(null), 2000);
+            }
+          }}
+          className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white border border-[#1a2230] transition-colors"
+          title="Copy Email"
+        >
+          {copiedEmail === u.email ? (
+            <Check className="w-3.5 h-3.5 text-[#00d26a]" />
+          ) : (
+            <Copy className="w-3.5 h-3.5" />
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const renderRoleBadge = (u: AdminTeamMember, isDeactivated: boolean, compact = false) => {
+    if (isDeactivated) {
+      return (
+        <div className="space-y-0.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#2a1b0e] text-amber-400 border border-[#4a2e15]">
+            <UserX className="w-3 h-3 text-amber-400" />
+            <span>ROLE REVOKED</span>
+          </span>
+          {!compact && (
+            <span className="block text-[10px] text-amber-400/80 font-mono">
+              Held: {u.heldRole || u.role}
+            </span>
+          )}
+        </div>
+      );
+    }
+    if (u.role === 'SUPERADMIN') {
+      return (
+        <div className="space-y-0.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#261a0c] text-[#f59e0b] border border-[#422b13]">
+            <Crown className="w-3 h-3 text-[#f59e0b]" />
+            <span>SUPERADMIN</span>
+          </span>
+          {!compact && <span className="block text-[10px] text-[#64748b]">Full Root Access</span>}
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-0.5">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
+          <ShieldCheck className="w-3 h-3 text-[#00d26a]" />
+          <span>ADMIN</span>
+        </span>
+        {!compact && <span className="block text-[10px] text-[#64748b]">Reviews &amp; Operations</span>}
+      </div>
+    );
+  };
+
+  const renderSecurityBadge = (u: AdminTeamMember, isDeactivated: boolean, isLocked: boolean, compact = false) => {
+    if (isDeactivated) {
+      return (
+        <div className="space-y-0.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1a1310] text-amber-300 border border-[#3b2315]">
+            <Lock className="w-3 h-3 text-amber-400" />
+            <span>Console Revoked</span>
+          </span>
+          {!compact && <span className="block text-[10px] text-[#64748b]">Treated as Normal User</span>}
+        </div>
+      );
+    }
+    if (isLocked) {
+      return (
+        <div className="space-y-0.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            <Lock className="w-3 h-3 text-rose-400" />
+            <span>Account Locked</span>
+          </span>
+          {!compact && <span className="block text-[10px] text-rose-400/80">Exceeded login attempts</span>}
+        </div>
+      );
+    }
+    if (u.mustChangePassword) {
+      return (
+        <div className="space-y-0.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#261a0c] text-[#f59e0b] border border-[#422b13]">
+            <KeyRound className="w-3 h-3 text-[#f59e0b]" />
+            <span>Must Change Pwd</span>
+          </span>
+          {!compact && <span className="block text-[10px] text-[#f59e0b]/80">First Login Pending</span>}
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-0.5">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
+          <CheckCircle className="w-3 h-3 text-[#00d26a]" />
+          <span>Active</span>
+        </span>
+        {!compact && <span className="block text-[10px] text-[#64748b]">Password Verified</span>}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-8">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
+    <div className="space-y-4">
+      {/* Compact Top Header + Quick Section Jump Pills */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-800/80">
         <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Platform Settings & Security</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Configure review escalation, operational parameters, and administrative team credentials
+          <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Platform Settings &amp; Security</h2>
+          <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+            Telegram channel, group moderation, support handle, and operator security
           </p>
         </div>
-        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {!isSuperadmin && (
-            <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1.5">
+            <div className="px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
               <span>Role: ADMIN (Read-Only Settings)</span>
             </div>
           )}
+          <a
+            href="#settings-channels"
+            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+          >
+            Channels &amp; Support
+          </a>
+          <a
+            href="#settings-moderation"
+            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+          >
+            Moderation
+          </a>
+          <a
+            href="#settings-operators"
+            className="px-2.5 py-1 rounded-lg bg-[#131923] hover:bg-[#1a2230] border border-[#1f2b3d] text-[11px] font-semibold text-[#00d26a] hover:bg-[#0c251b] transition-colors"
+          >
+            Operators ({safeUsers.length})
+          </a>
         </div>
       </div>
 
       {actionSuccess && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between">
+        <div className="p-2.5 px-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
+            <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{actionSuccess}</span>
           </div>
-          <button onClick={() => setActionSuccess(null)} className="text-emerald-400 font-bold">✕</button>
+          <button type="button" onClick={() => setActionSuccess(null)} className="text-emerald-400 font-bold">✕</button>
         </div>
       )}
 
       {error && (
-        <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400" />
+        <div className="p-2.5 px-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -368,284 +594,253 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         <CustomLoader
           fullScreen={false}
           message="Loading platform settings & security"
-          subtitle="Fetching dual-approval rules, escalation timeouts, and admin credentials"
+          subtitle="Fetching bot channels, moderation rules, and admin credentials"
         />
       ) : null}
 
-      {/* Settings Form */}
-      <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 space-y-6">
-        <div className="flex items-center gap-2.5 text-base font-extrabold text-white">
-          <Settings className="w-5 h-5 text-emerald-400" />
-          <span>Operational Parameters</span>
-        </div>
-
-        <form onSubmit={handleSaveSettings} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Review Escalation Delay */}
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-2">
-              <label className="block text-xs font-bold text-white">
-                Review Escalation Delay (Minutes)
-              </label>
-              <input
-                type="number"
-                disabled={!isSuperadmin}
-                min={15}
-                max={1440}
-                value={settings.reviewEscalationDelayMinutes}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    reviewEscalationDelayMinutes: parseInt(e.target.value, 10) || 120,
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white disabled:opacity-50"
-              />
-              <p className="text-[11px] text-slate-500">
-                Pending reviews older than this delay will trigger urgent Telegram alerts to admins.
-              </p>
+      {/* Structured Operational Settings Card (Compact Bento Layout) */}
+      <form
+        id="settings-channels"
+        onSubmit={handleSaveSettings}
+        className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-4 shadow-xl"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a]">
+              <Settings className="w-3.5 h-3.5" />
             </div>
-
-            {/* Customer Support Handle */}
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-2">
-              <label className="block text-xs font-bold text-white">
-                Customer Support Telegram Handle
-              </label>
-              <input
-                type="text"
-                disabled={!isSuperadmin}
-                value={settings.customerSupportTelegram}
-                onChange={(e) =>
-                  setSettings({ ...settings, customerSupportTelegram: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white disabled:opacity-50"
-              />
-              <p className="text-[11px] text-slate-500">
-                Displayed to customers on payment receipts and help screens.
-              </p>
-            </div>
-
-            {/* Telegram Channel & Auto-Posting Wiring (Superadmin) */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 md:col-span-2 shadow-inner">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs sm:text-sm font-black text-white flex items-center gap-2">
-                    📢 Telegram Channel & Auto-Posting
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                    Live Sync
-                  </span>
-                </div>
-                <span className="text-[11px] text-slate-400">
-                  Channel where lottery announcements, tickets progress & draws broadcast
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="md:col-span-2 space-y-2">
-                  <label className="block text-xs font-bold text-white">
-                    Telegram Channel ID or Public Username
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      disabled={!isSuperadmin}
-                      placeholder="@orojackpot or -1001234567890"
-                      value={settings.telegramChannelId || ''}
-                      onChange={(e) =>
-                        setSettings({ ...settings, telegramChannelId: e.target.value })
-                      }
-                      className="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleTestChannel}
-                      disabled={isTestingChannel || !settings.telegramChannelId?.trim()}
-                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#0c251b] hover:bg-[#123c2a] border border-[#123c2a] text-emerald-400 font-bold text-xs flex items-center justify-center gap-2 transition-all disabled:opacity-40 whitespace-nowrap active:scale-95 shadow-sm shrink-0"
-                      title="Verify bot is administrator with post messages permission"
-                    >
-                      {isTestingChannel ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle className="w-3.5 h-3.5" />
-                      )}
-                      <span>Check Wiring</span>
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    Enter your channel handle with leading <b>@</b> (e.g. <code>@ethio_lottery</code>) or numeric ID (e.g. <code>-1001234567890</code>).
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5 text-[10.5px] text-slate-400">
-                  <span className="font-bold text-slate-200 block text-[11px]">⚡ How to Wire It:</span>
-                  <ol className="list-decimal pl-4 space-y-1 text-slate-400">
-                    <li>Open Telegram channel settings.</li>
-                    <li>Add bot as an <b>Administrator</b>.</li>
-                    <li>Enable <b>Post Messages</b> permission.</li>
-                    <li>Enter handle above & click <b>Check Wiring</b>.</li>
-                  </ol>
-                </div>
-              </div>
-
-              {/* Real-time Wiring Test Feedback */}
-              {channelTestResult && (
-                <div
-                  className={`p-3.5 rounded-xl border text-xs flex items-start gap-3 transition-all ${
-                    channelTestResult.ok
-                      ? 'bg-[#0c251b]/80 border-emerald-500/40 text-emerald-200'
-                      : 'bg-rose-950/40 border-rose-900/60 text-rose-300'
-                  }`}
-                >
-                  {channelTestResult.ok ? (
-                    <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                  )}
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <span className="font-extrabold text-sm text-white">
-                        {channelTestResult.ok ? 'Wiring Verified & Active' : 'Channel Wiring Notice'}
-                      </span>
-                      {channelTestResult.channelTitle && (
-                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40 border border-white/10 text-slate-300 font-semibold">
-                          {channelTestResult.channelTitle} ({channelTestResult.channelId || channelTestResult.channelUsername})
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs leading-relaxed">
-                      {channelTestResult.ok
-                        ? channelTestResult.message || `Bot @${channelTestResult.botUsername} is an administrator with posting permissions.`
-                        : channelTestResult.error}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Telegram Group Auto-Moderation (Instant ON/OFF Switches) */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 md:col-span-2 shadow-inner">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-xs sm:text-sm font-black text-white">
-                    Telegram Group Auto-Moderation
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                    Instant Effect
-                  </span>
-                </div>
-                <span className="text-[11px] text-slate-400">
-                  Requires bot promoted to Admin with Delete Messages permission in group
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {/* Auto-Delete Member Links Toggle */}
-                <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800/90 flex items-center justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link2Off className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="text-xs font-extrabold text-white">
-                        Auto-Delete Member Spam Links
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Deletes URLs, invite links, and edited link spam sent by non-admin members. Admins remain exempt.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.autoDeleteLinks !== false}
-                    aria-label="Toggle Auto-Delete Member Spam Links"
-                    disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteLinks'}
-                    onClick={() => void handleInstantModerationToggle('autoDeleteLinks')}
-                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-extrabold text-xs border transition-all active:scale-95 disabled:opacity-50 ${
-                      settings.autoDeleteLinks !== false
-                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40 shadow-sm shadow-emerald-500/10'
-                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    {togglingModerationKey === 'autoDeleteLinks' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Power className="w-3.5 h-3.5" />
-                    )}
-                    <span>{settings.autoDeleteLinks !== false ? 'ON' : 'OFF'}</span>
-                  </button>
-                </div>
-
-                {/* Auto-Delete Join / Leave Service Messages Toggle */}
-                <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800/90 flex items-center justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <UserMinus className="w-4 h-4 text-sky-400 shrink-0" />
-                      <span className="text-xs font-extrabold text-white">
-                        Auto-Delete Join & Leave Notices
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Automatically removes &ldquo;joined the group&rdquo; and &ldquo;left the group&rdquo; system notifications to keep chat clean.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.autoDeleteJoinLeave !== false}
-                    aria-label="Toggle Auto-Delete Join and Leave Notices"
-                    disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteJoinLeave'}
-                    onClick={() => void handleInstantModerationToggle('autoDeleteJoinLeave')}
-                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-extrabold text-xs border transition-all active:scale-95 disabled:opacity-50 ${
-                      settings.autoDeleteJoinLeave !== false
-                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40 shadow-sm shadow-emerald-500/10'
-                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    {togglingModerationKey === 'autoDeleteJoinLeave' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Power className="w-3.5 h-3.5" />
-                    )}
-                    <span>{settings.autoDeleteJoinLeave !== false ? 'ON' : 'OFF'}</span>
-                  </button>
-                </div>
-              </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-white leading-tight">Operational &amp; Bot Configuration</h3>
+              <p className="text-[10.5px] text-slate-400">Support handle, channel broadcast sync, and instant group moderation</p>
             </div>
           </div>
 
           {isSuperadmin && (
-            <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={isSavingSettings}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all disabled:opacity-50 active:scale-95"
+            >
+              {isSavingSettings && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Save Platform Settings</span>
+            </button>
+          )}
+        </div>
+
+        {/* Row 1: Support Handle + Channel Auto-Posting Side-by-Side */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* Customer Support Handle */}
+          <div className="lg:col-span-5 p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-white">
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Customer Support Handle</span>
+            </label>
+            <input
+              type="text"
+              disabled={!isSuperadmin}
+              value={settings.customerSupportTelegram}
+              onChange={(e) =>
+                setSettings({ ...settings, customerSupportTelegram: e.target.value })
+              }
+              placeholder="@YourSupportHandle"
+              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+            />
+            <p className="text-[10.5px] text-slate-500 leading-snug">
+              Shown to players on receipts and help screens.
+            </p>
+          </div>
+
+          {/* Telegram Channel & Auto-Posting */}
+          <div className="lg:col-span-7 p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
+                <Megaphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="truncate">Channel Broadcast</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60 shrink-0">
+                  Live Sync
+                </span>
+              </label>
               <button
-                type="submit"
-                disabled={isSavingSettings}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition-all disabled:opacity-50"
+                type="button"
+                onClick={() => setShowWiringGuide((v) => !v)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-sky-400 hover:text-sky-300 shrink-0"
               >
-                {isSavingSettings && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Save Platform Settings</span>
+                <HelpCircle className="w-3 h-3" />
+                <span>{showWiringGuide ? 'Hide steps' : 'How to wire?'}</span>
               </button>
             </div>
-          )}
-        </form>
-      </div>
 
-      {/* Admin Users Section */}
-      <div className="p-6 rounded-3xl bg-[#0e131b] border border-[#1a2230] space-y-5 shadow-2xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shadow-md shadow-[#00d26a]/15 shrink-0">
-              <Shield className="w-5 h-5" />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                disabled={!isSuperadmin}
+                placeholder="@channel or -1001234567890"
+                value={settings.telegramChannelId || ''}
+                onChange={(e) =>
+                  setSettings({ ...settings, telegramChannelId: e.target.value })
+                }
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+              />
+              <button
+                type="button"
+                onClick={handleTestChannel}
+                disabled={isTestingChannel || !settings.telegramChannelId?.trim()}
+                className="px-3 py-2 rounded-xl bg-[#0c251b] hover:bg-[#123c2a] border border-[#123c2a] text-emerald-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 whitespace-nowrap active:scale-95 shrink-0"
+                title="Verify bot is administrator with post messages permission"
+              >
+                {isTestingChannel ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle className="w-3.5 h-3.5" />
+                )}
+                <span>Check Wiring</span>
+              </button>
+            </div>
+
+            <p className="text-[10.5px] text-slate-500 leading-snug">
+              Broadcasts new campaigns, ticket progress, and draw winners.
+            </p>
+
+            {showWiringGuide && (
+              <ol className="mt-1.5 p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 list-decimal pl-6 space-y-0.5 text-[10.5px] text-slate-300">
+                <li>Open Telegram channel settings and add the bot as <b>Administrator</b>.</li>
+                <li>Enable <b>Post Messages</b> permission.</li>
+                <li>Enter <code>@handle</code> or <code>-100...</code> ID above, click <b>Check Wiring</b>, then save.</li>
+              </ol>
+            )}
+
+            {channelTestResult && (
+              <div
+                className={`mt-1.5 p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${
+                  channelTestResult.ok
+                    ? 'bg-[#0c251b]/80 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-950/40 border-rose-900/60 text-rose-300'
+                }`}
+              >
+                {channelTestResult.ok ? (
+                  <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <span className="font-bold text-white block">
+                    {channelTestResult.ok ? 'Wiring Verified & Active' : 'Channel Wiring Notice'}
+                    {channelTestResult.channelTitle ? ` • ${channelTestResult.channelTitle}` : ''}
+                  </span>
+                  <span className="opacity-90">
+                    {channelTestResult.ok
+                      ? channelTestResult.message || `Bot @${channelTestResult.botUsername} can post to this channel.`
+                      : channelTestResult.error}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Row 2: Telegram Group Auto-Moderation (Compact Instant ON/OFF Switches) */}
+        <div id="settings-moderation" className="pt-1 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <ShieldAlert className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="text-xs font-extrabold text-white">Group Auto-Moderation</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
+                Instant
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-500 hidden sm:inline">
+              Bot needs Admin Delete Messages permission
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {/* Auto-Delete Member Links Toggle */}
+            <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Link2Off className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="text-xs font-bold text-white truncate">Auto-Delete Spam Links</span>
+                </div>
+                <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                  Deletes non-admin URLs &amp; invite links
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.autoDeleteLinks !== false}
+                aria-label="Toggle Auto-Delete Member Spam Links"
+                disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteLinks'}
+                onClick={() => void handleInstantModerationToggle('autoDeleteLinks')}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-extrabold text-[11px] border transition-all active:scale-95 disabled:opacity-50 ${
+                  settings.autoDeleteLinks !== false
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {togglingModerationKey === 'autoDeleteLinks' ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Power className="w-3 h-3" />
+                )}
+                <span>{settings.autoDeleteLinks !== false ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+
+            {/* Auto-Delete Join / Leave Service Messages Toggle */}
+            <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <UserMinus className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="text-xs font-bold text-white truncate">Auto-Delete Join &amp; Leave</span>
+                </div>
+                <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                  Cleans member join &amp; left notices
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.autoDeleteJoinLeave !== false}
+                aria-label="Toggle Auto-Delete Join and Leave Notices"
+                disabled={!isSuperadmin || togglingModerationKey === 'autoDeleteJoinLeave'}
+                onClick={() => void handleInstantModerationToggle('autoDeleteJoinLeave')}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-extrabold text-[11px] border transition-all active:scale-95 disabled:opacity-50 ${
+                  settings.autoDeleteJoinLeave !== false
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {togglingModerationKey === 'autoDeleteJoinLeave' ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Power className="w-3 h-3" />
+                )}
+                <span>{settings.autoDeleteJoinLeave !== false ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {/* Admin Users Section (Compact Cards on Mobile, Full Table on Desktop) */}
+      <div id="settings-operators" className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
+              <Shield className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-base font-extrabold text-white tracking-tight">Administrative Team & Operators</h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
-                  {safeUsers.length} Operators
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm sm:text-base font-extrabold text-white tracking-tight">Administrative Team &amp; Operators</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
+                  {safeUsers.length}
                 </span>
               </div>
-              <p className="text-xs text-[#94a3b8] mt-0.5">
-                Manage administrative credentials, Telegram ID identity bindings, and role assignments
+              <p className="text-[11px] text-[#94a3b8]">
+                Manage credentials, Telegram bindings, and operator access
               </p>
             </div>
           </div>
@@ -653,23 +848,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
           {isSuperadmin && (
             <button
               onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-lg shadow-[#00d26a]/25 transition-all self-start sm:self-auto shrink-0 group"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-md shadow-[#00d26a]/20 transition-all shrink-0 group active:scale-95"
             >
-              <UserPlus className="w-4 h-4 text-black group-hover:scale-110 transition-transform" />
+              <UserPlus className="w-3.5 h-3.5 text-black group-hover:scale-110 transition-transform" />
               <span>Add Admin / Operator</span>
             </button>
           )}
         </div>
 
         {/* Search & Role Filter Toolbar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#131923] p-2.5 rounded-2xl border border-[#1a2230]">
-          <div className="flex items-center gap-1.5 overflow-x-auto text-xs [scrollbar-width:none]">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-[#131923] p-2 rounded-xl border border-[#1a2230]">
+          <div className="flex items-center gap-1 overflow-x-auto text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => setRoleFilter('ALL')}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'ALL'
-                  ? 'bg-[#00d26a] text-black shadow-md shadow-[#00d26a]/20'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/20'
                   : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
               }`}
             >
@@ -678,9 +873,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             <button
               type="button"
               onClick={() => setRoleFilter('SUPERADMIN')}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'SUPERADMIN'
-                  ? 'bg-[#f59e0b] text-black shadow-md shadow-[#f59e0b]/20'
+                  ? 'bg-[#f59e0b] text-black shadow-sm shadow-[#f59e0b]/20'
                   : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
               }`}
             >
@@ -689,9 +884,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             <button
               type="button"
               onClick={() => setRoleFilter('ADMIN')}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'ADMIN'
-                  ? 'bg-[#00d26a] text-black shadow-md shadow-[#00d26a]/20'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/20'
                   : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
               }`}
             >
@@ -701,9 +896,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
               <button
                 type="button"
                 onClick={() => setRoleFilter('DEACTIVATED')}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                   roleFilter === 'DEACTIVATED'
-                    ? 'bg-amber-400 text-black shadow-md shadow-amber-400/20'
+                    ? 'bg-amber-400 text-black shadow-sm shadow-amber-400/20'
                     : 'text-amber-400 hover:bg-amber-500/10'
                 }`}
               >
@@ -714,7 +909,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
               <button
                 type="button"
                 onClick={() => setRoleFilter('LOCKED')}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                   roleFilter === 'LOCKED'
                     ? 'bg-rose-500 text-white'
                     : 'text-rose-400 hover:bg-rose-500/10'
@@ -725,45 +920,116 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             )}
           </div>
 
-          <div className="relative min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative sm:min-w-[210px]">
+            <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search by name, email, role..."
+              placeholder="Search name, email, TG..."
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] transition-all"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] transition-all"
             />
           </div>
         </div>
 
-        {/* Users Table */}
-        <div className="overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#090d14] no-scrollbar">
+        {/* Mobile Compact Cards (< md) */}
+        <div className="md:hidden space-y-2">
+          {filteredUsers.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#64748b] rounded-xl border border-[#1a2230] bg-[#090d14]">
+              No operators match your filter criteria.
+            </div>
+          ) : (
+            paginatedUsers.map((u) => {
+              const meta = getUserRowMeta(u);
+              const { isCurrent, isDeactivated, isLocked, initials, displayName } = meta;
+              return (
+                <div
+                  key={u.id}
+                  className={`p-3 rounded-xl border transition-colors space-y-2.5 ${
+                    isCurrent
+                      ? 'bg-[#0c251b]/20 border-[#123c2a]'
+                      : isDeactivated
+                      ? 'bg-amber-950/10 border-amber-500/20 opacity-80'
+                      : 'bg-[#090d14] border-[#1a2230]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                          isDeactivated
+                            ? 'bg-[#1f1710] text-[#f59e0b] border border-[#3d2712]'
+                            : u.role === 'SUPERADMIN'
+                            ? 'bg-[#261a0c] text-[#f59e0b] border border-[#422b13]'
+                            : 'bg-[#0c251b] text-[#00d26a] border border-[#123c2a]'
+                        }`}
+                      >
+                        {initials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`font-bold text-xs truncate ${isDeactivated ? 'text-[#cbd5e1] line-through decoration-amber-500/60' : 'text-white'}`}>
+                            {displayName}
+                          </span>
+                          {isCurrent && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-[#00d26a]/15 text-[#00d26a] border border-[#00d26a]/30">
+                              YOU
+                            </span>
+                          )}
+                          {isDeactivated && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              DEACTIVATED
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#94a3b8] font-mono truncate">
+                          {u.email || u.username || 'No email registered'}
+                        </p>
+                      </div>
+                    </div>
+                    {renderRoleBadge(u, isDeactivated, true)}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#1a2230]/80">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {renderSecurityBadge(u, isDeactivated, isLocked, true)}
+                      {u.telegramUserId && (
+                        <span className="text-[10px] font-mono font-bold text-[#00d26a] bg-[#0c251b]/70 px-1.5 py-0.5 rounded border border-[#123c2a]">
+                          TG: {u.telegramUserId}
+                        </span>
+                      )}
+                    </div>
+                    {renderUserActions(u, meta)}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Users Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#090d14] no-scrollbar">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-[#1a2230] bg-[#0e131b]/90 text-[#64748b] font-bold uppercase tracking-wider text-[10px]">
-                <th className="py-3.5 px-4">Admin Email & Name</th>
-                <th className="py-3.5 px-4">Role & Access</th>
-                <th className="py-3.5 px-4">Security / Lockout</th>
-                <th className="py-3.5 px-4">Created Date</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3 px-4">Admin Email &amp; Name</th>
+                <th className="py-3 px-4">Role &amp; Access</th>
+                <th className="py-3 px-4">Security / Lockout</th>
+                <th className="py-3 px-4">Created Date</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1a2230]/70">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-xs text-[#64748b]">
+                  <td colSpan={5} className="py-10 text-center text-xs text-[#64748b]">
                     No operators match your filter criteria.
                   </td>
                 </tr>
               ) : (
                 paginatedUsers.map((u) => {
-                  const isCurrent = currentAdmin.email === u.email || currentAdmin.id === u.id;
-                  const isDeactivated = Boolean(u.isDeactivated);
-                  const isLocked = Boolean(u.lockedUntil && new Date(u.lockedUntil) > new Date() && !isDeactivated);
-                  const isRootSuperadmin = (u.email || '').toLowerCase() === 'admin@orojackpot.com';
-                  const initials = ((u.firstName?.[0] || '') + (u.lastName?.[0] || '')).toUpperCase() || (u.email ? u.email.substring(0, 2).toUpperCase() : 'OP');
-                  const displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'System Operator';
+                  const meta = getUserRowMeta(u);
+                  const { isCurrent, isDeactivated, isLocked, initials, displayName } = meta;
 
                   return (
                     <tr
@@ -820,72 +1086,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                       </td>
 
                       {/* Role & Access Column */}
-                      <td className="py-2.5 px-4">
-                        {isDeactivated ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#2a1b0e] text-amber-400 border border-[#4a2e15]">
-                              <UserX className="w-3 h-3 text-amber-400" />
-                              <span>ROLE REVOKED</span>
-                            </span>
-                            <span className="block text-[10px] text-amber-400/80 font-mono">
-                              Held: {u.heldRole || u.role}
-                            </span>
-                          </div>
-                        ) : u.role === 'SUPERADMIN' ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#261a0c] text-[#f59e0b] border border-[#422b13]">
-                              <Crown className="w-3 h-3 text-[#f59e0b]" />
-                              <span>SUPERADMIN</span>
-                            </span>
-                            <span className="block text-[10px] text-[#64748b]">Full Root Access</span>
-                          </div>
-                        ) : (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
-                              <ShieldCheck className="w-3 h-3 text-[#00d26a]" />
-                              <span>ADMIN</span>
-                            </span>
-                            <span className="block text-[10px] text-[#64748b]">Reviews & Operations</span>
-                          </div>
-                        )}
-                      </td>
+                      <td className="py-2.5 px-4">{renderRoleBadge(u, isDeactivated)}</td>
 
                       {/* Security Status */}
-                      <td className="py-2.5 px-4">
-                        {isDeactivated ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1a1310] text-amber-300 border border-[#3b2315]">
-                              <Lock className="w-3 h-3 text-amber-400" />
-                              <span>Console Revoked</span>
-                            </span>
-                            <span className="block text-[10px] text-[#64748b]">Treated as Normal User</span>
-                          </div>
-                        ) : isLocked ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                              <Lock className="w-3 h-3 text-rose-400" />
-                              <span>Account Locked</span>
-                            </span>
-                            <span className="block text-[10px] text-rose-400/80">Exceeded login attempts</span>
-                          </div>
-                        ) : u.mustChangePassword ? (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#261a0c] text-[#f59e0b] border border-[#422b13]">
-                              <KeyRound className="w-3 h-3 text-[#f59e0b]" />
-                              <span>Must Change Pwd</span>
-                            </span>
-                            <span className="block text-[10px] text-[#f59e0b]/80">First Login Pending</span>
-                          </div>
-                        ) : (
-                          <div className="space-y-0.5">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
-                              <CheckCircle className="w-3 h-3 text-[#00d26a]" />
-                              <span>Active</span>
-                            </span>
-                            <span className="block text-[10px] text-[#64748b]">Password Verified</span>
-                          </div>
-                        )}
-                      </td>
+                      <td className="py-2.5 px-4">{renderSecurityBadge(u, isDeactivated, isLocked)}</td>
 
                       {/* Registered Date */}
                       <td className="py-2.5 px-4 text-[#94a3b8] text-[11px] font-medium">
@@ -896,112 +1100,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                       </td>
 
                       {/* Interactive Management Actions */}
-                      <td className="py-2.5 px-4 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {isSuperadmin && !isCurrent && !isRootSuperadmin && (
-                            <>
-                              {/* Revoke Role (Deactivate) or Resume Role */}
-                              {isDeactivated ? (
-                                <button
-                                  type="button"
-                                  disabled={isProcessingAction === u.id}
-                                  onClick={() => void handleResume(u)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
-                                  title="Resume Administrator Role & Restore Console Access"
-                                >
-                                  {isProcessingAction === u.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <Power className="w-3 h-3 text-emerald-400" />
-                                  )}
-                                  <span>Resume</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isProcessingAction === u.id}
-                                  onClick={() => void handleDeactivate(u)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
-                                  title="Revoke Admin Role & Deactivate Console (User treated as normal customer)"
-                                >
-                                  {isProcessingAction === u.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <UserX className="w-3 h-3 text-amber-400" />
-                                  )}
-                                  <span>Deactivate</span>
-                                </button>
-                              )}
-                            </>
-                          )}
-
-                          {/* Reset Lockout (if failed attempts or locked) */}
-                          {isSuperadmin && !isDeactivated && (isLocked || (u.failedAttempts && u.failedAttempts > 0)) && (
-                            <button
-                              type="button"
-                              disabled={isProcessingAction === u.id}
-                              onClick={() => void handleUnlock(u)}
-                              className="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-all active:scale-95"
-                              title="Reset Failed Attempts and Unlock Operator"
-                            >
-                              <Unlock className="w-3 h-3 text-rose-400" />
-                              <span>Unlock</span>
-                            </button>
-                          )}
-
-                          {/* Set Temporary Password (SUPERADMIN only) */}
-                          {isSuperadmin && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedUserForResetPassword(u);
-                                setResetPasswordValue('');
-                              }}
-                              className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-[#00d26a] border border-[#1a2230] transition-colors"
-                              title="Set New Temporary Password"
-                            >
-                              <KeyRound className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Delete Account (SUPERADMIN only, non-current, non-root) */}
-                          {isSuperadmin && !isCurrent && !isRootSuperadmin && (
-                            <button
-                              type="button"
-                              disabled={isProcessingAction === u.id}
-                              onClick={() => void handleDelete(u)}
-                              className="p-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-[#94a3b8] hover:text-rose-400 border border-[#1a2230] transition-colors"
-                              title="Permanently Delete Admin Account from Database"
-                            >
-                              {isProcessingAction === u.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          )}
-
-                          {/* Copy Email */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (u.email) {
-                                void navigator.clipboard.writeText(u.email);
-                                setCopiedEmail(u.email);
-                                setTimeout(() => setCopiedEmail(null), 2000);
-                              }
-                            }}
-                            className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white border border-[#1a2230] transition-colors"
-                            title="Copy Email"
-                          >
-                            {copiedEmail === u.email ? (
-                              <Check className="w-3.5 h-3.5 text-[#00d26a]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
+                      <td className="py-2.5 px-4 text-right">{renderUserActions(u, meta)}</td>
                     </tr>
                   );
                 })
