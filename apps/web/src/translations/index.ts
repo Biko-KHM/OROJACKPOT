@@ -38,6 +38,7 @@ export const translations = {
     numbersRange: 'Numbers Range',
     ticketsSold: 'Tickets Sold',
     viewCampaign: 'Pick Lucky Numbers',
+    pickNumberBtn: 'Pick Number',
     noActiveCampaigns: 'No active lotteries at the moment. Please check back soon!',
 
     // Draw Waiting & Winner Celebration
@@ -162,6 +163,7 @@ export const translations = {
     numbersRange: 'Lakkoofsa Hanga',
     ticketsSold: 'Tikkeettii Gurgurame',
     viewCampaign: 'Lakkoofsa Filadhu',
+    pickNumberBtn: 'Lakkoofsa Filadhu',
     noActiveCampaigns: 'Yeroo ammaa lootoriiwwan hin jiran. Mee xiqqoo booda deebi\'aa ilaalaa!',
 
     // Draw Waiting & Winner Celebration
@@ -286,6 +288,7 @@ export const translations = {
     numbersRange: 'የቁጥሮች ክልል',
     ticketsSold: 'የተሸጡ ትኬቶች',
     viewCampaign: 'እድለኛ ቁጥሮችን ይምረጡ',
+    pickNumberBtn: 'ቁጥር ይምረጡ',
     noActiveCampaigns: 'በአሁኑ ጊዜ ምንም ንቁ ሎተሪዎች የሉም። እባክዎ በቅርቡ ተመልሰው ይመልከቱ!',
 
     // Draw Waiting & Winner Celebration

@@ -644,7 +644,7 @@ export async function getLotteries(filters?: { status?: LotteryStatus | LotteryS
     by: ['lotteryId'],
     where: {
       lotteryId: { in: lotteryIds },
-      status: { in: [NumberStatus.RESERVED, NumberStatus.PENDING_REVIEW] },
+      status: { in: [NumberStatus.RESERVED, NumberStatus.PENDING_REVIEW, NumberStatus.HELD] },
     },
     _count: {
       id: true,
@@ -684,7 +684,7 @@ export async function getLotteries(filters?: { status?: LotteryStatus | LotteryS
   });
 
   if (cacheKey) {
-    await cache.set(cacheKey, result, 30); // 30s TTL
+    await cache.set(cacheKey, result, 5); // 5s TTL for live availability & progress sync
   }
 
   return result;
@@ -709,7 +709,7 @@ export async function getLotteryById(lotteryId: string) {
   const reservedCount = await prisma.lotteryNumber.count({
     where: {
       lotteryId,
-      status: { in: [NumberStatus.RESERVED, NumberStatus.PENDING_REVIEW] },
+      status: { in: [NumberStatus.RESERVED, NumberStatus.PENDING_REVIEW, NumberStatus.HELD] },
     },
   });
 
@@ -737,7 +737,7 @@ export async function getLotteryById(lotteryId: string) {
       : null,
   };
 
-  await cache.set(cacheKey, result, 60); // 60s TTL
+  await cache.set(cacheKey, result, 5); // 5s TTL for live availability & progress sync
   return result;
 }
 

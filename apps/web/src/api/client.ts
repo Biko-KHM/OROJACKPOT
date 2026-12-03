@@ -367,13 +367,15 @@ export const api = {
     idempotencyKey?: string,
   ): Promise<ReservationDetails> {
     const key = idempotencyKey || `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    return request<ReservationDetails>(`/lotteries/${lotteryId}/reservations`, {
+    const res = await request<ReservationDetails>(`/lotteries/${lotteryId}/reservations`, {
       method: 'POST',
       body: JSON.stringify({
         numbers,
         idempotencyKey: key,
       }),
     });
+    clearClientCache('open_campaigns');
+    return res;
   },
 
   // 6. Get Reservation details
@@ -383,9 +385,11 @@ export const api = {
 
   // 7. Cancel Reservation
   async cancelReservation(id: string): Promise<{ success: boolean; status: string }> {
-    return request<{ success: boolean; status: string }>(`/reservations/${id}/cancel`, {
+    const res = await request<{ success: boolean; status: string }>(`/reservations/${id}/cancel`, {
       method: 'POST',
     });
+    clearClientCache('open_campaigns');
+    return res;
   },
 
   // 8. Storage: get presigned upload URL
@@ -451,13 +455,15 @@ export const api = {
       paymentReference?: string;
     },
   ): Promise<{ submissionId: string; status: string }> {
-    return request<{ submissionId: string; status: string }>(
+    const res = await request<{ submissionId: string; status: string }>(
       `/reservations/${reservationId}/payment-submissions`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
       },
     );
+    clearClientCache('open_campaigns');
+    return res;
   },
 
   // 11. Customer History (Supports pagination with limit & offset)

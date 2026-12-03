@@ -617,7 +617,10 @@ const MainApp: React.FC = () => {
       <main className="flex-1">
         {/* Campaigns Tab (Always preserved to maintain scroll & prevent redundant network refetches) */}
         <div className={currentScreen === 'campaigns' ? 'block' : 'hidden'}>
-          <CampaignList onSelectCampaign={handleSelectCampaign} />
+          <CampaignList
+            onSelectCampaign={handleSelectCampaign}
+            isActive={currentScreen === 'campaigns'}
+          />
         </div>
 
         {/* Ticket History Tab (Lazily mounted on first tap, then preserved) */}

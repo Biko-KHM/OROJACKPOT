@@ -116,7 +116,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     await waitFor(() => {
       expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
       expect(screen.getByText('Lootoriiwwan Hojii Irra Jiran')).toBeInTheDocument();
-      expect(screen.getByText('Lakkoofsa Filadhu')).toBeInTheDocument();
+      expect(screen.getAllByText('Lakkoofsa Filadhu').length).toBeGreaterThanOrEqual(1);
     });
 
     // Select Language Amharic
@@ -126,6 +126,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
       expect(screen.getByText('ንቁ ሎተሪዎች')).toBeInTheDocument();
       expect(screen.getByText('እድለኛ ቁጥሮችን ይምረጡ')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'ቁጥር ይምረጡ' })).toBeInTheDocument();
     });
 
     // Select back to English
@@ -133,6 +134,10 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     fireEvent.click(enBtn);
     await waitFor(() => {
       expect(screen.getByText('Abera Hailu House Equb')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Pick Number' })).toBeInTheDocument();
+      expect(screen.getByText('150/2000')).toBeInTheDocument();
+      expect(screen.getByText('1,850')).toBeInTheDocument();
+      expect(screen.getByText('8%')).toBeInTheDocument();
     });
   });
 

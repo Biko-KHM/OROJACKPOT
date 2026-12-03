@@ -278,10 +278,6 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
           <span>{t('statusAvailable')}</span>
         </div>
-        <div className="flex items-center gap-1 text-indigo-400 font-medium shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block"></span>
-          <span>{t('statusSelected')}</span>
-        </div>
         <div className="flex items-center gap-1 text-amber-400 font-medium shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
           <span>{t('statusHeld')}</span>
@@ -330,66 +326,78 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
             No numbers match your search "{searchQuery}".
           </div>
         ) : (
-          <div
-            className="w-full relative"
-            style={{ height: `${totalGridHeight}px` }}
-          >
-            {visibleNumbers.map(({ numberValue, rowIndex, colIndex }) => {
-              const state = getNumberState(numberValue);
+          <>
+            <div
+              className="w-full relative"
+              style={{ height: `${totalGridHeight}px` }}
+            >
+              {visibleNumbers.map(({ numberValue, rowIndex, colIndex }) => {
+                const state = getNumberState(numberValue);
 
-              let buttonStyle =
-                'bg-[#0e131b] border-[#1a2230] text-slate-200 hover:bg-[#131923] hover:border-fulus-green active:scale-90';
-              let badgeIcon = <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green" />;
+                let buttonStyle =
+                  'bg-[#0e131b] border-[#1a2230] text-slate-200 hover:bg-[#131923] hover:border-fulus-green active:scale-90';
+                let badgeIcon = <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green" />;
 
-              if (state === 'SELECTED') {
-                buttonStyle =
-                  'bg-fulus-green border-fulus-green text-white font-black shadow-lg shadow-fulus-green/30 scale-95 ring-2 ring-fulus-green active:scale-90';
-                badgeIcon = <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />;
-              } else if (state === 'HELD') {
-                buttonStyle =
-                  'bg-amber-950/20 border-amber-500/30 text-amber-400/80 cursor-not-allowed opacity-80';
-                badgeIcon = <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />;
-              } else if (state === 'PENDING_REVIEW') {
-                buttonStyle =
-                  'bg-purple-950/20 border-purple-500/30 text-purple-400/80 cursor-not-allowed opacity-80';
-                badgeIcon = <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-purple-400" />;
-              } else if (state === 'RESERVED') {
-                buttonStyle =
-                  'bg-[#080b10] border-[#161c26] text-fulus-dim cursor-not-allowed opacity-50 line-through';
-                badgeIcon = <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-dim" />;
-              }
+                if (state === 'SELECTED') {
+                  buttonStyle =
+                    'bg-fulus-green border-fulus-green text-white font-black shadow-lg shadow-fulus-green/30 scale-95 ring-2 ring-fulus-green active:scale-90';
+                  badgeIcon = <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />;
+                } else if (state === 'HELD') {
+                  buttonStyle =
+                    'bg-amber-950/20 border-amber-500/30 text-amber-400/80 cursor-not-allowed opacity-80';
+                  badgeIcon = <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />;
+                } else if (state === 'PENDING_REVIEW') {
+                  buttonStyle =
+                    'bg-purple-950/20 border-purple-500/30 text-purple-400/80 cursor-not-allowed opacity-80';
+                  badgeIcon = <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-purple-400" />;
+                } else if (state === 'RESERVED') {
+                  buttonStyle =
+                    'bg-[#080b10] border-[#161c26] text-fulus-dim cursor-not-allowed opacity-50 line-through';
+                  badgeIcon = <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-dim" />;
+                }
 
-              // Compute absolute positions inside the virtual container
-              const top = rowIndex * ROW_HEIGHT;
-              const leftPercent = colIndex * 20; // 5 columns = 20% each
+                // Compute absolute positions inside the virtual container
+                const top = rowIndex * ROW_HEIGHT;
+                const leftPercent = colIndex * 20; // 5 columns = 20% each
 
-              return (
-                <div
-                  key={numberValue}
-                  style={{
-                    position: 'absolute',
-                    top: `${top}px`,
-                    left: `${leftPercent}%`,
-                    width: '20%',
-                    height: '56px',
-                    padding: '2.5px',
-                  }}
-                >
-                  <button
-                    onClick={() => handleNumberClick(numberValue)}
-                    disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
-                    className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center transition-all ${buttonStyle}`}
-                    aria-label={`Number ${numberValue}, Status: ${state}`}
+                return (
+                  <div
+                    key={numberValue}
+                    style={{
+                      position: 'absolute',
+                      top: `${top}px`,
+                      left: `${leftPercent}%`,
+                      width: '20%',
+                      height: '56px',
+                      padding: '2.5px',
+                    }}
                   >
-                    <span className="text-xs sm:text-sm font-bold tracking-tight leading-none font-mono">
-                      {numberValue}
-                    </span>
-                    <span className="mt-0.5">{badgeIcon}</span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <button
+                      onClick={() => handleNumberClick(numberValue)}
+                      disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
+                      className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center transition-all ${buttonStyle}`}
+                      aria-label={`Number ${numberValue}, Status: ${state}`}
+                    >
+                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-none font-mono">
+                        {numberValue}
+                      </span>
+                      <span className="mt-0.5">{badgeIcon}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {/* Bottom clearance spacer so final row scrolls cleanly above the floating bottom menubar */}
+            <div
+              aria-hidden="true"
+              style={{
+                height:
+                  selectedNumbers.length > 0
+                    ? '16px'
+                    : 'max(calc(env(safe-area-inset-bottom, 0px) + 5.5rem), 5.75rem)',
+              }}
+            />
+          </>
         )}
       </div>
 

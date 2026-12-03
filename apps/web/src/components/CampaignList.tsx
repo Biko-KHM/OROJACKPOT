@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Trophy,
-  Send,
+  ChevronRight,
   Sparkles,
   AlertCircle,
   RefreshCw,
@@ -55,9 +55,13 @@ const openExternalLink = (url: string) => {
 
 interface CampaignListProps {
   onSelectCampaign: (campaign: CampaignSummary) => void;
+  isActive?: boolean;
 }
 
-export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) => {
+export const CampaignList: React.FC<CampaignListProps> = ({
+  onSelectCampaign,
+  isActive = true,
+}) => {
   const { t } = useLanguage();
   const initialCached = getInitialCachedCampaigns();
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCached);
@@ -68,14 +72,17 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
   const [confettiBurstKeys, setConfettiBurstKeys] = useState<Record<string, number>>({});
   const [myWinningNumbers, setMyWinningNumbers] = useState<Set<number>>(new Set());
   const [verifyDrawCampaign, setVerifyDrawCampaign] = useState<CampaignSummary | null>(null);
+  const hasMountedRef = useRef(false);
+  const hasCampaignsRef = useRef(initialCached.length > 0);
 
-  const fetchCampaigns = async (silent = false) => {
-    if (!silent && campaigns.length === 0) {
+  const fetchCampaigns = useCallback(async (silent = false, forceRefresh = false) => {
+    if (!silent && !hasCampaignsRef.current) {
       setIsLoading(true);
     }
     setError(null);
     try {
-      const data = await api.getOpenCampaigns();
+      const data = await api.getOpenCampaigns({ forceRefresh });
+      hasCampaignsRef.current = data.length > 0;
       setCampaigns(data);
       try {
         localStorage.setItem(CACHED_CAMPAIGNS_KEY, JSON.stringify(data));
@@ -83,18 +90,18 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
         // ignore
       }
     } catch (err: unknown) {
-      if (campaigns.length === 0) {
+      if (!hasCampaignsRef.current) {
         const msg = err instanceof Error ? err.message : 'Failed to load campaigns';
         setError(msg);
       }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    // If we have cached campaigns, fetch silently in background (0ms startup!)
-    void fetchCampaigns(initialCached.length > 0);
+    // Always fetch live counts from API on initial mount (silent if cache populated)
+    void fetchCampaigns(initialCached.length > 0, initialCached.length === 0);
 
     // Defer checking winning ticket numbers by 1200ms so initial campaign rendering is 100% unimpeded
     const timer = setTimeout(() => {
@@ -113,7 +120,26 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [fetchCampaigns]);
+
+  // Refresh silently whenever user navigates back to the Campaigns screen or while viewing
+  useEffect(() => {
+    if (!isActive) return;
+
+    if (hasMountedRef.current) {
+      void fetchCampaigns(true, true);
+    } else {
+      hasMountedRef.current = true;
+    }
+
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void fetchCampaigns(true, true);
+      }
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [isActive, fetchCampaigns]);
 
   const triggerCelebration = (campaignId: string) => {
     triggerHaptic('success');
@@ -251,9 +277,25 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
           const isCompleted = camp.status === 'COMPLETED' || Boolean(camp.latestDraw);
           const isClosedWaiting = camp.status === 'CLOSED' && !camp.latestDraw;
           const priceEtb = (Number(camp.ticketPriceMinor) / 100).toFixed(2);
-          const total = camp.numberEnd - camp.numberStart + 1;
-          const sold = camp.reservedNumbers || 0;
-          const percentage = Math.min(100, Math.round((sold / total) * 100));
+          const total = camp.totalNumbers || Math.max(1, camp.numberEnd - camp.numberStart + 1);
+          const rawReserved = Number(camp.reservedNumbers ?? 0);
+          const availableCount =
+            typeof camp.availableNumbers === 'number'
+              ? Math.max(0, Math.min(total, camp.availableNumbers))
+              : Math.max(0, total - Math.min(total, Math.max(0, rawReserved)));
+          const sold = Math.max(0, Math.min(total, Math.max(rawReserved, total - availableCount)));
+          const rawPercentage = total > 0 ? Math.min(100, (sold / total) * 100) : 0;
+          const percentage =
+            sold <= 0
+              ? '0'
+              : sold >= total
+              ? '100'
+              : rawPercentage < 1
+              ? rawPercentage.toFixed(1)
+              : rawPercentage > 99
+              ? rawPercentage.toFixed(1)
+              : String(Math.round(rawPercentage));
+          const progressFillWidth = sold <= 0 ? 0 : Math.min(100, Math.max(rawPercentage, 2));
           const hasWinningTicket = camp.latestDraw
             ? myWinningNumbers.has(camp.latestDraw.winningNumber)
             : false;
@@ -504,7 +546,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
           // ------------------------------------------------------------------
           // 3. DRAFT / OPEN TICKETING CAMPAIGN CARD (Visual Showcase Layout)
           // ------------------------------------------------------------------
-          const availableCount = Math.max(0, total - sold);
 
           return (
             <div
@@ -638,7 +679,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
                           ? 'bg-gradient-to-r from-amber-500/60 via-amber-400 to-amber-500/60 animate-pulse'
                           : 'bg-gradient-to-r from-[#00d26a] to-[#10b981]'
                       }`}
-                      style={{ width: isDraft ? '100%' : `${percentage}%` }}
+                      style={{ width: isDraft ? '100%' : `${progressFillWidth}%` }}
                     />
                   </div>
 
@@ -668,25 +709,30 @@ export const CampaignList: React.FC<CampaignListProps> = ({ onSelectCampaign }) 
                   </div>
                 </div>
 
-                {/* Right Raised Circular Action Button */}
+                {/* Right "Pick Number" Action Button */}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleCampaignClick(camp);
                   }}
-                  aria-label={isDraft ? t('comingSoon') : t('viewCampaign')}
-                  title={isDraft ? t('comingSoon') : t('viewCampaign')}
-                  className={`w-12 h-12 rounded-full shrink-0 flex items-center justify-center transition-all duration-200 active:scale-90 border ${
+                  aria-label={isDraft ? t('comingSoon') : t('pickNumberBtn')}
+                  className={`shrink-0 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold tracking-tight flex items-center gap-1 transition-all duration-200 active:scale-95 border whitespace-nowrap ${
                     isDraft
-                      ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-105'
-                      : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-105'
+                      ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-[1.03]'
+                      : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-[1.03]'
                   }`}
                 >
                   {isDraft ? (
-                    <Clock className="w-5 h-5 stroke-[2.4]" />
+                    <>
+                      <Clock className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />
+                      <span>{t('comingSoon')}</span>
+                    </>
                   ) : (
-                    <Send className="w-5 h-5 stroke-[2.3] -translate-x-[1px] translate-y-[1px]" />
+                    <>
+                      <span>{t('pickNumberBtn')}</span>
+                      <ChevronRight className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
+                    </>
                   )}
                 </button>
               </div>
