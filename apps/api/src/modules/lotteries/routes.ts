@@ -23,6 +23,9 @@ import {
   manualReserveNumber,
   manualReleaseNumber,
   exportApprovedCampaignMembers,
+  verifyExportDownloadToken,
+  generateApprovedMembersExcelFile,
+  sendApprovedMembersExcelToTelegram,
   LotteryError,
 } from './service.js';
 import { uploadDrawVideoToTelegram, streamDrawVideo } from './videoStorage.js';
@@ -141,6 +144,50 @@ lotteriesRouter.get('/:id/draws', async (req: Request, res: Response) => {
     res.status(200).json(draws);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Internal error';
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
+  }
+});
+
+// GET /lotteries/:id/export-approved.xlsx?token=... (Signed binary Excel download for Telegram Mini App / Mobile Browsers)
+lotteriesRouter.get('/:id/export-approved.xlsx', async (req: Request, res: Response) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const lotteryId = req.params.id as string;
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+
+  if (!verifyExportDownloadToken(token, lotteryId)) {
+    res.status(401).json({
+      error: {
+        code: 'UNAUTHORIZED',
+        message: 'Invalid or expired Excel download link. Please tap Export Excel again.',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  try {
+    const { filename, buffer } = await generateApprovedMembersExcelFile(lotteryId);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    );
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(buffer);
+  } catch (err) {
+    if (err instanceof LotteryError) {
+      res.status(err.statusCode).json({
+        error: { code: err.code, message: err.message, requestId },
+      });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Failed to generate Excel download';
+    logger.error({ err, requestId, lotteryId }, 'Error in export-approved.xlsx route');
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
   }
 });
@@ -484,12 +531,12 @@ adminLotteriesRouter.post('/:id/release-number', async (req: Request, res: Respo
 });
 
 // GET /admin/lotteries/:id/export-approved
-// Exports approved (CONFIRMED) ticket holders per campaign for Excel generation
+// Exports approved (CONFIRMED) ticket holders per campaign for Excel generation + returns signed download link
 adminLotteriesRouter.get('/:id/export-approved', async (req: Request, res: Response) => {
   const requestId = req.headers['x-request-id'] as string;
   const lotteryId = req.params.id as string;
   try {
-    const payload = await exportApprovedCampaignMembers(lotteryId);
+    const payload = await exportApprovedCampaignMembers(lotteryId, req.admin!.id);
     res.status(200).json(payload);
   } catch (err) {
     if (err instanceof LotteryError) {
@@ -500,6 +547,28 @@ adminLotteriesRouter.get('/:id/export-approved', async (req: Request, res: Respo
     }
     const message = err instanceof Error ? err.message : 'Failed to export approved campaign members';
     logger.error({ err, requestId, lotteryId }, 'Error in exportApprovedCampaignMembers route');
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
+  }
+});
+
+// POST /admin/lotteries/:id/export-approved-telegram
+// Sends the approved members Excel (.xlsx) workbook straight to the admin's Telegram Bot chat
+adminLotteriesRouter.post('/:id/export-approved-telegram', async (req: Request, res: Response) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const lotteryId = req.params.id as string;
+  const preferredChatId = req.body?.telegramChatId;
+  try {
+    const result = await sendApprovedMembersExcelToTelegram(lotteryId, req.admin!.id, preferredChatId);
+    res.status(200).json(result);
+  } catch (err) {
+    if (err instanceof LotteryError) {
+      res.status(err.statusCode).json({
+        error: { code: err.code, message: err.message, requestId },
+      });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Failed to send Excel file to Telegram';
+    logger.error({ err, requestId, lotteryId }, 'Error in export-approved-telegram route');
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
   }
 });

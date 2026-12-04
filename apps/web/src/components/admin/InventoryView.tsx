@@ -22,7 +22,7 @@ import {
 import { api, peekCached } from '../../api/client.js';
 import { AdminLottery, NumberInventoryItem, NumberStatus } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
-import { downloadApprovedMembersExcel } from '../../utils/excelExport.js';
+import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 
 interface InventoryViewProps {
   initialLotteryId?: string;
@@ -265,11 +265,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setIsExporting(true);
     setError(null);
     try {
-      const payload = await api.exportApprovedMembers(selectedLotteryId);
-      const filename = downloadApprovedMembersExcel(payload);
-      setSuccessToast(
-        `Exported ${payload.totalApproved} approved ticket(s) for "${payload.lotteryTitle}" to Excel (${filename}).`,
-      );
+      const result = await exportCampaignApprovedExcel(selectedLotteryId);
+      setSuccessToast(result.statusMessage);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to export approved members');
     } finally {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { prisma } from '../../db/index.js';
 import { LotteryStatus, NumberStatus, ReservationStatus } from '@prisma/client';
 import {
@@ -5,6 +6,8 @@ import {
   UpdateLotteryRequest,
   LotteryNumbersSummary,
   NumberStatusRange,
+  buildApprovedMembersXlsx,
+  buildApprovedMembersExportFilename,
 } from '@tg-lottery/shared';
 
 import { cache, CACHE_KEYS } from '../cache/index.js';
@@ -1402,11 +1405,58 @@ function extractApprovedMemberContact(
   };
 }
 
+function getExportSigningSecret(): string {
+  return config?.JWT_SECRET || process.env.JWT_SECRET || 'orojackpot-export-secret';
+}
+
+export function createExportDownloadToken(lotteryId: string, adminUserId = 'admin', ttlMs = 10 * 60 * 1000): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      lotteryId,
+      adminUserId,
+      exp: Date.now() + ttlMs,
+    }),
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', getExportSigningSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyExportDownloadToken(token: string, expectedLotteryId: string): boolean {
+  if (!token || !token.includes('.')) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payloadB64, providedSig] = parts;
+  if (!payloadB64 || !providedSig) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', getExportSigningSecret())
+    .update(payloadB64)
+    .digest('base64url');
+
+  const providedBuf = Buffer.from(providedSig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+    return false;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      lotteryId?: string;
+      exp?: number;
+    };
+    if (parsed.lotteryId !== expectedLotteryId) return false;
+    if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Fetches all approved (CONFIRMED) ticket holders for a campaign ordered by ticket number
- * for structured Excel export.
+ * for structured Excel export, along with a short-lived signed HTTPS download path.
  */
-export async function exportApprovedCampaignMembers(lotteryId: string) {
+export async function exportApprovedCampaignMembers(lotteryId: string, adminUserId = 'admin') {
   const lottery = await prisma.lottery.findUnique({
     where: { id: lotteryId },
     select: { id: true, title: true, slug: true },
@@ -1458,14 +1508,96 @@ export async function exportApprovedCampaignMembers(lotteryId: string) {
     };
   });
 
+  const filename = buildApprovedMembersExportFilename(lottery.slug, lottery.title);
+  const token = createExportDownloadToken(lottery.id, adminUserId);
+
   return {
     lotteryId: lottery.id,
     lotteryTitle: lottery.title,
     lotterySlug: lottery.slug,
     exportedAt: new Date().toISOString(),
     totalApproved: rows.length,
+    filename,
+    downloadPath: `/lotteries/${lottery.id}/export-approved.xlsx?token=${encodeURIComponent(token)}`,
     rows,
   };
+}
+
+/**
+ * Generates an in-memory .xlsx binary buffer for direct HTTPS streaming or Bot delivery.
+ */
+export async function generateApprovedMembersExcelFile(lotteryId: string) {
+  const payload = await exportApprovedCampaignMembers(lotteryId);
+  const bytes = buildApprovedMembersXlsx(payload.lotteryTitle, payload.rows);
+  return {
+    filename: payload.filename,
+    payload,
+    buffer: Buffer.from(bytes),
+  };
+}
+
+/**
+ * Sends a campaign's approved members Excel (.xlsx) file straight to the admin's Telegram Bot chat.
+ * Essential fallback for mobile Telegram Mini App WebViews that block HTML blob: anchor downloads.
+ */
+export async function sendApprovedMembersExcelToTelegram(
+  lotteryId: string,
+  adminUserId: string,
+  preferredChatId?: string | number,
+) {
+  const { filename, payload, buffer } = await generateApprovedMembersExcelFile(lotteryId);
+
+  if (!config?.TELEGRAM_BOT_TOKEN || config.TELEGRAM_BOT_TOKEN.includes('dummy')) {
+    return {
+      sent: false,
+      filename,
+      totalApproved: payload.totalApproved,
+      reason: 'Telegram bot token is not configured.',
+    };
+  }
+
+  let targetChatId: string | number | null = preferredChatId ? String(preferredChatId).trim() : null;
+  if (!targetChatId) {
+    const adminUser = await prisma.user.findUnique({
+      where: { id: adminUserId },
+      select: { telegramUserId: true },
+    });
+    const tgStr = adminUser?.telegramUserId?.toString();
+    if (tgStr && !/^99\d{13}$/.test(tgStr)) {
+      targetChatId = tgStr;
+    }
+  }
+
+  if (!targetChatId) {
+    return {
+      sent: false,
+      filename,
+      totalApproved: payload.totalApproved,
+      reason: 'No linked Telegram chat ID found for this operator.',
+    };
+  }
+
+  try {
+    const client = getTelegramClient();
+    const caption =
+      `📊 <b>Approved Members Export</b>\n` +
+      `🏆 Campaign: <b>${payload.lotteryTitle}</b>\n` +
+      `🎟 Total Approved Tickets: <b>${payload.totalApproved}</b>`;
+    await client.sendDocument(targetChatId, buffer, filename, caption, { parse_mode: 'HTML' });
+    return {
+      sent: true,
+      filename,
+      totalApproved: payload.totalApproved,
+    };
+  } catch (err) {
+    logger.warn({ err, lotteryId, targetChatId }, 'Could not send Excel export document to Telegram chat');
+    return {
+      sent: false,
+      filename,
+      totalApproved: payload.totalApproved,
+      reason: err instanceof Error ? err.message : 'Telegram Bot delivery failed',
+    };
+  }
 }
 
 // Helper: Serializes BigInt values into strings for JSON response

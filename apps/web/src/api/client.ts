@@ -1056,7 +1056,26 @@ export const api = {
   },
 
   async exportApprovedMembers(lotteryId: string): Promise<ApprovedMembersExportPayload> {
-    return request<ApprovedMembersExportPayload>(`/admin/lotteries/${lotteryId}/export-approved`);
+    const res = await request<ApprovedMembersExportPayload>(`/admin/lotteries/${lotteryId}/export-approved`);
+    return {
+      ...res,
+      downloadPath: res.downloadPath ? resolveUrl(res.downloadPath) : undefined,
+    };
+  },
+
+  async sendApprovedExportToTelegram(
+    lotteryId: string,
+    telegramChatId?: string | number,
+  ): Promise<{ sent: boolean; filename: string; totalApproved: number; reason?: string }> {
+    return request<{ sent: boolean; filename: string; totalApproved: number; reason?: string }>(
+      `/admin/lotteries/${lotteryId}/export-approved-telegram`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(telegramChatId ? { telegramChatId: String(telegramChatId) } : {}),
+        }),
+      },
+    );
   },
 
   // 16. Payment Review (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)

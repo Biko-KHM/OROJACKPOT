@@ -3,16 +3,39 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   lotteryFindUnique: vi.fn(),
   reservationItemFindMany: vi.fn(),
+  userFindUnique: vi.fn(),
+  sendDocument: vi.fn().mockResolvedValue({ file_id: 'tg-file-1', message_id: 99 }),
 }));
 
 vi.mock('../src/db/index.js', () => ({
   prisma: {
     lottery: { findUnique: mocks.lotteryFindUnique },
     reservationItem: { findMany: mocks.reservationItemFindMany },
+    user: { findUnique: mocks.userFindUnique },
   },
 }));
 
-import { exportApprovedCampaignMembers, LotteryError } from '../src/modules/lotteries/service.js';
+vi.mock('../src/modules/telegram/client.js', () => ({
+  getTelegramClient: () => ({
+    sendDocument: mocks.sendDocument,
+  }),
+}));
+
+vi.mock('../src/config/index.js', () => ({
+  config: {
+    JWT_SECRET: 'test-jwt-secret-key-for-hmac-signing',
+    TELEGRAM_BOT_TOKEN: '123456:real-bot-token',
+  },
+}));
+
+import {
+  exportApprovedCampaignMembers,
+  verifyExportDownloadToken,
+  createExportDownloadToken,
+  generateApprovedMembersExcelFile,
+  sendApprovedMembersExcelToTelegram,
+  LotteryError,
+} from '../src/modules/lotteries/service.js';
 
 const LOTTERY_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -97,6 +120,11 @@ describe('Campaign Approved Members Excel Export Service', () => {
 
     expect(result.lotteryTitle).toBe('9pm perfume');
     expect(result.totalApproved).toBe(3);
+    expect(result.filename).toBe('9pm-perfume-approved-members.xlsx');
+    expect(result.downloadPath).toContain(`/lotteries/${LOTTERY_ID}/export-approved.xlsx?token=`);
+    const signedToken = decodeURIComponent(result.downloadPath.split('token=')[1] || '');
+    expect(verifyExportDownloadToken(signedToken, LOTTERY_ID)).toBe(true);
+    expect(verifyExportDownloadToken(signedToken, 'other-lottery')).toBe(false);
     expect(result.rows).toEqual([
       {
         ticketNumber: 7,
@@ -123,5 +151,39 @@ describe('Campaign Approved Members Excel Export Service', () => {
         reservationReference: 'RES-TG-3003',
       },
     ]);
+  });
+
+  it('rejects expired/tampered download tokens, builds valid .xlsx binary buffer, and sends to admin Telegram chat', async () => {
+    const expired = createExportDownloadToken(LOTTERY_ID, 'admin-1', -1000);
+    expect(verifyExportDownloadToken(expired, LOTTERY_ID)).toBe(false);
+    expect(verifyExportDownloadToken('tampered.token', LOTTERY_ID)).toBe(false);
+
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: LOTTERY_ID,
+      title: '9pm perfume',
+      slug: '9pm-perfume',
+    });
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+    mocks.userFindUnique.mockResolvedValue({
+      telegramUserId: 987654321n,
+    });
+
+    const { filename, buffer } = await generateApprovedMembersExcelFile(LOTTERY_ID);
+    expect(filename).toBe('9pm-perfume-approved-members.xlsx');
+    // Valid PKZip header signature PK\x03\x04
+    expect(buffer[0]).toBe(0x50);
+    expect(buffer[1]).toBe(0x4b);
+    expect(buffer[2]).toBe(0x03);
+    expect(buffer[3]).toBe(0x04);
+
+    const tgResult = await sendApprovedMembersExcelToTelegram(LOTTERY_ID, 'admin-1');
+    expect(tgResult.sent).toBe(true);
+    expect(mocks.sendDocument).toHaveBeenCalledWith(
+      '987654321',
+      expect.any(Buffer),
+      '9pm-perfume-approved-members.xlsx',
+      expect.stringContaining('Approved Members Export'),
+      { parse_mode: 'HTML' },
+    );
   });
 });

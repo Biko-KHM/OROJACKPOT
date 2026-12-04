@@ -513,6 +513,8 @@ export interface ApprovedMembersExportPayload {
   lotterySlug: string;
   exportedAt: string;
   totalApproved: number;
+  filename?: string;
+  downloadPath?: string;
   rows: ApprovedMemberExportRow[];
 }
 

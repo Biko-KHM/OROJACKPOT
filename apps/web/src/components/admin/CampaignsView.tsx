@@ -31,7 +31,7 @@ import {
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
-import { downloadApprovedMembersExcel } from '../../utils/excelExport.js';
+import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 import {
   compressImageFile,
   createUploadFile,
@@ -566,11 +566,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     setExportingLotteryId(camp.id);
     setError(null);
     try {
-      const payload = await api.exportApprovedMembers(camp.id);
-      const filename = downloadApprovedMembersExcel(payload);
-      setActionSuccess(
-        `Exported ${payload.totalApproved} approved ticket(s) for "${camp.title}" to Excel (${filename}).`,
-      );
+      const result = await exportCampaignApprovedExcel(camp.id);
+      setActionSuccess(result.statusMessage);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to export approved members to Excel');
     } finally {

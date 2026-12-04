@@ -241,4 +241,101 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('uses Telegram downloadFile / openLink + Bot chat delivery instead of blocked blob URL inside Telegram Mini App WebView', async () => {
+    const createObjectUrlMock = vi.fn().mockReturnValue('blob:should-not-be-used');
+    Object.defineProperty(URL, 'createObjectURL', {
+      writable: true,
+      configurable: true,
+      value: createObjectUrlMock,
+    });
+
+    const downloadFileMock = vi.fn((_params: { url: string; file_name: string }, cb?: (ok: boolean) => void) => {
+      cb?.(true);
+    });
+    const openLinkMock = vi.fn();
+
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'user=%7B%22id%22%3A987654321%7D&auth_date=1700000000&hash=abc',
+        platform: 'android',
+        initDataUnsafe: { user: { id: 987654321 } },
+        downloadFile: downloadFileMock,
+        openLink: openLinkMock,
+      },
+    };
+
+    let botDeliveryCalled = false;
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/export-approved-telegram') && options?.method === 'POST') {
+        botDeliveryCalled = true;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            sent: true,
+            filename: 'house-equb-round-1-approved-members.xlsx',
+            totalApproved: 1,
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries/camp-excel-1/export-approved')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            lotteryId: 'camp-excel-1',
+            lotteryTitle: 'House Equb Round 1',
+            lotterySlug: 'house-equb-round-1',
+            exportedAt: new Date().toISOString(),
+            totalApproved: 1,
+            filename: 'house-equb-round-1-approved-members.xlsx',
+            downloadPath: '/lotteries/camp-excel-1/export-approved.xlsx?token=signed-hmac-token',
+            rows: [
+              {
+                ticketNumber: 1,
+                ticketLabel: '#0001',
+                fullName: 'Abebe Kebede',
+                phoneNumber: '0912345678',
+                telegramContact: '@abebe_k',
+                reservationReference: 'RES-1',
+              },
+            ],
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaign],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+
+    const exportBtn = await screen.findByRole('button', { name: /Export Excel/i });
+    fireEvent.click(exportBtn);
+
+    await waitFor(() => {
+      expect(botDeliveryCalled).toBe(true);
+      expect(downloadFileMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: expect.stringContaining('/lotteries/camp-excel-1/export-approved.xlsx?token=signed-hmac-token'),
+          file_name: 'house-equb-round-1-approved-members.xlsx',
+        }),
+        expect.any(Function),
+      );
+      expect(createObjectUrlMock).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(/Sent directly to your Telegram Bot chat and triggered file download/i),
+      ).toBeInTheDocument();
+    });
+
+    // Clean up window.Telegram mock
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+  });
 });
