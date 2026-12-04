@@ -12,6 +12,7 @@ import {
   updateDeduplicator,
   clearModerationCache,
   containsLink,
+  ensureTelegramWebhookAllowedUpdates,
 } from '../src/modules/telegram/service.js';
 import { updatePlatformSettingsState } from '../src/modules/platform/settings.js';
 import {
@@ -24,6 +25,9 @@ class MockModerationTelegramClient implements ITelegramClient {
   public deletedMessages: Array<{ chatId: string; messageId: number }> = [];
   public memberRoles = new Map<string, string>();
   public getChatMemberCalls = 0;
+  public failNextDeleteCount = 0;
+  public webhookInfo: { url?: string; allowed_updates?: string[] } = {};
+  public setWebhookCalls: Array<{ url: string; allowed_updates?: string[] }> = [];
 
   async sendMessage(chatId: string | number | bigint, text: string) {
     return { message_id: 1, chat: { id: chatId.toString() }, text };
@@ -65,10 +69,21 @@ class MockModerationTelegramClient implements ITelegramClient {
     };
   }
   async deleteMessage(chatId: string | number | bigint, messageId: number | bigint): Promise<boolean> {
+    if (this.failNextDeleteCount > 0) {
+      this.failNextDeleteCount--;
+      return false;
+    }
     this.deletedMessages.push({
       chatId: chatId.toString(),
       messageId: Number(messageId),
     });
+    return true;
+  }
+  async getWebhookInfo() {
+    return this.webhookInfo;
+  }
+  async setWebhook(url: string, options?: { secret_token?: string; allowed_updates?: string[] }) {
+    this.setWebhookCalls.push({ url, allowed_updates: options?.allowed_updates });
     return true;
   }
 
@@ -76,6 +91,9 @@ class MockModerationTelegramClient implements ITelegramClient {
     this.deletedMessages = [];
     this.memberRoles.clear();
     this.getChatMemberCalls = 0;
+    this.failNextDeleteCount = 0;
+    this.webhookInfo = {};
+    this.setWebhookCalls = [];
   }
 }
 
@@ -110,6 +128,7 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
       },
     } as never);
     vi.spyOn(prisma.auditLog, 'create').mockResolvedValue({ id: 'audit-1' } as never);
+    vi.spyOn(prisma.auditLog, 'findFirst').mockResolvedValue(null);
   });
 
   beforeEach(async () => {
@@ -485,5 +504,148 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
       });
     expect(privateRes.body.status).toBe('NO_ACTION');
     expect(mockTelegram.deletedMessages.length).toBe(deletedCount);
+  });
+
+  it('4. Detects shortened, obfuscated, defanged, quote-embedded links & edited-message cheats, and retries transient delete failures on leave/join', async () => {
+    const groupId = -10077889900;
+    const cheaterId = 888001;
+    mockTelegram.memberRoles.set(`${groupId}:${cheaterId}`, 'member');
+
+    // A. Shortened & obfuscated URLs detected cleanly
+    const shortenedVariants = [
+      'bit.ly/free-cash',
+      'shorturl.at/xyz99',
+      'is.gd/win100',
+      'rb.gy/bonus',
+      'youtu.be/dQw4w9WgXcQ',
+      'clck.ru/3AbCd',
+      'cutt.ly/claimnow',
+      'goo.gl/maps/abc',
+      'wa.me/251912345678',
+      'linktr.ee/promoter',
+      'b\u200Bit.ly/hidden',
+      'shorturl[.]at/obfuscated',
+      'promo.et/tickets',
+    ];
+    for (const variant of shortenedVariants) {
+      expect(
+        containsLink({
+          message_id: 300,
+          chat: { id: groupId, type: 'supergroup' },
+          date: 0,
+          text: `Check this ${variant}`,
+        }),
+      ).toBe(true);
+    }
+
+    // B. Normal Ethiopian currency prices & sentences remain unblocked
+    for (const safeText of [
+      'Ticket price is 100.00 ETB or 250.50 birr.',
+      'Join us at 5:38 PM for round 1 in Addis.',
+      'I picked 42.It was lucky.',
+    ]) {
+      expect(
+        containsLink({
+          message_id: 301,
+          chat: { id: groupId, type: 'supergroup' },
+          date: 0,
+          text: safeText,
+        }),
+      ).toBe(false);
+    }
+
+    // C. User sends innocent text, then edits it later to insert a shortened link -> deleted (unsent)
+    const initialMsgRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 93001,
+        message: {
+          message_id: 501,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: groupId, type: 'supergroup' },
+          from: { id: cheaterId, username: 'sneaky_user' },
+          text: 'Good morning everyone!',
+        },
+      });
+    expect(initialMsgRes.body.status).toBe('NO_ACTION');
+    expect(mockTelegram.deletedMessages.length).toBe(0);
+
+    const editedCheatRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 93002,
+        edited_message: {
+          message_id: 501,
+          date: Math.floor(Date.now() / 1000) + 120,
+          chat: { id: groupId, type: 'supergroup' },
+          from: { id: cheaterId, username: 'sneaky_user' },
+          text: 'Good morning! Win prize here -> shorturl.at/win99',
+        },
+      });
+    expect(editedCheatRes.body.status).toBe('UNAUTHORIZED_LINK_DELETED');
+    expect(mockTelegram.deletedMessages).toContainEqual({ chatId: String(groupId), messageId: 501 });
+
+    // D. Send-as-Channel external spammer (sender_chat !== chat.id) is also deleted
+    const spoofChannelRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 93003,
+        message: {
+          message_id: 502,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: groupId, type: 'supergroup' },
+          sender_chat: { id: -100999888, type: 'channel', title: 'External Spam Channel' },
+          from: { id: 136817688, first_name: 'Channel' },
+          text: 'Join cutt.ly/spamchannel',
+        },
+      });
+    expect(spoofChannelRes.body.status).toBe('UNAUTHORIZED_LINK_DELETED');
+    expect(mockTelegram.deletedMessages).toContainEqual({ chatId: String(groupId), messageId: 502 });
+
+    // E. Transient delete failure on left_chat_member retries automatically and succeeds
+    mockTelegram.failNextDeleteCount = 1;
+    const leaveRetryRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 93004,
+        message: {
+          message_id: 503,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: groupId, type: 'supergroup' },
+          from: { id: cheaterId, first_name: 'lami' },
+          left_chat_member: { id: cheaterId, first_name: 'lami' },
+        },
+      });
+    expect(leaveRetryRes.body.status).toBe('SERVICE_JOIN_LEAVE_DELETED');
+    expect(mockTelegram.deletedMessages).toContainEqual({ chatId: String(groupId), messageId: 503 });
+  });
+
+  it('5. ensureTelegramWebhookAllowedUpdates updates webhook when edited_message or chat_member updates are missing', async () => {
+    const prevToken = config.TELEGRAM_BOT_TOKEN;
+    (config as { TELEGRAM_BOT_TOKEN: string }).TELEGRAM_BOT_TOKEN = '123456:real-bot-token';
+    mockTelegram.webhookInfo = {
+      url: 'https://mini-tg-app.onrender.com/webhooks/telegram',
+      allowed_updates: ['message', 'callback_query'],
+    };
+
+    await ensureTelegramWebhookAllowedUpdates();
+
+    expect(mockTelegram.setWebhookCalls).toHaveLength(1);
+    expect(mockTelegram.setWebhookCalls[0]?.allowed_updates).toEqual(
+      expect.arrayContaining([
+        'message',
+        'edited_message',
+        'channel_post',
+        'edited_channel_post',
+        'callback_query',
+        'chat_member',
+        'my_chat_member',
+      ]),
+    );
+    (config as { TELEGRAM_BOT_TOKEN: string }).TELEGRAM_BOT_TOKEN = prevToken;
   });
 });

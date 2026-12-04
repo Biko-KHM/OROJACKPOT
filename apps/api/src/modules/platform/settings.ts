@@ -28,6 +28,8 @@ let platformSettings: PlatformSettingsState = {
 
 let cachedBotUsername: string | null = null;
 let lastBotInfoFetch = 0;
+let settingsInitPromise: Promise<void> | null = null;
+let hasRuntimeSettingsOverride = false;
 
 /**
  * Returns the currently active Telegram Channel ID (from database / superadmin settings).
@@ -42,6 +44,7 @@ export function getPlatformSettings(): PlatformSettingsState {
 }
 
 export function updatePlatformSettingsState(patch: Partial<PlatformSettingsState>): PlatformSettingsState {
+  hasRuntimeSettingsOverride = true;
   platformSettings = {
     ...platformSettings,
     ...patch,
@@ -84,32 +87,51 @@ export async function getBotUsername(): Promise<string> {
 /**
  * Bootstrap saved settings from cache or DB audit log on startup
  */
-export async function initPlatformSettings(): Promise<void> {
-  try {
-    const cached = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
-    if (cached) {
-      const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-      platformSettings = { ...platformSettings, ...(parsed as Partial<PlatformSettingsState>) };
-      if (platformSettings.telegramChannelId) {
-        (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
-      }
-      return;
-    }
+export function initPlatformSettings(): Promise<void> {
+  if (settingsInitPromise) return settingsInitPromise;
 
-    const latestAudit = await prisma.auditLog.findFirst({
-      where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
-      platformSettings = { ...platformSettings, ...(latestAudit.details as Record<string, unknown>) };
-      if (platformSettings.telegramChannelId) {
-        (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
+  const loadFromBackingStore = async () => {
+    try {
+      const cached = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
+      if (hasRuntimeSettingsOverride) return;
+      if (cached) {
+        const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+        platformSettings = { ...platformSettings, ...(parsed as Partial<PlatformSettingsState>) };
+        if (platformSettings.telegramChannelId) {
+          (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
+        }
+        return;
       }
-      await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(platformSettings));
+
+      const latestAudit = await prisma.auditLog.findFirst({
+        where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (hasRuntimeSettingsOverride) return;
+      if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
+        platformSettings = { ...platformSettings, ...(latestAudit.details as Record<string, unknown>) };
+        if (platformSettings.telegramChannelId) {
+          (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
+        }
+        await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(platformSettings));
+      }
+    } catch {
+      // Non-fatal, fallback to in-memory defaults
     }
-  } catch {
-    // Non-fatal, fallback to in-memory state
-  }
+  };
+
+  // Cap startup wait so slow DB/pool cold starts never time out incoming Telegram webhooks
+  settingsInitPromise = Promise.race([
+    loadFromBackingStore(),
+    new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+  ]);
+
+  return settingsInitPromise;
+}
+
+export async function ensurePlatformSettingsLoaded(): Promise<PlatformSettingsState> {
+  await initPlatformSettings();
+  return getPlatformSettings();
 }
 
 void initPlatformSettings();

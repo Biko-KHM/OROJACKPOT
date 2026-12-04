@@ -3,7 +3,11 @@ import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 import { getTelegramClient } from './client.js';
-import { getPlatformTelegramChannelId, getPlatformSettings } from '../platform/settings.js';
+import {
+  getPlatformTelegramChannelId,
+  getPlatformSettings,
+  ensurePlatformSettingsLoaded,
+} from '../platform/settings.js';
 import {
   approvePaymentSubmission,
   rejectPaymentSubmission,
@@ -49,8 +53,19 @@ export interface TelegramMessage {
   link_preview_options?: {
     url?: string;
   };
+  external_reply?: {
+    link_preview_options?: {
+      url?: string;
+    };
+  };
+  quote?: {
+    text?: string;
+    entities?: TelegramMessageEntity[];
+  };
   reply_markup?: {
-    inline_keyboard?: Array<Array<{ text?: string; url?: string }>>;
+    inline_keyboard?: Array<
+      Array<{ text?: string; url?: string; web_app?: { url?: string }; login_url?: { url?: string } }>
+    >;
   };
   new_chat_members?: TelegramUser[];
   new_chat_participant?: TelegramUser;
@@ -92,6 +107,8 @@ export interface TelegramUpdate {
   update_id: number;
   message?: TelegramMessage;
   edited_message?: TelegramMessage;
+  channel_post?: TelegramMessage;
+  edited_channel_post?: TelegramMessage;
   callback_query?: TelegramCallbackQuery;
   chat_member?: TelegramChatMemberUpdated;
   my_chat_member?: TelegramChatMemberUpdated;
@@ -119,9 +136,26 @@ class TelegramUpdateDeduplicator {
 
 export const updateDeduplicator = new TelegramUpdateDeduplicator();
 
-const LINK_PROTOCOL_REGEX = /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/|telegram\.dog\/|tg:\/\/)[^\s]+/i;
+const LINK_PROTOCOL_REGEX =
+  /(?:https?\s*:\s*\/\/|ftp:\/\/|www\.|t\.me\/|telegram\.me\/|telegram\.dog\/|tx\.me\/|telesco\.pe\/|wa\.me\/|m\.me\/|fb\.me\/|youtu\.be\/|tg:\/\/)[^\s]+/i;
+
+const KNOWN_SHORTENER_HOST_REGEX =
+  /(?:^|[\s(<\[])(?:[a-z0-9-]+\.)?(?:bit\.ly|bitly\.com|bit\.do|tinyurl\.com|tiny\.cc|tiny\.one|t\.co|x\.co|is\.gd|v\.gd|soo\.gd|shorturl\.at|cutt\.ly|cutt\.us|rebrand\.ly|rb\.gy|ow\.ly|buff\.ly|goo\.gl|t\.ly|bl\.ink|shrtco\.de|urlz\.fr|qr\.ae|po\.st|chilp\.it|db\.tt|tr\.im|u\.to|bc\.vc|adf\.ly|q\.gs|ity\.im|lnk\.to|t2m\.io|short\.io|short\.gy|dub\.sh|s\.id|clck\.ru|vk\.cc|vk\.me|linktr\.ee|bio\.fm|beacons\.ai|taplink\.cc|carrd\.co|git\.io|fb\.watch|fb\.me|wa\.me|m\.me|youtu\.be|g\.co|aka\.ms|lnkd\.in|instagr\.am|vm\.tiktok\.com|vt\.tiktok\.com|t\.me|telegram\.me|telegram\.dog)(?:[/?#][^\s]*)?(?=$|[\s)>\].,!?;:])/i;
+
+// Matches any domain.tld/path or domain.tld?query with alphabetic TLD (safe on numbers like 100.00 ETB)
+const DOMAIN_WITH_PATH_REGEX =
+  /(?:^|[\s(<\[])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,15}(?:\/[^\s]*|\?[^\s]+)/i;
+
 const BARE_DOMAIN_REGEX =
-  /(?:^|[\s(<\[])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|me|gg|ly|co|info|biz|xyz|top|vip|bet|club|online|site|app|tv|cc|tk|ml|ga|cf|gq|pro|click|link|shop|win|live)(?:\/[^\s]*)?(?=$|[\s)>\].,!?;:])/i;
+  /(?:^|[\s(<\[])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|me|gg|ly|co|info|biz|xyz|top|vip|bet|club|online|site|app|tv|cc|tk|ml|ga|cf|gq|pro|click|link|shop|win|live|et|ru|uk|de|fr|gy|gl|gd|vc|fm|ee|sh|ai|dev|ws|nu|cx|pm|watch|one|ink|su|tz|ke|ng|za|br|es|nl|pl|se|ch)(?:[/?#][^\s]*)?(?=$|[\s)>\].,!?;:])/i;
+
+function normalizeScannableText(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g, '')
+    .replace(/\[\.\]|\(\.\)|\{\.\}/g, '.')
+    .replace(/\[\:\]|\(\:\)/g, ':');
+}
 
 /**
  * Clears cached group admin/member role lookups used by anti-link moderation.
@@ -131,34 +165,103 @@ export async function clearModerationCache(): Promise<void> {
 }
 
 /**
- * Fast, zero-I/O check determining whether a Telegram message contains any URL,
- * Telegram invite link, hyperlink entity, link preview, or inline URL button.
+ * Fast, zero-I/O check determining whether a Telegram message (or edited message) contains
+ * any URL, URL shortener, obfuscated/defanged domain, hyperlink entity, link preview, or URL button.
  */
 export function containsLink(msg: TelegramMessage): boolean {
-  const entities = [...(msg.entities || []), ...(msg.caption_entities || [])];
-  if (entities.some((e) => e.type === 'url' || e.type === 'text_link')) {
+  const entities = [
+    ...(msg.entities || []),
+    ...(msg.caption_entities || []),
+    ...(msg.quote?.entities || []),
+  ];
+  if (entities.some((e) => e.type === 'url' || e.type === 'text_link' || Boolean(e.url))) {
     return true;
   }
 
-  if (msg.link_preview_options?.url) {
+  if (msg.link_preview_options?.url || msg.external_reply?.link_preview_options?.url) {
     return true;
   }
 
   const keyboard = msg.reply_markup?.inline_keyboard;
   if (Array.isArray(keyboard)) {
     for (const row of keyboard) {
-      if (Array.isArray(row) && row.some((btn) => Boolean(btn.url))) {
+      if (
+        Array.isArray(row) &&
+        row.some((btn) => Boolean(btn.url || btn.web_app?.url || btn.login_url?.url))
+      ) {
         return true;
       }
     }
   }
 
-  const textToScan = `${msg.text || ''} ${msg.caption || ''}`.trim();
-  if (!textToScan) {
+  const rawText = `${msg.text || ''} ${msg.caption || ''} ${msg.quote?.text || ''}`.trim();
+  if (!rawText) {
     return false;
   }
 
-  return LINK_PROTOCOL_REGEX.test(textToScan) || BARE_DOMAIN_REGEX.test(textToScan);
+  const normalized = normalizeScannableText(rawText);
+  return (
+    LINK_PROTOCOL_REGEX.test(normalized) ||
+    KNOWN_SHORTENER_HOST_REGEX.test(normalized) ||
+    DOMAIN_WITH_PATH_REGEX.test(normalized) ||
+    BARE_DOMAIN_REGEX.test(normalized)
+  );
+}
+
+const REQUIRED_WEBHOOK_UPDATES = [
+  'message',
+  'edited_message',
+  'channel_post',
+  'edited_channel_post',
+  'callback_query',
+  'chat_member',
+  'my_chat_member',
+];
+
+async function deleteMessageReliably(
+  chatId: string | number | bigint,
+  messageId: number | bigint,
+): Promise<boolean> {
+  const client = getTelegramClient();
+  const deletedFirst = await client.deleteMessage(chatId, messageId);
+  if (deletedFirst) {
+    return true;
+  }
+  // Brief backoff retry in case Telegram races immediately on join/leave service message or edit
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  return client.deleteMessage(chatId, messageId);
+}
+
+/**
+ * Ensures any active Telegram webhook subscribes to edited_message, message,
+ * channel_post, chat_member, and callback_query so spam edits & join/leave updates are never dropped.
+ */
+export async function ensureTelegramWebhookAllowedUpdates(): Promise<void> {
+  if (!config.TELEGRAM_BOT_TOKEN || config.TELEGRAM_BOT_TOKEN.includes('dummy')) {
+    return;
+  }
+  const client = getTelegramClient();
+  if (!client.getWebhookInfo || !client.setWebhook) {
+    return;
+  }
+  try {
+    const info = await client.getWebhookInfo();
+    if (!info?.url) return;
+    const current = Array.isArray(info.allowed_updates) ? info.allowed_updates : [];
+    const missing = REQUIRED_WEBHOOK_UPDATES.filter((u) => !current.includes(u));
+    if (missing.length > 0) {
+      await client.setWebhook(info.url, {
+        allowed_updates: REQUIRED_WEBHOOK_UPDATES,
+        secret_token: config.TELEGRAM_WEBHOOK_SECRET,
+      });
+      logger.info(
+        { url: info.url, addedUpdates: missing },
+        '[Telegram] Updated webhook allowed_updates to receive edited_message & moderation events',
+      );
+    }
+  } catch (err) {
+    logger.warn({ err }, '[Telegram] Could not verify webhook allowed_updates on startup');
+  }
 }
 
 /**
@@ -609,13 +712,17 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
   }
 
   // 2b. Group / Channel Moderation: Autodelete Join/Leave Service Messages & Unauthorized Links
-  // Inspect both new messages and edited messages so spammers cannot bypass link filtering by editing.
-  const moderatedMsg = update.message || update.edited_message;
+  // Inspect new, edited, and channel/linked messages so spammers cannot cheat by editing after sending.
+  const moderatedMsg =
+    update.message ||
+    update.edited_message ||
+    update.channel_post ||
+    update.edited_channel_post;
   if (moderatedMsg) {
     const chatType = moderatedMsg.chat?.type;
     const isGroupOrChannel =
       chatType === 'group' || chatType === 'supergroup' || chatType === 'channel';
-    const settings = getPlatformSettings();
+    const settings = await ensurePlatformSettingsLoaded();
 
     // A. Autodelete user join and leave service notifications in groups and channels
     const isServiceJoinLeave = Boolean(
@@ -634,37 +741,50 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
         { chatId: moderatedMsg.chat.id, messageId: moderatedMsg.message_id },
         'Autodeleting user join/leave service message in group/channel',
       );
-      await client.deleteMessage(moderatedMsg.chat.id, moderatedMsg.message_id);
+      await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
       return { ok: true, status: 'SERVICE_JOIN_LEAVE_DELETED' };
     }
 
-    // B. Autodelete messages containing links in groups/channels when sent by non-administrators
+    // B. Autodelete messages/edits containing links or shorteners when sent by non-administrators
     if (isGroupOrChannel && settings.autoDeleteLinks !== false && containsLink(moderatedMsg)) {
       let isSenderAdmin = false;
 
-      // Allow anonymous group admins, channel posts, and linked-channel automatic forwards
+      // Allow anonymous group admins posting as the group itself and linked-channel auto-forwards
+      // External sender_chat (Send-as-Channel spam) must NOT be treated as group admin
+      const isPostedAsGroupItself = Boolean(
+        moderatedMsg.sender_chat &&
+        String(moderatedMsg.sender_chat.id) === String(moderatedMsg.chat.id),
+      );
+      const isExternalChannelMask = Boolean(
+        moderatedMsg.sender_chat &&
+        String(moderatedMsg.sender_chat.id) !== String(moderatedMsg.chat.id) &&
+        !moderatedMsg.is_automatic_forward,
+      );
+
       if (
-        (moderatedMsg.sender_chat &&
-          String(moderatedMsg.sender_chat.id) === String(moderatedMsg.chat.id)) ||
+        isPostedAsGroupItself ||
         moderatedMsg.is_automatic_forward === true ||
         moderatedMsg.from?.id === 777000
       ) {
         isSenderAdmin = true;
-      } else if (moderatedMsg.from) {
+      } else if (!isExternalChannelMask && moderatedMsg.from) {
         isSenderAdmin = await isChatAdminCached(moderatedMsg.chat.id, moderatedMsg.from.id);
       }
 
       if (!isSenderAdmin) {
+        const wasEdited = Boolean(update.edited_message || update.edited_channel_post);
         logger.info(
           {
             chatId: moderatedMsg.chat.id,
             messageId: moderatedMsg.message_id,
             from: moderatedMsg.from?.id,
-            edited: Boolean(update.edited_message),
+            edited: wasEdited,
           },
-          'Autodeleting unauthorized link message in group/channel',
+          wasEdited
+            ? 'Autodeleting (unsending) edited message containing unauthorized link'
+            : 'Autodeleting unauthorized link message in group/channel',
         );
-        await client.deleteMessage(moderatedMsg.chat.id, moderatedMsg.message_id);
+        await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
         return { ok: true, status: 'UNAUTHORIZED_LINK_DELETED' };
       }
     }

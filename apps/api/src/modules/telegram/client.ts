@@ -105,6 +105,11 @@ export interface ITelegramClient {
     chatId: string | number | bigint,
     messageId: number | bigint,
   ): Promise<boolean>;
+  getWebhookInfo?(): Promise<{ url?: string; allowed_updates?: string[] }>;
+  setWebhook?(
+    url: string,
+    options?: { secret_token?: string; allowed_updates?: string[] },
+  ): Promise<boolean>;
 }
 
 export class DefaultTelegramClient implements ITelegramClient {
@@ -411,12 +416,28 @@ export class DefaultTelegramClient implements ITelegramClient {
       });
       return Boolean(res);
     } catch (err: unknown) {
-      logger.debug(
+      logger.warn(
         { err, chatId: chatId.toString(), messageId: Number(messageId) },
-        'Could not delete Telegram message (bot may lack delete permissions)',
+        'Could not delete Telegram message (bot may lack Delete Messages admin permission or message already deleted)',
       );
       return false;
     }
+  }
+
+  async getWebhookInfo(): Promise<{ url?: string; allowed_updates?: string[] }> {
+    return this.request<{ url?: string; allowed_updates?: string[] }>('getWebhookInfo', {});
+  }
+
+  async setWebhook(
+    url: string,
+    options?: { secret_token?: string; allowed_updates?: string[] },
+  ): Promise<boolean> {
+    const res = await this.request<boolean>('setWebhook', {
+      url,
+      ...(options?.secret_token ? { secret_token: options.secret_token } : {}),
+      ...(options?.allowed_updates ? { allowed_updates: options.allowed_updates } : {}),
+    });
+    return Boolean(res);
   }
 }
 

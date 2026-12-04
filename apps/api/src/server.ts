@@ -3,6 +3,7 @@ import { config } from './config/index.js';
 import { logger } from './logger/index.js';
 import { startWorker } from './worker/index.js';
 import { bootstrapSuperadmin } from './modules/auth/service.js';
+import { ensureTelegramWebhookAllowedUpdates } from './modules/telegram/service.js';
 
 // Polyfill BigInt.prototype.toJSON to prevent uncaught serialization errors across JSON.stringify, pino, & res.json
 if (!(BigInt.prototype as any).toJSON) {
@@ -26,6 +27,11 @@ const stopWorker = startWorker();
 void bootstrapSuperadmin().catch((err) => {
   logger.error({ err }, '[Startup] Error bootstrapping superadmin credentials');
 });
+
+// Ensure Telegram webhook receives edited_message, join/leave service messages, & chat_member updates
+if (config.NODE_ENV !== 'test') {
+  void ensureTelegramWebhookAllowedUpdates();
+}
 
 const server = app.listen(config.PORT, () => {
   logger.info(`Server started on port ${config.PORT} [${config.NODE_ENV}]`);

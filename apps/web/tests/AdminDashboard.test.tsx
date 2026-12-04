@@ -1048,5 +1048,29 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('0912345678')).toBeInTheDocument();
     });
   });
+
+  it('12. CampaignsView card hides Campaign Slug / mini app link path while keeping Ticket Range, Hold Timeout, and action groups structured', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaignDraft],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+
+    expect(await screen.findByText('Test Draft Campaign')).toBeInTheDocument();
+    expect(screen.queryByText(/Campaign Slug/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mini app link path/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Ticket Range')).toBeInTheDocument();
+    expect(screen.getByText('Hold Timeout')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Inspect Inventory/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Export Excel/i })).toBeInTheDocument();
+  });
 });
 
