@@ -105,6 +105,10 @@ export interface ITelegramClient {
     chatId: string | number | bigint,
     messageId: number | bigint,
   ): Promise<boolean>;
+  deleteMessageWithResult?(
+    chatId: string | number | bigint,
+    messageId: number | bigint,
+  ): Promise<{ ok: boolean; error?: string }>;
   getWebhookInfo?(): Promise<{ url?: string; allowed_updates?: string[] }>;
   setWebhook?(
     url: string,
@@ -405,23 +409,33 @@ export class DefaultTelegramClient implements ITelegramClient {
     );
   }
 
-  async deleteMessage(
+  async deleteMessageWithResult(
     chatId: string | number | bigint,
     messageId: number | bigint,
-  ): Promise<boolean> {
+  ): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await this.request<boolean>('deleteMessage', {
         chat_id: chatId.toString(),
         message_id: Number(messageId),
       });
-      return Boolean(res);
+      const ok = Boolean(res);
+      return ok ? { ok: true } : { ok: false, error: 'Telegram returned false for deleteMessage' };
     } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
       logger.warn(
-        { err, chatId: chatId.toString(), messageId: Number(messageId) },
+        { err, errorMsg, chatId: chatId.toString(), messageId: Number(messageId) },
         'Could not delete Telegram message (bot may lack Delete Messages admin permission or message already deleted)',
       );
-      return false;
+      return { ok: false, error: errorMsg };
     }
+  }
+
+  async deleteMessage(
+    chatId: string | number | bigint,
+    messageId: number | bigint,
+  ): Promise<boolean> {
+    const result = await this.deleteMessageWithResult(chatId, messageId);
+    return result.ok;
   }
 
   async getWebhookInfo(): Promise<{ url?: string; allowed_updates?: string[] }> {

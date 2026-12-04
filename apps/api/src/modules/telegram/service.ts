@@ -5,7 +5,6 @@ import { logger } from '../../logger/index.js';
 import { getTelegramClient } from './client.js';
 import {
   getPlatformTelegramChannelId,
-  getPlatformSettings,
   ensurePlatformSettingsLoaded,
 } from '../platform/settings.js';
 import {
@@ -218,18 +217,84 @@ const REQUIRED_WEBHOOK_UPDATES = [
   'my_chat_member',
 ];
 
+export interface ModerationDiagnosticEntry {
+  timestamp: string;
+  updateId: number;
+  updateKind: 'message' | 'edited_message' | 'channel_post' | 'edited_channel_post' | 'chat_member';
+  chatId: string;
+  chatType: string;
+  messageId?: number;
+  isServiceJoinLeave: boolean;
+  hasLink: boolean;
+  autoDeleteJoinLeave: boolean;
+  autoDeleteLinks: boolean;
+  status: string;
+  deleteAttempted: boolean;
+  deleteOk?: boolean;
+  attempts?: number;
+  deleteError?: string;
+}
+
+const MAX_MODERATION_DIAGNOSTICS = 25;
+const moderationDiagnostics: ModerationDiagnosticEntry[] = [];
+
+function recordModerationDiagnostic(entry: ModerationDiagnosticEntry): void {
+  moderationDiagnostics.unshift(entry);
+  if (moderationDiagnostics.length > MAX_MODERATION_DIAGNOSTICS) {
+    moderationDiagnostics.length = MAX_MODERATION_DIAGNOSTICS;
+  }
+}
+
+export function getTelegramModerationDiagnostics(): ModerationDiagnosticEntry[] {
+  return [...moderationDiagnostics];
+}
+
+export function clearTelegramModerationDiagnostics(): void {
+  moderationDiagnostics.length = 0;
+}
+
+function isPermanentDeleteError(error?: string): boolean {
+  if (!error) return false;
+  const lower = error.toLowerCase();
+  return (
+    lower.includes('403') ||
+    lower.includes('chat not found') ||
+    lower.includes('message to delete not found') ||
+    lower.includes('not enough rights') ||
+    lower.includes('no rights')
+  );
+}
+
 async function deleteMessageReliably(
   chatId: string | number | bigint,
   messageId: number | bigint,
-): Promise<boolean> {
+): Promise<{ ok: boolean; attempts: number; lastError?: string }> {
   const client = getTelegramClient();
-  const deletedFirst = await client.deleteMessage(chatId, messageId);
-  if (deletedFirst) {
-    return true;
+  const delaysMs = [0, 250, 600];
+  let lastError: string | undefined;
+
+  for (let i = 0; i < delaysMs.length; i++) {
+    const delayMs = delaysMs[i] ?? 0;
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    const result = client.deleteMessageWithResult
+      ? await client.deleteMessageWithResult(chatId, messageId)
+      : await client.deleteMessage(chatId, messageId).then((ok) => ({
+          ok: Boolean(ok),
+          error: ok ? undefined : 'deleteMessage returned false',
+        }));
+
+    if (result.ok) {
+      return { ok: true, attempts: i + 1 };
+    }
+    lastError = result.error;
+    if (isPermanentDeleteError(lastError)) {
+      return { ok: false, attempts: i + 1, lastError };
+    }
   }
-  // Brief backoff retry in case Telegram races immediately on join/leave service message or edit
-  await new Promise((resolve) => setTimeout(resolve, 350));
-  return client.deleteMessage(chatId, messageId);
+
+  return { ok: false, attempts: delaysMs.length, lastError };
 }
 
 /**
@@ -709,20 +774,52 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     await cache.del(
       CACHE_KEYS.TG_CHAT_ADMIN(memberEvent.chat.id, memberEvent.new_chat_member.user.id),
     );
+    if (update.chat_member) {
+      const oldStatus = update.chat_member.old_chat_member?.status;
+      const newStatus = update.chat_member.new_chat_member?.status;
+      const isJoinOrLeaveEvent = oldStatus !== newStatus && Boolean(oldStatus || newStatus);
+      if (isJoinOrLeaveEvent) {
+        const currentSettings = await ensurePlatformSettingsLoaded();
+        recordModerationDiagnostic({
+          timestamp: new Date().toISOString(),
+          updateId: update.update_id,
+          updateKind: 'chat_member',
+          chatId: String(update.chat_member.chat.id),
+          chatType: update.chat_member.chat.type || 'unknown',
+          isServiceJoinLeave: false,
+          hasLink: false,
+          autoDeleteJoinLeave: currentSettings.autoDeleteJoinLeave !== false,
+          autoDeleteLinks: currentSettings.autoDeleteLinks !== false,
+          status: `CHAT_MEMBER_TRANSITION:${oldStatus || 'none'}->${newStatus || 'none'}`,
+          deleteAttempted: false,
+        });
+      }
+    }
   }
 
   // 2b. Group / Channel Moderation: Autodelete Join/Leave Service Messages & Unauthorized Links
   // Inspect new, edited, and channel/linked messages so spammers cannot cheat by editing after sending.
+  const updateKind: ModerationDiagnosticEntry['updateKind'] | null = update.message
+    ? 'message'
+    : update.edited_message
+      ? 'edited_message'
+      : update.channel_post
+        ? 'channel_post'
+        : update.edited_channel_post
+          ? 'edited_channel_post'
+          : null;
   const moderatedMsg =
     update.message ||
     update.edited_message ||
     update.channel_post ||
     update.edited_channel_post;
-  if (moderatedMsg) {
-    const chatType = moderatedMsg.chat?.type;
+  if (moderatedMsg && updateKind) {
+    const chatType = moderatedMsg.chat?.type || 'unknown';
     const isGroupOrChannel =
       chatType === 'group' || chatType === 'supergroup' || chatType === 'channel';
     const settings = await ensurePlatformSettingsLoaded();
+    const autoDeleteJoinLeaveEnabled = settings.autoDeleteJoinLeave !== false;
+    const autoDeleteLinksEnabled = settings.autoDeleteLinks !== false;
 
     // A. Autodelete user join and leave service notifications in groups and channels
     const isServiceJoinLeave = Boolean(
@@ -734,19 +831,63 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     );
 
     if (isServiceJoinLeave) {
-      if (settings.autoDeleteJoinLeave === false) {
+      if (!autoDeleteJoinLeaveEnabled) {
+        recordModerationDiagnostic({
+          timestamp: new Date().toISOString(),
+          updateId: update.update_id,
+          updateKind,
+          chatId: String(moderatedMsg.chat.id),
+          chatType,
+          messageId: moderatedMsg.message_id,
+          isServiceJoinLeave: true,
+          hasLink: false,
+          autoDeleteJoinLeave: false,
+          autoDeleteLinks: autoDeleteLinksEnabled,
+          status: 'SERVICE_JOIN_LEAVE_DISABLED',
+          deleteAttempted: false,
+        });
         return { ok: true, status: 'SERVICE_JOIN_LEAVE_DISABLED' };
       }
       logger.info(
-        { chatId: moderatedMsg.chat.id, messageId: moderatedMsg.message_id },
+        { chatId: moderatedMsg.chat.id, chatType, messageId: moderatedMsg.message_id },
         'Autodeleting user join/leave service message in group/channel',
       );
-      await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
-      return { ok: true, status: 'SERVICE_JOIN_LEAVE_DELETED' };
+      const delRes = await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
+      const status = delRes.ok ? 'SERVICE_JOIN_LEAVE_DELETED' : 'SERVICE_JOIN_LEAVE_DELETE_FAILED';
+      if (!delRes.ok) {
+        logger.warn(
+          {
+            chatId: moderatedMsg.chat.id,
+            chatType,
+            messageId: moderatedMsg.message_id,
+            attempts: delRes.attempts,
+            lastError: delRes.lastError,
+          },
+          'Failed to delete Telegram join/leave service message',
+        );
+      }
+      recordModerationDiagnostic({
+        timestamp: new Date().toISOString(),
+        updateId: update.update_id,
+        updateKind,
+        chatId: String(moderatedMsg.chat.id),
+        chatType,
+        messageId: moderatedMsg.message_id,
+        isServiceJoinLeave: true,
+        hasLink: false,
+        autoDeleteJoinLeave: true,
+        autoDeleteLinks: autoDeleteLinksEnabled,
+        status,
+        deleteAttempted: true,
+        deleteOk: delRes.ok,
+        attempts: delRes.attempts,
+        ...(delRes.lastError ? { deleteError: delRes.lastError } : {}),
+      });
+      return { ok: true, status };
     }
 
     // B. Autodelete messages/edits containing links or shorteners when sent by non-administrators
-    if (isGroupOrChannel && settings.autoDeleteLinks !== false && containsLink(moderatedMsg)) {
+    if (isGroupOrChannel && autoDeleteLinksEnabled && containsLink(moderatedMsg)) {
       let isSenderAdmin = false;
 
       // Allow anonymous group admins posting as the group itself and linked-channel auto-forwards
@@ -776,6 +917,7 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
         logger.info(
           {
             chatId: moderatedMsg.chat.id,
+            chatType,
             messageId: moderatedMsg.message_id,
             from: moderatedMsg.from?.id,
             edited: wasEdited,
@@ -784,8 +926,26 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
             ? 'Autodeleting (unsending) edited message containing unauthorized link'
             : 'Autodeleting unauthorized link message in group/channel',
         );
-        await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
-        return { ok: true, status: 'UNAUTHORIZED_LINK_DELETED' };
+        const delRes = await deleteMessageReliably(moderatedMsg.chat.id, moderatedMsg.message_id);
+        const status = delRes.ok ? 'UNAUTHORIZED_LINK_DELETED' : 'UNAUTHORIZED_LINK_DELETE_FAILED';
+        recordModerationDiagnostic({
+          timestamp: new Date().toISOString(),
+          updateId: update.update_id,
+          updateKind,
+          chatId: String(moderatedMsg.chat.id),
+          chatType,
+          messageId: moderatedMsg.message_id,
+          isServiceJoinLeave: false,
+          hasLink: true,
+          autoDeleteJoinLeave: autoDeleteJoinLeaveEnabled,
+          autoDeleteLinks: true,
+          status,
+          deleteAttempted: true,
+          deleteOk: delRes.ok,
+          attempts: delRes.attempts,
+          ...(delRes.lastError ? { deleteError: delRes.lastError } : {}),
+        });
+        return { ok: true, status };
       }
     }
   }

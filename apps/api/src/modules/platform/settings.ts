@@ -26,10 +26,28 @@ let platformSettings: PlatformSettingsState = {
   autoDeleteLinks: true,
 };
 
+const PLATFORM_SETTINGS_CACHE_TTL_SECONDS = 60;
+const STORE_SYNC_TTL_MS = 30_000;
+
 let cachedBotUsername: string | null = null;
 let lastBotInfoFetch = 0;
 let settingsInitPromise: Promise<void> | null = null;
-let hasRuntimeSettingsOverride = false;
+let settingsMutationVersion = 0;
+let hasLoadedFromBackingStore = false;
+let lastStoreSyncAt = 0;
+
+function applySettingsSnapshot(snapshot: Partial<PlatformSettingsState>): void {
+  platformSettings = {
+    ...platformSettings,
+    ...snapshot,
+  };
+  if (typeof platformSettings.telegramChannelId === 'string') {
+    platformSettings.telegramChannelId = platformSettings.telegramChannelId.trim();
+    if (platformSettings.telegramChannelId) {
+      (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
+    }
+  }
+}
 
 /**
  * Returns the currently active Telegram Channel ID (from database / superadmin settings).
@@ -44,16 +62,11 @@ export function getPlatformSettings(): PlatformSettingsState {
 }
 
 export function updatePlatformSettingsState(patch: Partial<PlatformSettingsState>): PlatformSettingsState {
-  hasRuntimeSettingsOverride = true;
-  platformSettings = {
-    ...platformSettings,
-    ...patch,
-  };
-  if (typeof patch.telegramChannelId === 'string') {
-    platformSettings.telegramChannelId = patch.telegramChannelId.trim();
-    (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
-  }
-  return platformSettings;
+  settingsMutationVersion += 1;
+  hasLoadedFromBackingStore = true;
+  lastStoreSyncAt = Date.now();
+  applySettingsSnapshot(patch);
+  return { ...platformSettings };
 }
 
 /**
@@ -84,53 +97,82 @@ export async function getBotUsername(): Promise<string> {
   return cachedBotUsername || 'OrojackpotBot';
 }
 
+async function syncSettingsFromBackingStore(): Promise<void> {
+  const startVersion = settingsMutationVersion;
+  try {
+    // Postgres auditLog is the durable source of truth so stale Redis keys never win
+    const latestAudit = await prisma.auditLog.findFirst({
+      where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (settingsMutationVersion !== startVersion) return;
+
+    if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
+      applySettingsSnapshot(latestAudit.details as Partial<PlatformSettingsState>);
+      hasLoadedFromBackingStore = true;
+      lastStoreSyncAt = Date.now();
+      await cache.set(
+        CACHE_KEYS.PLATFORM_SETTINGS,
+        JSON.stringify(platformSettings),
+        PLATFORM_SETTINGS_CACHE_TTL_SECONDS,
+      );
+      return;
+    }
+
+    const cached = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
+    if (settingsMutationVersion !== startVersion) return;
+
+    if (cached) {
+      const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+      applySettingsSnapshot(parsed as Partial<PlatformSettingsState>);
+      hasLoadedFromBackingStore = true;
+      lastStoreSyncAt = Date.now();
+    }
+  } catch {
+    // Fallback to Redis cache if DB is unreachable
+    try {
+      const cached = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
+      if (settingsMutationVersion !== startVersion || !cached) return;
+      const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+      applySettingsSnapshot(parsed as Partial<PlatformSettingsState>);
+      hasLoadedFromBackingStore = true;
+      lastStoreSyncAt = Date.now();
+    } catch {
+      // Non-fatal fallback to in-memory defaults
+    }
+  }
+}
+
 /**
- * Bootstrap saved settings from cache or DB audit log on startup
+ * Bootstrap saved settings from Postgres audit log (source of truth) or Redis cache on startup
  */
 export function initPlatformSettings(): Promise<void> {
   if (settingsInitPromise) return settingsInitPromise;
 
-  const loadFromBackingStore = async () => {
-    try {
-      const cached = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
-      if (hasRuntimeSettingsOverride) return;
-      if (cached) {
-        const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-        platformSettings = { ...platformSettings, ...(parsed as Partial<PlatformSettingsState>) };
-        if (platformSettings.telegramChannelId) {
-          (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
-        }
-        return;
-      }
-
-      const latestAudit = await prisma.auditLog.findFirst({
-        where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (hasRuntimeSettingsOverride) return;
-      if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
-        platformSettings = { ...platformSettings, ...(latestAudit.details as Record<string, unknown>) };
-        if (platformSettings.telegramChannelId) {
-          (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
-        }
-        await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(platformSettings));
-      }
-    } catch {
-      // Non-fatal, fallback to in-memory defaults
-    }
-  };
-
   // Cap startup wait so slow DB/pool cold starts never time out incoming Telegram webhooks
   settingsInitPromise = Promise.race([
-    loadFromBackingStore(),
+    syncSettingsFromBackingStore(),
     new Promise<void>((resolve) => setTimeout(resolve, 1500)),
   ]);
 
   return settingsInitPromise;
 }
 
+export async function refreshPlatformSettingsFromStore(): Promise<PlatformSettingsState> {
+  await Promise.race([
+    syncSettingsFromBackingStore(),
+    new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+  ]);
+  return getPlatformSettings();
+}
+
 export async function ensurePlatformSettingsLoaded(): Promise<PlatformSettingsState> {
   await initPlatformSettings();
+  const isStale = !hasLoadedFromBackingStore || Date.now() - lastStoreSyncAt > STORE_SYNC_TTL_MS;
+  if (isStale) {
+    lastStoreSyncAt = Date.now();
+    await refreshPlatformSettingsFromStore();
+  }
   return getPlatformSettings();
 }
 

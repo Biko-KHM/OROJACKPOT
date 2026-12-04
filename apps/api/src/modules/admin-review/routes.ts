@@ -24,7 +24,11 @@ import {
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { clearSummaryCache } from '../lotteries/service.js';
 import { getTelegramClient } from '../telegram/client.js';
-import { updateChannelProgressPost } from '../telegram/service.js';
+import {
+  updateChannelProgressPost,
+  getTelegramModerationDiagnostics,
+  ensureTelegramWebhookAllowedUpdates,
+} from '../telegram/service.js';
 
 const uuidSchema = z.string().uuid();
 
@@ -1519,16 +1523,27 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
 import {
   PlatformSettingsState,
   getPlatformTelegramChannelId,
-  getPlatformSettings,
   updatePlatformSettingsState,
+  ensurePlatformSettingsLoaded,
 } from '../platform/settings.js';
 
 export type { PlatformSettingsState };
 export { getPlatformTelegramChannelId };
 
+const EXPECTED_MODERATION_UPDATES = [
+  'message',
+  'edited_message',
+  'channel_post',
+  'edited_channel_post',
+  'callback_query',
+  'chat_member',
+  'my_chat_member',
+];
+
 // GET /admin/settings
-adminReviewRouter.get('/settings', (_req: Request, res: Response) => {
-  res.status(200).json(getPlatformSettings());
+adminReviewRouter.get('/settings', async (_req: Request, res: Response) => {
+  const loaded = await ensurePlatformSettingsLoaded();
+  res.status(200).json(loaded);
 });
 
 // PATCH /admin/settings (SUPERADMIN only)
@@ -1545,7 +1560,7 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
 
   const updatedSettings = updatePlatformSettingsState(req.body);
 
-  await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(updatedSettings));
+  await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(updatedSettings), 60);
 
   await prisma.auditLog.create({
     data: {
@@ -1559,6 +1574,54 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
   });
 
   res.status(200).json(updatedSettings);
+});
+
+// GET /admin/settings/moderation-diagnostics
+adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, res: Response) => {
+  const loadedSettings = await ensurePlatformSettingsLoaded();
+  const refreshWebhook = req.query.sync === 'true';
+
+  if (refreshWebhook) {
+    await ensureTelegramWebhookAllowedUpdates().catch(() => {});
+  }
+
+  let webhookStatus: {
+    urlPresent: boolean;
+    allowedUpdates: string[];
+    missingUpdates: string[];
+    error?: string;
+  } = {
+    urlPresent: false,
+    allowedUpdates: [],
+    missingUpdates: [...EXPECTED_MODERATION_UPDATES],
+  };
+
+  try {
+    const client = getTelegramClient();
+    if (client.getWebhookInfo) {
+      const info = await client.getWebhookInfo();
+      const allowedUpdates = Array.isArray(info?.allowed_updates) ? info.allowed_updates : [];
+      webhookStatus = {
+        urlPresent: Boolean(info?.url),
+        allowedUpdates,
+        missingUpdates: EXPECTED_MODERATION_UPDATES.filter((u) => !allowedUpdates.includes(u)),
+      };
+    } else {
+      webhookStatus.error = 'getWebhookInfo unsupported by active Telegram client';
+    }
+  } catch (err: unknown) {
+    webhookStatus.error = err instanceof Error ? err.message : 'Failed to fetch webhook info';
+  }
+
+  res.status(200).json({
+    settings: {
+      autoDeleteJoinLeave: loadedSettings.autoDeleteJoinLeave !== false,
+      autoDeleteLinks: loadedSettings.autoDeleteLinks !== false,
+      telegramChannelId: loadedSettings.telegramChannelId || '',
+    },
+    webhook: webhookStatus,
+    recentEvents: getTelegramModerationDiagnostics(),
+  });
 });
 
 // POST /admin/settings/test-telegram-channel (Verify Telegram Channel Wiring)

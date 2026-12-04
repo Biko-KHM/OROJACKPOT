@@ -16,6 +16,7 @@ import {
   NumberInventoryItem,
   PlatformSettings,
   TestChannelResult,
+  ModerationDiagnosticsResult,
   PurgeCampaignResult,
   AdminDrawItem,
   DrawCommitmentItem,
@@ -1382,6 +1383,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ channelId }),
     });
+  },
+
+  async getModerationDiagnostics(sync = false): Promise<ModerationDiagnosticsResult> {
+    const query = sync ? '?sync=true' : '';
+    return request<ModerationDiagnosticsResult>(`/admin/settings/moderation-diagnostics${query}`);
   },
 
   // 22. Provably Fair Draws & Announcements

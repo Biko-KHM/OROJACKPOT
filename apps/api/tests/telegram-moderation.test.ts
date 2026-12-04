@@ -13,8 +13,14 @@ import {
   clearModerationCache,
   containsLink,
   ensureTelegramWebhookAllowedUpdates,
+  getTelegramModerationDiagnostics,
+  clearTelegramModerationDiagnostics,
 } from '../src/modules/telegram/service.js';
-import { updatePlatformSettingsState } from '../src/modules/platform/settings.js';
+import {
+  updatePlatformSettingsState,
+  refreshPlatformSettingsFromStore,
+} from '../src/modules/platform/settings.js';
+import { cache, CACHE_KEYS } from '../src/modules/cache/index.js';
 import {
   signAdminSessionToken,
   generateCsrfToken,
@@ -26,6 +32,7 @@ class MockModerationTelegramClient implements ITelegramClient {
   public memberRoles = new Map<string, string>();
   public getChatMemberCalls = 0;
   public failNextDeleteCount = 0;
+  public nextDeleteError: string | null = null;
   public webhookInfo: { url?: string; allowed_updates?: string[] } = {};
   public setWebhookCalls: Array<{ url: string; allowed_updates?: string[] }> = [];
 
@@ -68,16 +75,26 @@ class MockModerationTelegramClient implements ITelegramClient {
       can_edit_messages: role === 'administrator' || role === 'creator',
     };
   }
-  async deleteMessage(chatId: string | number | bigint, messageId: number | bigint): Promise<boolean> {
+  async deleteMessageWithResult(
+    chatId: string | number | bigint,
+    messageId: number | bigint,
+  ): Promise<{ ok: boolean; error?: string }> {
     if (this.failNextDeleteCount > 0) {
       this.failNextDeleteCount--;
-      return false;
+      return {
+        ok: false,
+        error: this.nextDeleteError || "Telegram API Error 400: Bad Request: message can't be deleted",
+      };
     }
     this.deletedMessages.push({
       chatId: chatId.toString(),
       messageId: Number(messageId),
     });
-    return true;
+    return { ok: true };
+  }
+  async deleteMessage(chatId: string | number | bigint, messageId: number | bigint): Promise<boolean> {
+    const res = await this.deleteMessageWithResult(chatId, messageId);
+    return res.ok;
   }
   async getWebhookInfo() {
     return this.webhookInfo;
@@ -92,6 +109,7 @@ class MockModerationTelegramClient implements ITelegramClient {
     this.memberRoles.clear();
     this.getChatMemberCalls = 0;
     this.failNextDeleteCount = 0;
+    this.nextDeleteError = null;
     this.webhookInfo = {};
     this.setWebhookCalls = [];
   }
@@ -134,6 +152,7 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
   beforeEach(async () => {
     mockTelegram.reset();
     updateDeduplicator.clear();
+    clearTelegramModerationDiagnostics();
     await clearModerationCache();
     updatePlatformSettingsState({ autoDeleteJoinLeave: true, autoDeleteLinks: true });
   });
@@ -647,5 +666,105 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
       ]),
     );
     (config as { TELEGRAM_BOT_TOKEN: string }).TELEGRAM_BOT_TOKEN = prevToken;
+  });
+
+  it('6. Join/leave 3-attempt backoff succeeds after 2 transient failures and records diagnostics', async () => {
+    const groupId = -100777888999;
+    mockTelegram.failNextDeleteCount = 2;
+
+    const joinRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 94001,
+        message: {
+          message_id: 601,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: groupId, type: 'supergroup' },
+          from: { id: 551122, first_name: 'Lami' },
+          new_chat_members: [{ id: 551122, first_name: 'Lami' }],
+        },
+      });
+
+    expect(joinRes.body.status).toBe('SERVICE_JOIN_LEAVE_DELETED');
+    expect(mockTelegram.deletedMessages).toContainEqual({ chatId: String(groupId), messageId: 601 });
+
+    const diagnostics = getTelegramModerationDiagnostics();
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      updateId: 94001,
+      chatType: 'supergroup',
+      isServiceJoinLeave: true,
+      status: 'SERVICE_JOIN_LEAVE_DELETED',
+      deleteAttempted: true,
+      deleteOk: true,
+      attempts: 3,
+    });
+  });
+
+  it('7. Records exact Telegram deleteMessage error and surfaces it via GET /admin/settings/moderation-diagnostics', async () => {
+    const groupId = -512345678;
+    mockTelegram.failNextDeleteCount = 5;
+    mockTelegram.nextDeleteError = "Telegram API Error 400: Bad Request: message can't be deleted";
+    mockTelegram.webhookInfo = {
+      url: 'https://mini-tg-app.onrender.com/webhooks/telegram',
+      allowed_updates: ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'chat_member', 'my_chat_member'],
+    };
+
+    const failRes = await request(app)
+      .post('/webhooks/telegram')
+      .set('x-telegram-bot-api-secret-token', config.TELEGRAM_WEBHOOK_SECRET)
+      .send({
+        update_id: 94002,
+        message: {
+          message_id: 602,
+          date: Math.floor(Date.now() / 1000),
+          chat: { id: groupId, type: 'group' },
+          from: { id: 551122, first_name: 'Lami' },
+          left_chat_member: { id: 551122, first_name: 'Lami' },
+        },
+      });
+
+    expect(failRes.body.status).toBe('SERVICE_JOIN_LEAVE_DELETE_FAILED');
+
+    const diagRes = await request(app)
+      .get('/admin/settings/moderation-diagnostics')
+      .set('Cookie', superadminCookie);
+
+    expect(diagRes.status).toBe(200);
+    expect(diagRes.body.settings.autoDeleteJoinLeave).toBe(true);
+    expect(diagRes.body.webhook.urlPresent).toBe(true);
+    expect(diagRes.body.webhook.missingUpdates).toEqual([]);
+    expect(diagRes.body.recentEvents[0]).toMatchObject({
+      updateId: 94002,
+      chatType: 'group',
+      status: 'SERVICE_JOIN_LEAVE_DELETE_FAILED',
+      deleteOk: false,
+      deleteError: "Telegram API Error 400: Bad Request: message can't be deleted",
+    });
+  });
+
+  it('8. Postgres latestAudit wins over stale Redis cache during refreshPlatformSettingsFromStore', async () => {
+    updatePlatformSettingsState({ autoDeleteJoinLeave: false, autoDeleteLinks: false });
+    await cache.set(
+      CACHE_KEYS.PLATFORM_SETTINGS,
+      JSON.stringify({ autoDeleteJoinLeave: false, autoDeleteLinks: true }),
+      60,
+    );
+
+    const findFirstSpy = vi.spyOn(prisma.auditLog, 'findFirst').mockResolvedValueOnce({
+      id: 'audit-sync-1',
+      details: { autoDeleteJoinLeave: true, autoDeleteLinks: true },
+    } as never);
+
+    const synced = await refreshPlatformSettingsFromStore();
+    expect(findFirstSpy).toHaveBeenCalled();
+    expect(synced.autoDeleteJoinLeave).toBe(true);
+    expect(synced.autoDeleteLinks).toBe(true);
+
+    // Confirm Redis cache was also repaired
+    const cachedRaw = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
+    const parsed = typeof cachedRaw === 'string' ? JSON.parse(cachedRaw) : cachedRaw;
+    expect(parsed.autoDeleteJoinLeave).toBe(true);
   });
 });

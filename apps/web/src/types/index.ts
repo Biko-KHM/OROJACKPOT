@@ -401,6 +401,39 @@ export interface TestChannelResult {
   error?: string;
 }
 
+export interface ModerationDiagnosticEntry {
+  timestamp: string;
+  updateId: number;
+  updateKind: 'message' | 'edited_message' | 'channel_post' | 'edited_channel_post' | 'chat_member';
+  chatId: string;
+  chatType: string;
+  messageId?: number;
+  isServiceJoinLeave: boolean;
+  hasLink: boolean;
+  autoDeleteJoinLeave: boolean;
+  autoDeleteLinks: boolean;
+  status: string;
+  deleteAttempted: boolean;
+  deleteOk?: boolean;
+  attempts?: number;
+  deleteError?: string;
+}
+
+export interface ModerationDiagnosticsResult {
+  settings: {
+    autoDeleteJoinLeave: boolean;
+    autoDeleteLinks: boolean;
+    telegramChannelId: string;
+  };
+  webhook: {
+    urlPresent: boolean;
+    allowedUpdates: string[];
+    missingUpdates: string[];
+    error?: string;
+  };
+  recentEvents: ModerationDiagnosticEntry[];
+}
+
 export interface PurgeCampaignResult {
   ok: boolean;
   lotteryId: string;

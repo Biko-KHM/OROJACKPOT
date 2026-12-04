@@ -29,9 +29,17 @@ import {
   HelpCircle,
   MessageCircle,
   Megaphone,
+  Activity,
+  RefreshCw,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
-import { AdminUser, AdminTeamMember, PlatformSettings, TestChannelResult } from '../../types/index.js';
+import {
+  AdminUser,
+  AdminTeamMember,
+  PlatformSettings,
+  TestChannelResult,
+  ModerationDiagnosticsResult,
+} from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 
 interface SettingsViewProps {
@@ -63,6 +71,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
   const [showWiringGuide, setShowWiringGuide] = useState(false);
   const [activeSection, setActiveSection] = useState<'channels' | 'moderation' | 'operators'>('channels');
+  const [showModerationDiagnostics, setShowModerationDiagnostics] = useState(false);
+  const [isLoadingDiagnostics, setIsLoadingDiagnostics] = useState(false);
+  const [diagnosticsData, setDiagnosticsData] = useState<ModerationDiagnosticsResult | null>(null);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminTeamMember[]>(() => cachedUsers ?? []);
 
   const [isLoading, setIsLoading] = useState(!hasCachedInitial);
@@ -179,6 +191,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       alert(err instanceof Error ? err.message : 'Failed to update moderation setting');
     } finally {
       setTogglingModerationKey(null);
+    }
+  };
+
+  const loadModerationDiagnostics = useCallback(async (sync = false) => {
+    setIsLoadingDiagnostics(true);
+    setDiagnosticsError(null);
+    try {
+      const data = await api.getModerationDiagnostics(sync);
+      setDiagnosticsData(data);
+    } catch (err) {
+      setDiagnosticsError(err instanceof Error ? err.message : 'Failed to load diagnostics');
+    } finally {
+      setIsLoadingDiagnostics(false);
+    }
+  }, []);
+
+  const handleToggleDiagnosticsPanel = () => {
+    const next = !showModerationDiagnostics;
+    setShowModerationDiagnostics(next);
+    if (next && !diagnosticsData && !isLoadingDiagnostics) {
+      void loadModerationDiagnostics(false);
     }
   };
 
@@ -928,6 +961,113 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                 <span>{settings.autoDeleteJoinLeave !== false ? 'ON' : 'OFF'}</span>
               </button>
             </div>
+          </div>
+
+          {/* Expandable Webhook & Group Moderation Diagnostics */}
+          <div className="pt-1 border-t border-slate-800/70">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleToggleDiagnosticsPanel}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-300 transition-colors"
+              >
+                <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{showModerationDiagnostics ? 'Hide Webhook & Group Diagnostics' : 'Diagnostics & Webhook Status'}</span>
+              </button>
+
+              {showModerationDiagnostics && (
+                <button
+                  type="button"
+                  disabled={isLoadingDiagnostics}
+                  onClick={() => void loadModerationDiagnostics(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-bold text-emerald-400 disabled:opacity-50 transition-colors"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isLoadingDiagnostics ? 'animate-spin' : ''}`} />
+                  <span>{isLoadingDiagnostics ? 'Checking...' : 'Sync Webhook & Refresh'}</span>
+                </button>
+              )}
+            </div>
+
+            {showModerationDiagnostics && (
+              <div className="mt-2.5 p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-2.5 text-[11px]">
+                <p className="text-[10.5px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 leading-snug">
+                  <strong>Telegram requirement:</strong> Your group must be a <strong>Supergroup</strong> (set Group Chat History to <em>Visible</em> once to upgrade a basic group) with the bot promoted as Admin with <strong>Delete Messages</strong> permission. Messages older than 48h cannot be deleted.
+                </p>
+
+                {diagnosticsError && (
+                  <p className="text-rose-400 font-semibold">{diagnosticsError}</p>
+                )}
+
+                {diagnosticsData && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="p-2 rounded-lg bg-[#0e131b] border border-slate-800/80">
+                        <span className="text-[10px] text-slate-500 block">Webhook URL</span>
+                        <span className={`font-bold ${diagnosticsData.webhook.urlPresent ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {diagnosticsData.webhook.urlPresent ? 'Active' : 'Missing / Not Set'}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[#0e131b] border border-slate-800/80">
+                        <span className="text-[10px] text-slate-500 block">Runtime Join/Leave Flag</span>
+                        <span className={`font-bold ${diagnosticsData.settings.autoDeleteJoinLeave ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {diagnosticsData.settings.autoDeleteJoinLeave ? 'ENABLED (ON)' : 'DISABLED (OFF)'}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[#0e131b] border border-slate-800/80">
+                        <span className="text-[10px] text-slate-500 block">Allowed Updates</span>
+                        <span className={`font-bold ${diagnosticsData.webhook.missingUpdates.length === 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {diagnosticsData.webhook.missingUpdates.length === 0
+                            ? 'All Subscribed'
+                            : `Missing: ${diagnosticsData.webhook.missingUpdates.join(', ')}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {diagnosticsData.webhook.error && (
+                      <p className="text-[10.5px] text-amber-400">
+                        Webhook check note: {diagnosticsData.webhook.error}
+                      </p>
+                    )}
+
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Recent Moderation Events ({diagnosticsData.recentEvents.length})
+                      </span>
+                      {diagnosticsData.recentEvents.length === 0 ? (
+                        <p className="text-[10.5px] text-slate-500">
+                          No recent moderation events recorded since last API restart.
+                        </p>
+                      ) : (
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                          {diagnosticsData.recentEvents.slice(0, 8).map((ev) => (
+                            <div
+                              key={`${ev.updateId}-${ev.timestamp}`}
+                              className="px-2 py-1.5 rounded-lg bg-[#0e131b] border border-slate-800/70 flex flex-wrap items-center justify-between gap-1.5 text-[10px]"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 font-mono">
+                                  {ev.chatType}
+                                </span>
+                                <span className="font-bold text-white truncate">{ev.status}</span>
+                              </div>
+                              <div className="text-slate-400 truncate max-w-full">
+                                {ev.deleteError ? (
+                                  <span className="text-rose-400">{ev.deleteError}</span>
+                                ) : (
+                                  <span>
+                                    {ev.updateKind} • {new Date(ev.timestamp).toLocaleTimeString()}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
