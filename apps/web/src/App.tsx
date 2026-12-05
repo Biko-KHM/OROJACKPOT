@@ -14,7 +14,49 @@ import { CampaignSummary, ReservationDetails, AdminUser } from './types/index.js
 import { api, ApiError, getStoredAdminSession, clearStoredAdminSession } from './api/client.js';
 import { AlertTriangle } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics.js';
-import { safeSessionStorage } from './utils/safeStorage.js';
+import { safeLocalStorage, safeSessionStorage } from './utils/safeStorage.js';
+
+const getActiveHoldCacheKey = (userId?: string | null) =>
+  `orojackpot_active_hold_v1_${userId || 'anon'}`;
+
+const readCachedActiveHold = (userId?: string | null): ReservationDetails | null => {
+  try {
+    const raw =
+      safeLocalStorage.getItem(getActiveHoldCacheKey(userId)) ||
+      safeLocalStorage.getItem(getActiveHoldCacheKey(null));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ReservationDetails;
+    if (
+      parsed &&
+      parsed.id &&
+      parsed.status === 'AWAITING_PAYMENT' &&
+      parsed.holdExpiresAt &&
+      new Date(parsed.holdExpiresAt).getTime() > Date.now() + 1000
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedActiveHold = (
+  userId: string | null | undefined,
+  reservation: ReservationDetails | null,
+) => {
+  const keys = [getActiveHoldCacheKey(userId), getActiveHoldCacheKey(null)];
+  if (!reservation) {
+    for (const k of keys) safeLocalStorage.removeItem(k);
+    return;
+  }
+  try {
+    const serialized = JSON.stringify(reservation);
+    for (const k of keys) safeLocalStorage.setItem(k, serialized);
+  } catch {
+    // ignore quota errors
+  }
+};
 
 // Lazy-load heavy administrative components to keep customer mini app bundle ultra-lightweight (<80KB)
 const AdminLogin = React.lazy(() =>
@@ -61,15 +103,28 @@ const MainApp: React.FC = () => {
     return getInitialMode() === 'admin' && Boolean(getStoredAdminSession());
   });
 
+  const initialCachedHold = React.useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('lottery') || getInitialMode() === 'admin') return null;
+    return readCachedActiveHold(user?.id);
+  }, []);
+
   // Customer Mini App Screens
-  const [currentScreen, setCurrentScreen] = useState<Screen>('campaigns');
+  const [currentScreen, setCurrentScreen] = useState<Screen>(() =>
+    initialCachedHold ? 'hold' : 'campaigns',
+  );
   const [activeTab, setActiveTab] = useState<'campaigns' | 'history' | 'my-tickets'>('campaigns');
   const [selectedCampaign, setSelectedCampaign] = useState<CampaignSummary | null>(null);
   const [selectedNumbers, setSelectedNumbers] = useState<number[]>([]);
-  const [activeReservation, setActiveReservation] = useState<ReservationDetails | null>(null);
+  const [activeReservation, setActiveReservation] = useState<ReservationDetails | null>(
+    initialCachedHold,
+  );
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
-  const [sessionRecoveredBanner, setSessionRecoveredBanner] = useState<boolean>(false);
+  const [sessionRecoveredBanner, setSessionRecoveredBanner] = useState<boolean>(() =>
+    Boolean(initialCachedHold),
+  );
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ campaigns: true });
   const [ticketsRefreshKey, setTicketsRefreshKey] = useState<number>(0);
   const [botUsername, setBotUsername] = useState<string>(() => {
@@ -148,12 +203,12 @@ const MainApp: React.FC = () => {
     }
   }, [user]);
 
-  // Enterprise Session Continuity: Defer active hold recovery by 1000ms so initial frame renders instantly
+  // Enterprise Session Continuity: Instant local cache + verified backend sync on mount, auth update, and app resume
   useEffect(() => {
     if (!user || mode === 'admin') return;
 
     let isMounted = true;
-    const timer = setTimeout(() => {
+    const syncActiveHoldFromServer = () => {
       api
         .getActiveHold()
         .then((res) => {
@@ -162,23 +217,46 @@ const MainApp: React.FC = () => {
             const diffMs = new Date(res.activeHold.holdExpiresAt).getTime() - Date.now();
             if (diffMs > 1000) {
               setActiveReservation(res.activeHold);
+              writeCachedActiveHold(user.id, res.activeHold);
               setSessionRecoveredBanner(true);
               triggerHaptic('success');
-              // If user opened app on root screen, seamlessly navigate back to their active hold
+              // Seamless resume back into active hold when user returns at root/campaigns
               setCurrentScreen((prev) => (prev === 'campaigns' ? 'hold' : prev));
+              return;
             }
+          }
+          // Explicitly clear cached hold if backend confirms none exists
+          if ('activeHold' in res && res.activeHold === null) {
+            writeCachedActiveHold(user.id, null);
+            setActiveReservation(null);
+            setSessionRecoveredBanner(false);
+            setCurrentScreen((prev) => (prev === 'hold' ? 'campaigns' : prev));
+            setTicketsRefreshKey((k) => k + 1);
           }
         })
         .catch(() => {
-          // Resilient silent fallback
+          // Resilient silent fallback keeps local hold intact while offline
         });
-    }, 1000);
+    };
+
+    syncActiveHoldFromServer();
+
+    const handleVisibilityResume = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncActiveHoldFromServer();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityResume);
+    }
 
     return () => {
       isMounted = false;
-      clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityResume);
+      }
     };
-  }, [user, mode]);
+  }, [user, mode, authVersion]);
 
   // Parse query params (e.g. ?lottery=slug from Telegram channel link)
   useEffect(() => {
@@ -205,7 +283,9 @@ const MainApp: React.FC = () => {
 
     // Restore draft ticket selections if user previously picked numbers in this campaign
     try {
-      const saved = safeSessionStorage.getItem(`draft_tickets_${campaign.id}`);
+      const saved =
+        safeLocalStorage.getItem(`draft_tickets_${campaign.id}`) ||
+        safeSessionStorage.getItem(`draft_tickets_${campaign.id}`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -230,8 +310,11 @@ const MainApp: React.FC = () => {
       const next = prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num];
       if (selectedCampaign) {
         if (next.length > 0) {
-          safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, JSON.stringify(next));
+          const serialized = JSON.stringify(next);
+          safeLocalStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
+          safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
         } else {
+          safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
           safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
         }
       }
@@ -248,8 +331,10 @@ const MainApp: React.FC = () => {
     try {
       const reservation = await api.createReservation(selectedCampaign.id, selectedNumbers);
       setActiveReservation(reservation);
+      writeCachedActiveHold(user?.id, reservation);
       setSelectedNumbers([]);
       if (selectedCampaign) {
+        safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
         safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
       }
       setCurrentScreen('hold');
@@ -662,10 +747,14 @@ const MainApp: React.FC = () => {
           <HoldScreen
             reservation={activeReservation}
             onPaymentSubmitted={() => {
+              writeCachedActiveHold(user?.id, null);
+              setSessionRecoveredBanner(false);
               setTicketsRefreshKey((k) => k + 1);
               setCurrentScreen('status');
             }}
             onHoldCancelled={() => {
+              writeCachedActiveHold(user?.id, null);
+              setSessionRecoveredBanner(false);
               setActiveReservation(null);
               setTicketsRefreshKey((k) => k + 1);
               setCurrentScreen('campaigns');

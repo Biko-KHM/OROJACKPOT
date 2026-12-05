@@ -728,4 +728,68 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(screen.getByText(/TKT-DRN-300/i)).toBeInTheDocument();
     expect(screen.queryByText(/TKT-REV-100/i)).not.toBeInTheDocument();
   });
+
+  it('10. Hold Continuity: leaving and reopening Mini App restores HoldScreen and entered payer details seamlessly', async () => {
+    const activeHoldRes = {
+      id: 'hold-resume-77',
+      publicReference: 'RES-770011',
+      lotteryId: 'camp-123',
+      status: 'AWAITING_PAYMENT',
+      currency: 'ETB',
+      unitPriceMinor: '25000',
+      ticketCount: 1,
+      totalAmountMinor: '25000',
+      holdExpiresAt: new Date(Date.now() + 9 * 60_000).toISOString(),
+      lottery: mockCampaign,
+      items: [{ id: 'i-77', lotteryNumberId: 'ln-77', numberValueSnapshot: 17, unitPriceMinor: '25000' }],
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/me/active-hold')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ activeHold: activeHoldRes }),
+        } as Response);
+      }
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-77', telegramUserId: '777888', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    const firstRender = render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    // Wait for automatic resume onto HoldScreen showing restored hold & Upload Payment Receipt
+    await screen.findByText(/Upload Payment Receipt/i);
+    expect(screen.getByText(/Active Hold Session Restored/i)).toBeInTheDocument();
+
+    // User types full name & phone before switching out to pay via banking app
+    const nameInput = screen.getByPlaceholderText(/Abebe Kebede/i) as HTMLInputElement;
+    const phoneInput = screen.getByPlaceholderText(/0912 345 678/i) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Abebe Bikila' } });
+    fireEvent.change(phoneInput, { target: { value: '0911223344' } });
+
+    // Simulate user leaving Mini App (unmount) and re-opening it (fresh mount)
+    firstRender.unmount();
+
+    render(<App />);
+    await screen.findByText(/Upload Payment Receipt/i);
+
+    expect((screen.getByPlaceholderText(/Abebe Kebede/i) as HTMLInputElement).value).toBe('Abebe Bikila');
+    expect((screen.getByPlaceholderText(/0912 345 678/i) as HTMLInputElement).value).toBe('0911223344');
+  });
 });

@@ -22,6 +22,73 @@ import { useLanguage } from '../context/LanguageContext.js';
 import { useAuth } from '../context/AuthContext.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { compressImageFile } from '../utils/imageCompressor.js';
+import { safeLocalStorage, safeCopyText } from '../utils/safeStorage.js';
+
+interface HoldDraftState {
+  fullNameInput?: string;
+  phoneInput?: string;
+  copiedAccountId?: string | null;
+  receiptDataUrl?: string;
+  receiptFilename?: string;
+  receiptMimeType?: string;
+}
+
+const getHoldDraftKey = (reservationId: string) => `orojackpot_hold_draft_${reservationId}`;
+
+function readHoldDraft(reservationId: string): HoldDraftState | null {
+  try {
+    const raw = safeLocalStorage.getItem(getHoldDraftKey(reservationId));
+    return raw ? (JSON.parse(raw) as HoldDraftState) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeHoldDraft(reservationId: string, draft: HoldDraftState): void {
+  try {
+    safeLocalStorage.setItem(getHoldDraftKey(reservationId), JSON.stringify(draft));
+  } catch {
+    // If receipt dataUrl exceeds quota, retry saving text fields without image bytes
+    try {
+      const textOnly: HoldDraftState = {
+        fullNameInput: draft.fullNameInput,
+        phoneInput: draft.phoneInput,
+        copiedAccountId: draft.copiedAccountId,
+      };
+      safeLocalStorage.setItem(getHoldDraftKey(reservationId), JSON.stringify(textOnly));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function clearHoldDraft(reservationId: string): void {
+  safeLocalStorage.removeItem(getHoldDraftKey(reservationId));
+}
+
+function fileFromDataUrl(dataUrl: string, filename: string, mimeType: string): File | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2 || !parts[1]) return null;
+    const binary = atob(parts[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new File([bytes], filename || 'receipt.jpg', { type: mimeType || 'image/jpeg' });
+  } catch {
+    return null;
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('Failed to encode draft receipt'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 export function parsePaymentInstructions(raw?: string | null): StructuredPaymentInstructions {
   const defaultAccounts: PaymentAccount[] = [
@@ -82,17 +149,26 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const { t } = useLanguage();
   const { user } = useAuth();
 
-  // Expiry timer
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(() => {
+  const computeRemainingSeconds = React.useCallback(() => {
     if (reservation.holdExpiresAt) {
       const diff = Math.floor((new Date(reservation.holdExpiresAt).getTime() - Date.now()) / 1000);
       return Math.max(0, diff);
     }
     const mins = reservation.lottery?.holdMinutes || 10;
     return mins * 60;
-  });
+  }, [reservation.holdExpiresAt, reservation.lottery?.holdMinutes]);
 
-  const [copiedAccountId, setCopiedAccountId] = useState<string | null>(null);
+  const initialDraft = React.useMemo(
+    () => readHoldDraft(reservation.id),
+    [reservation.id],
+  );
+
+  // Expiry timer (computed directly from wall-clock holdExpiresAt so backgrounded apps never drift)
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(computeRemainingSeconds);
+
+  const [copiedAccountId, setCopiedAccountId] = useState<string | null>(
+    () => initialDraft?.copiedAccountId || null,
+  );
 
   const paymentData = React.useMemo(() => {
     return parsePaymentInstructions(reservation.lottery?.paymentInstructions);
@@ -106,11 +182,24 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       ? [user.firstName, user.lastName].filter(Boolean).join(' ')
       : autoTelegramHandle || (autoTelegramId ? `Player #${autoTelegramId}` : '')) || '';
 
-  // File upload & Contact Info state
-  const [file, setFile] = useState<File | null>(null);
+  // File upload & Contact Info state (restored seamlessly from draft if user switched apps)
+  const [file, setFile] = useState<File | null>(() =>
+    initialDraft?.receiptDataUrl
+      ? fileFromDataUrl(
+          initialDraft.receiptDataUrl,
+          initialDraft.receiptFilename || 'receipt.jpg',
+          initialDraft.receiptMimeType || 'image/jpeg',
+        )
+      : null,
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [fullNameInput, setFullNameInput] = useState<string>(() => autoFullName);
-  const [phoneInput, setPhoneInput] = useState<string>('');
+  const [fullNameInput, setFullNameInput] = useState<string>(
+    () => initialDraft?.fullNameInput || autoFullName,
+  );
+  const [phoneInput, setPhoneInput] = useState<string>(() => initialDraft?.phoneInput || '');
+  const [draftReceiptDataUrl, setDraftReceiptDataUrl] = useState<string | undefined>(
+    () => initialDraft?.receiptDataUrl,
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
@@ -123,6 +212,26 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       setFullNameInput(autoFullName);
     }
   }, [autoFullName, fullNameInput]);
+
+  // Persist user's in-progress hold payment inputs & optional compressed screenshot draft across app switches
+  useEffect(() => {
+    if (secondsRemaining <= 0) {
+      clearHoldDraft(reservation.id);
+      return;
+    }
+    writeHoldDraft(reservation.id, {
+      fullNameInput,
+      phoneInput,
+      copiedAccountId,
+      ...(file && draftReceiptDataUrl
+        ? {
+            receiptDataUrl: draftReceiptDataUrl,
+            receiptFilename: file.name,
+            receiptMimeType: file.type,
+          }
+        : {}),
+    });
+  }, [reservation.id, fullNameInput, phoneInput, copiedAccountId, file, draftReceiptDataUrl, secondsRemaining]);
 
   // Cleanup object URL when file changes
   useEffect(() => {
@@ -147,25 +256,46 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     };
   }, []);
 
-  // Countdown effect
+  // Countdown effect synced against wall-clock holdExpiresAt (resilient across mobile app switching)
   useEffect(() => {
-    if (secondsRemaining <= 0) {
-      triggerHaptic('error');
-      return;
-    }
+    const syncTimerFromClock = () => {
+      const next = computeRemainingSeconds();
+      setSecondsRemaining(next);
+      if (next <= 0) {
+        triggerHaptic('error');
+      }
+      return next;
+    };
+
+    syncTimerFromClock();
     const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          triggerHaptic('error');
-          return 0;
-        }
-        return prev - 1;
-      });
+      if (syncTimerFromClock() <= 0) {
+        clearInterval(timer);
+      }
     }, 1000);
 
-    return () => clearInterval(timer);
-  }, [secondsRemaining]);
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncTimerFromClock();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+    }
+
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      }
+    };
+  }, [computeRemainingSeconds]);
 
   useEffect(() => {
     if (!showCancelConfirm) return;
@@ -185,15 +315,9 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
 
   const copyToClipboard = async (text: string, accountId: string) => {
     triggerHaptic('success');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedAccountId(accountId);
-      setTimeout(() => setCopiedAccountId(null), 2000);
-    } catch {
-      // Fallback
-      setCopiedAccountId(accountId);
-      setTimeout(() => setCopiedAccountId(null), 2000);
-    }
+    await safeCopyText(text);
+    setCopiedAccountId(accountId);
+    setTimeout(() => setCopiedAccountId(null), 2000);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -235,12 +359,22 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
         ? processedFile
         : new File([processedFile], selected.name.replace(/\.[^/.]+$/, '') + '.jpg', { type: 'image/jpeg' });
     setFile(finalFile);
+    if (finalFile.size <= 1_200_000) {
+      void blobToDataUrl(finalFile)
+        .then((encoded) => {
+          if (encoded) setDraftReceiptDataUrl(encoded);
+        })
+        .catch(() => {});
+    } else {
+      setDraftReceiptDataUrl(undefined);
+    }
   };
 
   const handleRemoveFile = () => {
     triggerHaptic('light');
     setFile(null);
     setPreviewUrl(null);
+    setDraftReceiptDataUrl(undefined);
   };
 
   const calculateSha256 = async (blob: Blob): Promise<string> => {
@@ -300,6 +434,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       });
 
       triggerHaptic('success');
+      clearHoldDraft(reservation.id);
       if (typeof window !== 'undefined' && window.Telegram?.WebApp?.disableClosingConfirmation) {
         window.Telegram.WebApp.disableClosingConfirmation();
       }
@@ -330,6 +465,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     setCancelError(null);
     try {
       await api.cancelReservation(reservation.id);
+      clearHoldDraft(reservation.id);
       if (typeof window !== 'undefined' && window.Telegram?.WebApp?.disableClosingConfirmation) {
         window.Telegram.WebApp.disableClosingConfirmation();
       }
