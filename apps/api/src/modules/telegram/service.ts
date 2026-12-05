@@ -6,6 +6,7 @@ import { getTelegramClient, TelegramApiError } from './client.js';
 import {
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
+  refreshPlatformSettingsFromStore,
   normalizeTelegramChannelTarget,
   updatePlatformSettingsState,
 } from '../platform/settings.js';
@@ -1342,8 +1343,13 @@ export async function updateChannelProgressPost(
   error?: string;
   messagesSent?: number;
 }> {
-  // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache in serverless/worker contexts
-  await ensurePlatformSettingsLoaded();
+  // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache;
+  // force-sync reads directly from Postgres so saved Settings take effect immediately across all workers/instances
+  if (options?.force) {
+    await refreshPlatformSettingsFromStore();
+  } else {
+    await ensurePlatformSettingsLoaded();
+  }
 
   const rawConfigured = getPlatformTelegramChannelId();
   const { target: normalizedChannelId, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
@@ -1512,6 +1518,27 @@ export async function updateChannelProgressPost(
   };
 
   try {
+    // Check that the bot is actually an Administrator in the configured group/channel before posting
+    if (options?.force && typeof client.getMe === 'function' && typeof client.getChatMember === 'function') {
+      try {
+        const bot = await client.getMe();
+        const member = await client.getChatMember(activeTargetChat, bot.id);
+        const isAdmin = member?.status === 'administrator' || member?.status === 'creator';
+        if (!isAdmin) {
+          return {
+            success: false,
+            channelConfigured: true,
+            error: `Bot @${bot.username || bot.first_name} is not an Administrator in "${activeTargetChat}". Make the bot an Admin in Telegram first.`,
+          };
+        }
+      } catch (memberErr: unknown) {
+        const mErrMsg = memberErr instanceof Error ? memberErr.message : String(memberErr);
+        if (mErrMsg.includes('chat not found') || mErrMsg.includes('bot is not a member') || mErrMsg.includes('Forbidden')) {
+          throw memberErr;
+        }
+      }
+    }
+
     try {
       await sendChunkedAutopost(activeTargetChat);
     } catch (err: unknown) {

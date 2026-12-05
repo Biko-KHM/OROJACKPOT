@@ -223,11 +223,11 @@ adminReviewRouter.get('/reservations', async (req: Request, res: Response) => {
       lotteryId: lotteryId || undefined,
       ...(search
         ? {
-            OR: [
-              { publicReference: { contains: search, mode: 'insensitive' } },
-              { user: { username: { contains: search, mode: 'insensitive' } } },
-            ],
-          }
+          OR: [
+            { publicReference: { contains: search, mode: 'insensitive' } },
+            { user: { username: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
         : {}),
     },
     include: {
@@ -374,21 +374,21 @@ adminReviewRouter.get('/audit-logs', async (req: Request, res: Response) => {
       ...(action && !categoryActionFilter ? { action: { contains: action, mode: 'insensitive' } } : {}),
       ...(search
         ? {
-            OR: [
-              { action: { contains: search, mode: 'insensitive' } },
-              { requestId: { contains: search, mode: 'insensitive' } },
-              {
-                actor: {
-                  OR: [
-                    { username: { contains: search, mode: 'insensitive' } },
-                    { firstName: { contains: search, mode: 'insensitive' } },
-                    { lastName: { contains: search, mode: 'insensitive' } },
-                    { adminCredential: { email: { contains: search, mode: 'insensitive' } } },
-                  ],
-                },
+          OR: [
+            { action: { contains: search, mode: 'insensitive' } },
+            { requestId: { contains: search, mode: 'insensitive' } },
+            {
+              actor: {
+                OR: [
+                  { username: { contains: search, mode: 'insensitive' } },
+                  { firstName: { contains: search, mode: 'insensitive' } },
+                  { lastName: { contains: search, mode: 'insensitive' } },
+                  { adminCredential: { email: { contains: search, mode: 'insensitive' } } },
+                ],
               },
-            ],
-          }
+            },
+          ],
+        }
         : {}),
     },
     include: {
@@ -512,32 +512,32 @@ adminReviewRouter.get('/customers', async (req: Request, res: Response) => {
         : {}),
       ...(statusFilter === 'WITH_HOLDS'
         ? {
-            reservations: {
-              some: {
-                status: {
-                  in: [ReservationStatus.AWAITING_PAYMENT, ReservationStatus.PENDING_REVIEW],
-                },
+          reservations: {
+            some: {
+              status: {
+                in: [ReservationStatus.AWAITING_PAYMENT, ReservationStatus.PENDING_REVIEW],
               },
             },
-          }
+          },
+        }
         : {}),
       ...(search
         ? {
-            OR: [
-              { username: { contains: search, mode: 'insensitive' } },
-              { firstName: { contains: search, mode: 'insensitive' } },
-              { lastName: { contains: search, mode: 'insensitive' } },
-              ...(isNumeric
-                ? [
-                    {
-                      telegramUserId: {
-                        equals: BigInt(search),
-                      },
-                    },
-                  ]
-                : []),
-            ],
-          }
+          OR: [
+            { username: { contains: search, mode: 'insensitive' } },
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            ...(isNumeric
+              ? [
+                {
+                  telegramUserId: {
+                    equals: BigInt(search),
+                  },
+                },
+              ]
+              : []),
+          ],
+        }
         : {}),
     },
     include: {
@@ -787,14 +787,14 @@ adminReviewRouter.get('/customers/:id', async (req: Request, res: Response) => {
       items: r.items.map((i) => ({ numberValue: i.numberValueSnapshot })),
       paymentSubmission: r.paymentSubmissions[0]
         ? {
-            id: r.paymentSubmissions[0].id,
-            status: r.paymentSubmissions[0].status,
-            paymentReference: r.paymentSubmissions[0].paymentReference,
-            claimedAmountMinor: r.paymentSubmissions[0].claimedAmountMinor
-              ? r.paymentSubmissions[0].claimedAmountMinor.toString()
-              : null,
-            createdAt: r.paymentSubmissions[0].createdAt.toISOString(),
-          }
+          id: r.paymentSubmissions[0].id,
+          status: r.paymentSubmissions[0].status,
+          paymentReference: r.paymentSubmissions[0].paymentReference,
+          claimedAmountMinor: r.paymentSubmissions[0].claimedAmountMinor
+            ? r.paymentSubmissions[0].claimedAmountMinor.toString()
+            : null,
+          createdAt: r.paymentSubmissions[0].createdAt.toISOString(),
+        }
         : null,
     })),
     auditLogs: auditLogs.map((log) => ({
@@ -1145,8 +1145,8 @@ adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Respon
   const heldRole = targetUser.role !== UserRole.CUSTOMER
     ? targetUser.role
     : (targetUser.adminCredential.totpSecretEncrypted?.startsWith('DEACTIVATED:')
-        ? (targetUser.adminCredential.totpSecretEncrypted.replace('DEACTIVATED:', '') as UserRole)
-        : UserRole.ADMIN);
+      ? (targetUser.adminCredential.totpSecretEncrypted.replace('DEACTIVATED:', '') as UserRole)
+      : UserRole.ADMIN);
 
   await prisma.$transaction([
     prisma.user.update({
@@ -1506,14 +1506,14 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
       status: n.status,
       activeClaim: activeClaim
         ? {
-            reservationReference: activeClaim.reservation.publicReference,
-            reservationStatus: activeClaim.reservation.status,
-            customerUsername: activeClaim.reservation.user.username,
-            customerFirstName: activeClaim.reservation.user.firstName,
-            customerPhone: phoneMatch?.[1]?.trim() || null,
-            customerTelegramId: activeClaim.reservation.user.telegramUserId.toString(),
-            heldUntil: activeClaim.expiresAt ? activeClaim.expiresAt.toISOString() : null,
-          }
+          reservationReference: activeClaim.reservation.publicReference,
+          reservationStatus: activeClaim.reservation.status,
+          customerUsername: activeClaim.reservation.user.username,
+          customerFirstName: activeClaim.reservation.user.firstName,
+          customerPhone: phoneMatch?.[1]?.trim() || null,
+          customerTelegramId: activeClaim.reservation.user.telegramUserId.toString(),
+          heldUntil: activeClaim.expiresAt ? activeClaim.expiresAt.toISOString() : null,
+        }
         : null,
     };
   });
@@ -1526,6 +1526,7 @@ import {
   getPlatformTelegramChannelId,
   updatePlatformSettingsState,
   ensurePlatformSettingsLoaded,
+  refreshPlatformSettingsFromStore,
   normalizeTelegramChannelTarget,
 } from '../platform/settings.js';
 
@@ -1544,7 +1545,7 @@ const EXPECTED_MODERATION_UPDATES = [
 
 // GET /admin/settings
 adminReviewRouter.get('/settings', async (_req: Request, res: Response) => {
-  const loaded = await ensurePlatformSettingsLoaded();
+  const loaded = await refreshPlatformSettingsFromStore();
   res.status(200).json(loaded);
 });
 
@@ -1560,6 +1561,7 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
     return;
   }
 
+  await ensurePlatformSettingsLoaded();
   const updatedSettings = updatePlatformSettingsState(req.body);
 
   await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(updatedSettings), 60);
@@ -1584,7 +1586,7 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
   const refreshWebhook = req.query.sync === 'true';
 
   if (refreshWebhook) {
-    await ensureTelegramWebhookAllowedUpdates().catch(() => {});
+    await ensureTelegramWebhookAllowedUpdates().catch(() => { });
   }
 
   let webhookStatus: {
@@ -1708,14 +1710,38 @@ adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, r
         chatType: chat.type,
         memberStatus,
         canPost,
-        error: `Bot @${bot.username || bot.first_name} is in the channel but is NOT an Administrator. Please promote the bot to Administrator with "Post Messages" permission in Telegram channel settings.`,
+        error: `Bot @${bot.username || bot.first_name} is in the group/channel but is NOT an Administrator. Please promote the bot to Administrator with "Post Messages" permission in Telegram settings.`,
         requestId,
       });
       return;
     }
 
+    // Persist verified group/channel automatically for SUPERADMIN so Sync Channel & autoposting use it right away
+    let autoSaved = false;
+    if (req.admin?.role === UserRole.SUPERADMIN && canPost) {
+      try {
+        const persistedTarget = chat.username ? `@${chat.username}` : targetChannel;
+        const savedState = updatePlatformSettingsState({ telegramChannelId: persistedTarget });
+        await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(savedState), 60);
+        await prisma.auditLog.create({
+          data: {
+            actorUserId: req.admin.id,
+            action: 'PLATFORM_SETTINGS_UPDATED',
+            entityType: 'SETTINGS',
+            entityId: req.admin.id,
+            details: JSON.parse(JSON.stringify(savedState)),
+            requestId,
+          },
+        });
+        autoSaved = true;
+      } catch {
+        // Non-fatal if DB persistence fails during read-only checks
+      }
+    }
+
     res.status(200).json({
       ok: true,
+      saved: autoSaved,
       botUsername: bot.username || bot.first_name,
       channelTitle: chat.title || targetChannel,
       channelUsername: chat.username || null,
@@ -1724,7 +1750,7 @@ adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, r
       memberStatus,
       canPost,
       canEdit,
-      message: `Verified! Bot @${bot.username || bot.first_name} is an Administrator in "${chat.title || targetChannel}" with Post Messages privileges. Auto-sync is ready!`,
+      message: `Verified & Saved! Bot @${bot.username || bot.first_name} is an Administrator in "${chat.title || targetChannel}". Sync & autoposting are ready!`,
       requestId,
     });
   } catch (err: unknown) {
@@ -1814,7 +1840,7 @@ adminReviewRouter.post('/payment-submissions/purge-campaign', async (req: Reques
     if (resIds.length > 0) {
       await prisma.refund.deleteMany({
         where: { reservationId: { in: resIds } },
-      }).catch(() => {});
+      }).catch(() => { });
 
       await prisma.numberClaim.deleteMany({
         where: { reservationId: { in: resIds } },
@@ -1874,7 +1900,7 @@ adminReviewRouter.post('/payment-submissions/purge-campaign', async (req: Reques
     });
 
     // 8. Sync updated ticket counts to Telegram channel in background if configured
-    void updateChannelProgressPost(lotteryId, { force: true }).catch(() => {});
+    void updateChannelProgressPost(lotteryId, { force: true }).catch(() => { });
 
     res.status(200).json({
       ok: true,

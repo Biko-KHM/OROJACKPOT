@@ -101,7 +101,10 @@ export async function runAuditRetentionCycle(): Promise<void> {
   try {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const result = await prisma.auditLog.deleteMany({
-      where: { createdAt: { lt: sevenDaysAgo } },
+      where: {
+        createdAt: { lt: sevenDaysAgo },
+        action: { not: 'PLATFORM_SETTINGS_UPDATED' },
+      },
     });
     if (result.count > 0) {
       logger.info(
@@ -159,7 +162,7 @@ export function startWorker(): () => void {
   void runHoldExpiryCycle();
   void runOutboxCycle();
   void runAuditRetentionCycle();
-  void cleanupExpiredChannelPosts().catch(() => {});
+  void cleanupExpiredChannelPosts().catch(() => { });
 
   return () => {
     clearInterval(holdExpiryTimer);

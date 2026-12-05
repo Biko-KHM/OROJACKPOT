@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   auditLogFindFirst: vi.fn(),
+  auditLogFindMany: vi.fn(),
   lotteryFindUnique: vi.fn(),
   lotteryNumberCount: vi.fn(),
   reservationItemFindMany: vi.fn(),
@@ -9,13 +10,18 @@ const mocks = vi.hoisted(() => ({
   channelPostCreate: vi.fn(),
   channelPostDelete: vi.fn(),
   sendMessage: vi.fn(),
+  getMe: vi.fn(),
+  getChatMember: vi.fn(),
   deleteMessage: vi.fn(),
   deleteMessageWithResult: vi.fn(),
 }));
 
 vi.mock('../src/db/index.js', () => ({
   prisma: {
-    auditLog: { findFirst: mocks.auditLogFindFirst },
+    auditLog: {
+      findFirst: mocks.auditLogFindFirst,
+      findMany: mocks.auditLogFindMany,
+    },
     lottery: { findUnique: mocks.lotteryFindUnique },
     lotteryNumber: { count: mocks.lotteryNumberCount },
     reservationItem: { findMany: mocks.reservationItemFindMany },
@@ -63,6 +69,8 @@ import {
 describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () => {
   const mockClient: Partial<ITelegramClient> = {
     sendMessage: mocks.sendMessage,
+    getMe: mocks.getMe,
+    getChatMember: mocks.getChatMember,
     deleteMessage: mocks.deleteMessage,
     deleteMessageWithResult: mocks.deleteMessageWithResult,
   };
@@ -72,8 +80,15 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     setTelegramClient(mockClient as ITelegramClient);
     updatePlatformSettingsState({ telegramChannelId: '' });
     mocks.auditLogFindFirst.mockResolvedValue({
-      details: { telegramChannelId: '-1001987654321' },
+      details: { telegramChannelId: '@abera_ekub_group' },
     });
+    mocks.auditLogFindMany.mockResolvedValue([
+      {
+        details: { telegramChannelId: '@abera_ekub_group' },
+      },
+    ]);
+    mocks.getMe.mockResolvedValue({ id: 999, is_bot: true, first_name: 'EkubBot', username: 'abera_bot' });
+    mocks.getChatMember.mockResolvedValue({ status: 'administrator' });
     mocks.channelPostFindMany.mockResolvedValue([]);
     mocks.channelPostCreate.mockImplementation(async ({ data }: any) => ({ id: 'cp-new', ...data }));
     mocks.channelPostDelete.mockResolvedValue({});
@@ -147,7 +162,7 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
 
     const [chatId, messageHtml] = mocks.sendMessage.mock.calls[0]!;
-    expect(chatId).toBe('-1001987654321');
+    expect(chatId).toBe('@abera_ekub_group');
     expect(messageHtml).toContain('Remaining Tickets:');
     expect(messageHtml).toContain('98');
     expect(messageHtml).toContain('Sold Tickets:');
@@ -221,5 +236,38 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(res.deletedCount).toBe(1);
     expect(mocks.deleteMessageWithResult).toHaveBeenCalledWith('-1001987654321', 501);
     expect(mocks.channelPostDelete).toHaveBeenCalledWith({ where: { id: 'cp-expired-1' } });
+  });
+
+  it('reads configured @username from DB on Sync Channel, verifies bot Admin role, and blocks non-admin cleanly', async () => {
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@abera_group_live' } },
+    ]);
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-admin-check',
+      slug: 'house-round',
+      title: 'House Round',
+      prizeDescription: 'House Prize',
+      ticketPriceMinor: 20000n,
+      numberStart: 1,
+      numberEnd: 100,
+      status: 'OPEN',
+    });
+    mocks.lotteryNumberCount.mockResolvedValue(0);
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+
+    // 1. Not an admin yet -> returns clear actionable error and does not post
+    mocks.getChatMember.mockResolvedValueOnce({ status: 'member' });
+    const nonAdminRes = await updateChannelProgressPost('lot-admin-check', { force: true });
+    expect(nonAdminRes.success).toBe(false);
+    expect(nonAdminRes.channelConfigured).toBe(true);
+    expect(nonAdminRes.error).toContain('not an Administrator');
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    // 2. Promoted to Administrator -> posts directly to @abera_group_live
+    mocks.getChatMember.mockResolvedValueOnce({ status: 'administrator' });
+    mocks.sendMessage.mockResolvedValueOnce({ message_id: 999, chat: { id: -100555666777 } });
+    const adminRes = await updateChannelProgressPost('lot-admin-check', { force: true });
+    expect(adminRes.success).toBe(true);
+    expect(mocks.sendMessage).toHaveBeenCalledWith('@abera_group_live', expect.any(String), expect.any(Object));
   });
 });

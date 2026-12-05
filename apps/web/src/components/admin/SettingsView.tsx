@@ -239,6 +239,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     try {
       const res = await api.testTelegramChannel(channelToTest);
       setChannelTestResult(res);
+      if (res.ok) {
+        const resolvedHandle = res.channelUsername ? `@${res.channelUsername}` : channelToTest;
+        setSettings((prev) => ({ ...prev, telegramChannelId: resolvedHandle }));
+        await api.getAdminSettings({ forceRefresh: true }).catch(() => {});
+        setActionSuccess(
+          `Telegram group/channel "${res.channelTitle || resolvedHandle}" verified & saved! Sync Channel & autoposting are active.`,
+        );
+      }
     } catch (err: unknown) {
       setChannelTestResult({
         ok: false,

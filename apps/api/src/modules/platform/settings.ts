@@ -45,6 +45,11 @@ export function normalizeTelegramChannelTarget(raw?: string | null): {
     return { target: '', isInviteLink: false };
   }
 
+  // Never allow unit-test placeholder ID to leak into non-test environments
+  if (trimmed === '-1001234567890' && config.NODE_ENV !== 'test') {
+    return { target: '', isInviteLink: false };
+  }
+
   // Handle full t.me / telegram.me links cleanly
   const linkMatch = trimmed.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(.+)$/i);
   if (linkMatch && linkMatch[1]) {
@@ -133,11 +138,18 @@ async function syncSettingsFromBackingStore(): Promise<void> {
   const startVersion = settingsMutationVersion;
   try {
     // Postgres auditLog is the durable source of truth so stale Redis keys never win
-    const latestAudit = await prisma.auditLog.findFirst({
+    const recentAudits = await prisma.auditLog.findMany({
       where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
       orderBy: { createdAt: 'desc' },
+      take: 20,
     });
     if (settingsMutationVersion !== startVersion) return;
+
+    const latestAudit =
+      recentAudits.find((row) => {
+        const d = row.details as Partial<PlatformSettingsState> | null;
+        return d && (config.NODE_ENV === 'test' || d.telegramChannelId !== '-1001234567890');
+      }) || recentAudits[0];
 
     if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
       applySettingsSnapshot(latestAudit.details as Partial<PlatformSettingsState>);
