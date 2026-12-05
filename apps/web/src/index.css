@@ -354,7 +354,7 @@ code, kbd, samp, pre, .font-mono {
 }
 
 .pb-safe-dock {
-  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 4.75rem), 5.25rem);
+  padding-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 6.5rem), 7rem);
 }
 
 /* Remove 300ms double-tap delay and tap-highlight flash on mobile & WebView browsers */

@@ -823,20 +823,26 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(logoImgs.some((src) => src === '/logoah-128.png')).toBe(true);
     expect(logoImgs.some((src) => src === '/ablogo.png' || src === '/ablogo-128.png')).toBe(false);
 
+    // Header button displays AO (not OM) for Afaan Oromoo
+    const aoBtn = screen.getByRole('button', { name: /Select Afaan Oromoo/i });
+    expect(aoBtn).toHaveTextContent('AO');
+
     // Navigate to About tab
     fireEvent.click(screen.getByRole('button', { name: /About/i }));
 
-    // English About content + @Milk2992 support link
+    // English About content: support username is hidden on page, Contact button links to Telegram account
     expect(await screen.findByText('How it works')).toBeInTheDocument();
     expect(screen.getByText(/Need help\?/i)).toBeInTheDocument();
-    const supportLink = screen.getByRole('link', { name: /@Milk2992/i });
+    expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
+    const supportLink = screen.getByRole('link', { name: /^Contact$/i });
     expect(supportLink).toHaveAttribute('href', 'https://t.me/Milk2992');
 
-    // Switch language to Afaan Oromoo (OM)
-    fireEvent.click(screen.getByRole('button', { name: /Select Afaan Oromoo/i }));
+    // Switch language to Afaan Oromoo (AO)
+    fireEvent.click(aoBtn);
     expect(await screen.findByText('Akkaataa Itti Hojjetu')).toBeInTheDocument();
     expect(screen.getByText(/Gargaarsa barbaadduu\?/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Quunnamaa @Milk2992/i })).toHaveAttribute('href', 'https://t.me/Milk2992');
+    expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Quunnamaa$/i })).toHaveAttribute('href', 'https://t.me/Milk2992');
 
     // Switch back to English cleanly
     fireEvent.click(screen.getByRole('button', { name: /Select English/i }));

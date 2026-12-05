@@ -85,7 +85,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, onOpenA
               }`}
               aria-label="Select Afaan Oromoo"
             >
-              OM
+              AO
             </button>
             <button
               onClick={() => handleSelectLanguage('am')}

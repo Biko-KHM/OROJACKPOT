@@ -5,8 +5,35 @@ import { useLanguage } from '../context/LanguageContext.js';
 export const AboutView: React.FC = () => {
   const { t } = useLanguage();
 
+  const handleContactSupport = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const supportUrl = 'https://t.me/Milk2992';
+    try {
+      const tg = (
+        window as unknown as {
+          Telegram?: {
+            WebApp?: {
+              openTelegramLink?: (url: string) => void;
+              openLink?: (url: string) => void;
+            };
+          };
+        }
+      )?.Telegram?.WebApp;
+      if (tg?.openTelegramLink) {
+        e.preventDefault();
+        tg.openTelegramLink(supportUrl);
+        return;
+      }
+      if (tg?.openLink) {
+        e.preventDefault();
+        tg.openLink(supportUrl);
+      }
+    } catch {
+      // fallback to default anchor navigation
+    }
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="max-w-2xl mx-auto px-3 sm:px-4 py-3 sm:py-5 space-y-4 pb-safe-dock">
       {/* Main Info Card */}
       <div className="fulus-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-3.5">
@@ -75,6 +102,7 @@ export const AboutView: React.FC = () => {
           href="https://t.me/Milk2992"
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleContactSupport}
           className="fulus-btn-primary shrink-0 px-3.5 py-2 text-xs font-bold"
         >
           {t('aboutContactBtn')}
