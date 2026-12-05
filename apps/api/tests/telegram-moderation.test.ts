@@ -13,6 +13,8 @@ import {
   clearModerationCache,
   containsLink,
   ensureTelegramWebhookAllowedUpdates,
+  ensureTelegramMenuButton,
+  getCleanMiniAppUrl,
   getTelegramModerationDiagnostics,
   clearTelegramModerationDiagnostics,
 } from '../src/modules/telegram/service.js';
@@ -35,6 +37,8 @@ class MockModerationTelegramClient implements ITelegramClient {
   public nextDeleteError: string | null = null;
   public webhookInfo: { url?: string; allowed_updates?: string[] } = {};
   public setWebhookCalls: Array<{ url: string; allowed_updates?: string[] }> = [];
+  public chatMenuButton: { type: string; text?: string; web_app?: { url: string } } = { type: 'default' };
+  public setChatMenuButtonCalls: Array<{ type: 'web_app'; text: string; web_app: { url: string } }> = [];
 
   async sendMessage(chatId: string | number | bigint, text: string) {
     return { message_id: 1, chat: { id: chatId.toString() }, text };
@@ -103,6 +107,14 @@ class MockModerationTelegramClient implements ITelegramClient {
     this.setWebhookCalls.push({ url, allowed_updates: options?.allowed_updates });
     return true;
   }
+  async getChatMenuButton() {
+    return this.chatMenuButton;
+  }
+  async setChatMenuButton(menuButton: { type: 'web_app'; text: string; web_app: { url: string } }) {
+    this.setChatMenuButtonCalls.push(menuButton);
+    this.chatMenuButton = menuButton;
+    return true;
+  }
 
   reset() {
     this.deletedMessages = [];
@@ -112,6 +124,8 @@ class MockModerationTelegramClient implements ITelegramClient {
     this.nextDeleteError = null;
     this.webhookInfo = {};
     this.setWebhookCalls = [];
+    this.chatMenuButton = { type: 'default' };
+    this.setChatMenuButtonCalls = [];
   }
 }
 
@@ -766,5 +780,37 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
     const cachedRaw = await cache.get<string>(CACHE_KEYS.PLATFORM_SETTINGS);
     const parsed = typeof cachedRaw === 'string' ? JSON.parse(cachedRaw) : cachedRaw;
     expect(parsed.autoDeleteJoinLeave).toBe(true);
+  });
+
+  it('9. getCleanMiniAppUrl skips web.telegram.org and stale Vercel preview hashes', () => {
+    const prevCors = config.CORS_ORIGIN;
+    const prevMiniApp = process.env.MINI_APP_URL;
+    delete process.env.MINI_APP_URL;
+
+    (config as { CORS_ORIGIN: string }).CORS_ORIGIN =
+      'https://web.telegram.org,https://orojackpot-git-main-team.vercel.app,https://orojackpot.vercel.app';
+    expect(getCleanMiniAppUrl('?lottery=test')).toBe('https://orojackpot.vercel.app/?lottery=test');
+
+    (config as { CORS_ORIGIN: string }).CORS_ORIGIN = 'http://localhost:5173,https://web.telegram.org';
+    expect(getCleanMiniAppUrl()).toBe('https://orojackpot.vercel.app');
+
+    (config as { CORS_ORIGIN: string }).CORS_ORIGIN = prevCors;
+    if (prevMiniApp !== undefined) process.env.MINI_APP_URL = prevMiniApp;
+  });
+
+  it('10. ensureTelegramMenuButton repairs stale Vercel preview menu button URLs on startup', async () => {
+    const prevToken = config.TELEGRAM_BOT_TOKEN;
+    (config as { TELEGRAM_BOT_TOKEN: string }).TELEGRAM_BOT_TOKEN = '123456:real-bot-token';
+    mockTelegram.chatMenuButton = {
+      type: 'web_app',
+      text: 'Open App',
+      web_app: { url: 'https://orojackpot-9ab12cd34-team.vercel.app' },
+    };
+
+    await ensureTelegramMenuButton();
+
+    expect(mockTelegram.setChatMenuButtonCalls).toHaveLength(1);
+    expect(mockTelegram.setChatMenuButtonCalls[0]?.web_app.url).toBe(getCleanMiniAppUrl());
+    (config as { TELEGRAM_BOT_TOKEN: string }).TELEGRAM_BOT_TOKEN = prevToken;
   });
 });

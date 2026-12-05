@@ -1216,7 +1216,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       {/* Create Campaign Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-[560px] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden">
+          <div className="w-full max-w-[560px] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] max-h-[90dvh] overflow-hidden">
             <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 text-white font-extrabold text-sm">
                 <Layers className="w-4 h-4 text-emerald-400" />
@@ -1674,7 +1674,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       {/* Edit Campaign Modal */}
       {editingLottery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-[560px] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden">
+          <div className="w-full max-w-[560px] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] max-h-[90dvh] overflow-hidden">
             <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 text-white font-extrabold text-sm">
                 <Edit3 className="w-4 h-4 text-amber-400" />
@@ -1935,7 +1935,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       {/* Manual Draw Modal */}
       {manualDrawLottery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] max-h-[92dvh] overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900/90">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
@@ -2130,7 +2130,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       {/* Upload / Replace Draw Video Modal */}
       {uploadVideoLottery && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] max-h-[90dvh] overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900/90">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center">

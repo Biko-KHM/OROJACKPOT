@@ -578,4 +578,38 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     nativeConfirmSpy.mockRestore();
   });
+
+  it('8. Cross-device resilience: renders cleanly even when browser storage throws SecurityError', async () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked by strict privacy WebView', 'SecurityError');
+    });
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked by strict privacy WebView', 'SecurityError');
+    });
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaign],
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({}),
+      } as Response);
+    });
+
+    try {
+      render(<App />);
+      const titles = await screen.findAllByText(/Abera Hailu House Equb/i);
+      expect(titles.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      getItemSpy.mockRestore();
+      setItemSpy.mockRestore();
+    }
+  });
 });

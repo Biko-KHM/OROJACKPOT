@@ -36,6 +36,8 @@ export default defineConfig({
     },
   },
   build: {
+    target: ['es2018', 'chrome66', 'safari12', 'ios12'],
+    cssTarget: ['chrome66', 'safari12'],
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { CustomerUser } from '../types/index.js';
 import { api, getStoredToken, clearStoredToken } from '../api/client.js';
+import { safeLocalStorage } from '../utils/safeStorage.js';
 
 interface TelegramWebAppUser {
   id: number;
@@ -60,7 +61,7 @@ const getInitialOptimisticUser = (): CustomerUser | null => {
 
   // 1. Try authoritative cached user profile from previous session
   try {
-    const raw = localStorage.getItem(CACHED_USER_KEY);
+    const raw = safeLocalStorage.getItem(CACHED_USER_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && (parsed.id || parsed.telegramUserId)) {
@@ -108,13 +109,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     async function initAuth() {
-      if (webApp) {
-        webApp.ready();
-        webApp.expand();
+    if (webApp) {
+        try {
+          webApp.ready();
+          webApp.expand();
 
-        // Prevent accidental gesture dismiss while scrolling through lottery numbers
-        if ('isVerticalSwipesEnabled' in webApp) {
-          (webApp as any).isVerticalSwipesEnabled = false;
+          // Prevent accidental gesture dismiss while scrolling through lottery numbers
+          if ('isVerticalSwipesEnabled' in webApp) {
+            (webApp as unknown as { isVerticalSwipesEnabled?: boolean }).isVerticalSwipesEnabled = false;
+          }
+        } catch {
+          // ignore on restricted older WebViews
         }
 
         // Synchronize dark header and background colors with FulusApp theme
@@ -140,11 +145,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         try {
           const authResult = await api.authWithTelegram(initData);
           setUser(authResult.user);
-          try {
-            localStorage.setItem(CACHED_USER_KEY, JSON.stringify(authResult.user));
-          } catch {
-            // ignore
-          }
+          safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(authResult.user));
           setIsLoading(false);
           return;
         } catch (err) {
@@ -159,11 +160,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const userData = await api.getMe();
           if (userData && userData.id) {
             setUser(userData);
-            try {
-              localStorage.setItem(CACHED_USER_KEY, JSON.stringify(userData));
-            } catch {
-              // ignore
-            }
+            safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(userData));
             setIsLoading(false);
             return;
           }
@@ -180,11 +177,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const result = await api.authWithTelegram(mockInitData).catch(() => null);
           if (result) {
             setUser(result.user);
-            try {
-              localStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
-            } catch {
-              // ignore
-            }
+            safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
           }
         } catch {
           // ignore
@@ -206,11 +199,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const result = await api.authWithTelegram(mockInitData).catch(() => null);
       if (result) {
         setUser(result.user);
-        try {
-          localStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
-        } catch {
-          // ignore
-        }
+        safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
       } else {
         // Fallback local state if API is offline
         const demoUser: CustomerUser = {
@@ -221,11 +210,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           role: 'CUSTOMER',
         };
         setUser(demoUser);
-        try {
-          localStorage.setItem(CACHED_USER_KEY, JSON.stringify(demoUser));
-        } catch {
-          // ignore
-        }
+        safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(demoUser));
       }
     } finally {
       setIsLoading(false);
@@ -234,11 +219,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = () => {
     clearStoredToken();
-    try {
-      localStorage.removeItem(CACHED_USER_KEY);
-    } catch {
-      // ignore
-    }
+    safeLocalStorage.removeItem(CACHED_USER_KEY);
     setUser(null);
   };
 

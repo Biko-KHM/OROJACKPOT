@@ -281,9 +281,9 @@ async function deleteMessageReliably(
     const result = client.deleteMessageWithResult
       ? await client.deleteMessageWithResult(chatId, messageId)
       : await client.deleteMessage(chatId, messageId).then((ok) => ({
-          ok: Boolean(ok),
-          error: ok ? undefined : 'deleteMessage returned false',
-        }));
+        ok: Boolean(ok),
+        error: ok ? undefined : 'deleteMessage returned false',
+      }));
 
     if (result.ok) {
       return { ok: true, attempts: i + 1 };
@@ -297,6 +297,58 @@ async function deleteMessageReliably(
   return { ok: false, attempts: delaysMs.length, lastError };
 }
 
+function isStaleOrPreviewMiniAppUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('mini-tg-app.vercel.app') ||
+    lower.includes('-git-') ||
+    /^https:\/\/[a-z0-9-]+-[a-z0-9]{8,}-[a-z0-9-]+\.vercel\.app(\/|$)/i.test(lower)
+  );
+}
+
+/**
+ * Ensures the Telegram Bot default chat menu button points to the canonical production
+ * Mini App URL rather than a deleted/ephemeral Vercel preview deployment URL.
+ */
+export async function ensureTelegramMenuButton(): Promise<void> {
+  if (!config.TELEGRAM_BOT_TOKEN || config.TELEGRAM_BOT_TOKEN.includes('dummy')) {
+    return;
+  }
+  const client = getTelegramClient();
+  if (!client.getChatMenuButton || !client.setChatMenuButton) {
+    return;
+  }
+  try {
+    const targetUrl = getCleanMiniAppUrl();
+    const current = await client.getChatMenuButton();
+    const currentUrl = current?.web_app?.url?.replace(/\/+$/, '') || '';
+    const hasExplicitMiniAppEnv = Boolean(
+      process.env.MINI_APP_URL || process.env.TELEGRAM_MINI_APP_URL,
+    );
+
+    const needsRepair =
+      (current?.type === 'web_app' &&
+        (!currentUrl ||
+          isStaleOrPreviewMiniAppUrl(currentUrl) ||
+          (hasExplicitMiniAppEnv && currentUrl !== targetUrl))) ||
+      (current?.type === 'default' && hasExplicitMiniAppEnv);
+
+    if (needsRepair) {
+      await client.setChatMenuButton({
+        type: 'web_app',
+        text: current?.text || 'Open App',
+        web_app: { url: targetUrl },
+      });
+      logger.info(
+        { previousUrl: currentUrl || null, targetUrl },
+        '[Telegram] Repaired bot chat menu button URL to canonical production alias',
+      );
+    }
+  } catch (err) {
+    logger.debug({ err }, '[Telegram] Could not verify chat menu button on startup');
+  }
+}
+
 /**
  * Ensures any active Telegram webhook subscribes to edited_message, message,
  * channel_post, chat_member, and callback_query so spam edits & join/leave updates are never dropped.
@@ -306,27 +358,29 @@ export async function ensureTelegramWebhookAllowedUpdates(): Promise<void> {
     return;
   }
   const client = getTelegramClient();
-  if (!client.getWebhookInfo || !client.setWebhook) {
-    return;
-  }
-  try {
-    const info = await client.getWebhookInfo();
-    if (!info?.url) return;
-    const current = Array.isArray(info.allowed_updates) ? info.allowed_updates : [];
-    const missing = REQUIRED_WEBHOOK_UPDATES.filter((u) => !current.includes(u));
-    if (missing.length > 0) {
-      await client.setWebhook(info.url, {
-        allowed_updates: REQUIRED_WEBHOOK_UPDATES,
-        secret_token: config.TELEGRAM_WEBHOOK_SECRET,
-      });
-      logger.info(
-        { url: info.url, addedUpdates: missing },
-        '[Telegram] Updated webhook allowed_updates to receive edited_message & moderation events',
-      );
+  if (client.getWebhookInfo && client.setWebhook) {
+    try {
+      const info = await client.getWebhookInfo();
+      if (info?.url) {
+        const current = Array.isArray(info.allowed_updates) ? info.allowed_updates : [];
+        const missing = REQUIRED_WEBHOOK_UPDATES.filter((u) => !current.includes(u));
+        if (missing.length > 0) {
+          await client.setWebhook(info.url, {
+            allowed_updates: REQUIRED_WEBHOOK_UPDATES,
+            secret_token: config.TELEGRAM_WEBHOOK_SECRET,
+          });
+          logger.info(
+            { url: info.url, addedUpdates: missing },
+            '[Telegram] Updated webhook allowed_updates to receive edited_message & moderation events',
+          );
+        }
+      }
+    } catch (err) {
+      logger.warn({ err }, '[Telegram] Could not verify webhook allowed_updates on startup');
     }
-  } catch (err) {
-    logger.warn({ err }, '[Telegram] Could not verify webhook allowed_updates on startup');
   }
+
+  await ensureTelegramMenuButton();
 }
 
 /**
@@ -363,22 +417,36 @@ export function buildProgressBar(percentage: number, length = 10): string {
   return '🟩'.repeat(filledCount) + '⬜'.repeat(emptyCount);
 }
 
+function isTelegramDomainOrWildcard(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('*') ||
+    lower.includes('web.telegram.org') ||
+    lower.includes('telegram.org') ||
+    lower.includes('telegram.me') ||
+    lower.includes('t.me')
+  );
+}
+
 /**
- * Safely resolves the single clean HTTPS URL for the Telegram Mini App.
- * Handles comma-separated CORS_ORIGIN values and trims trailing slashes.
+ * Safely resolves the single canonical HTTPS URL for the Telegram Mini App.
+ * Ignores Telegram client origins (e.g. web.telegram.org), wildcards, and ephemeral
+ * Vercel preview deployment URLs when a canonical production alias exists.
  */
 export function getCleanMiniAppUrl(path = ''): string {
   const customUrl = process.env.MINI_APP_URL || process.env.TELEGRAM_MINI_APP_URL;
-  let base = 'https://mini-tg-app.vercel.app';
+  let base = 'https://orojackpot.vercel.app';
   if (customUrl && customUrl.startsWith('http')) {
     base = customUrl.trim();
   } else if (config.CORS_ORIGIN) {
-    const list = config.CORS_ORIGIN.split(',').map((s) => s.trim());
-    const httpsOrigin = list.find((s) => s.startsWith('https://'));
-    if (httpsOrigin) {
-      base = httpsOrigin;
-    } else if (list[0] && list[0].startsWith('http')) {
-      base = list[0];
+    const candidates = config.CORS_ORIGIN.split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith('https://') && !isTelegramDomainOrWildcard(s));
+    const canonicalHttps = candidates.find((s) => !isStaleOrPreviewMiniAppUrl(s));
+    if (canonicalHttps) {
+      base = canonicalHttps;
+    } else if (candidates[0]) {
+      base = candidates[0];
     }
   }
   const cleanBase = base.replace(/\/+$/, '');

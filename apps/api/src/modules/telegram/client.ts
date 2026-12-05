@@ -114,6 +114,12 @@ export interface ITelegramClient {
     url: string,
     options?: { secret_token?: string; allowed_updates?: string[] },
   ): Promise<boolean>;
+  getChatMenuButton?(): Promise<{ type: string; text?: string; web_app?: { url: string } }>;
+  setChatMenuButton?(menuButton: {
+    type: 'web_app';
+    text: string;
+    web_app: { url: string };
+  }): Promise<boolean>;
 }
 
 export class DefaultTelegramClient implements ITelegramClient {
@@ -450,6 +456,21 @@ export class DefaultTelegramClient implements ITelegramClient {
       url,
       ...(options?.secret_token ? { secret_token: options.secret_token } : {}),
       ...(options?.allowed_updates ? { allowed_updates: options.allowed_updates } : {}),
+    });
+    return Boolean(res);
+  }
+
+  async getChatMenuButton(): Promise<{ type: string; text?: string; web_app?: { url: string } }> {
+    return this.request<{ type: string; text?: string; web_app?: { url: string } }>('getChatMenuButton', {});
+  }
+
+  async setChatMenuButton(menuButton: {
+    type: 'web_app';
+    text: string;
+    web_app: { url: string };
+  }): Promise<boolean> {
+    const res = await this.request<boolean>('setChatMenuButton', {
+      menu_button: menuButton,
     });
     return Boolean(res);
   }

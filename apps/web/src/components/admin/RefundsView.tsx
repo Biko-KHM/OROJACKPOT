@@ -87,12 +87,12 @@ export const RefundsView: React.FC = () => {
   const pendingCount = refunds.filter((r) => r.status === 'PENDING').length;
   const pendingTotalMinor = refunds
     .filter((r) => r.status === 'PENDING')
-    .reduce((sum, r) => sum + BigInt(r.amountMinor), 0n);
+    .reduce((sum, r) => sum + (Number(r.amountMinor) || 0), 0);
 
   const paidCount = refunds.filter((r) => r.status === 'PAID').length;
   const paidTotalMinor = refunds
     .filter((r) => r.status === 'PAID')
-    .reduce((sum, r) => sum + BigInt(r.amountMinor), 0n);
+    .reduce((sum, r) => sum + (Number(r.amountMinor) || 0), 0);
 
   return (
     <div className="space-y-6">

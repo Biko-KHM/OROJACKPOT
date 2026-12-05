@@ -125,7 +125,7 @@ export const ReservationsView: React.FC = () => {
   };
 
   const formatETB = (minor: string): string => {
-    const num = Number(BigInt(minor)) / 100;
+    const num = (Number(minor) || 0) / 100;
     return `${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
   };
 

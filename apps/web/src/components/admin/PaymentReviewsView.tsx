@@ -270,8 +270,8 @@ export const PaymentReviewsView: React.FC = () => {
   // KPI calculations for filtered set
   const currentTotalAmount = useMemo(() => {
     return filteredSubmissions.reduce(
-      (acc, sub) => acc + BigInt(sub.reservation.totalAmountMinor || '0'),
-      0n
+      (acc, sub) => acc + (Number(sub.reservation.totalAmountMinor || '0') || 0),
+      0
     );
   }, [filteredSubmissions]);
 
@@ -359,7 +359,7 @@ export const PaymentReviewsView: React.FC = () => {
 
   const formatETB = (minor: string | null | undefined): string => {
     if (!minor) return '0.00 ETB';
-    const num = Number(BigInt(minor)) / 100;
+    const num = (Number(minor) || 0) / 100;
     return `${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
   };
 
@@ -935,7 +935,7 @@ export const PaymentReviewsView: React.FC = () => {
       {/* Full Evidence & Decision Modal */}
       {activeReviewItem && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-start justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain pb-32 pt-2 sm:pt-6">
-          <div className="w-full max-w-3xl bg-[#0e131b] border border-[#1a2230] rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden my-auto sm:my-4">
+          <div className="w-full max-w-3xl bg-[#0e131b] border border-[#1a2230] rounded-3xl shadow-2xl flex flex-col max-h-[92vh] max-h-[92dvh] overflow-hidden my-auto sm:my-4">
             {/* Sticky Modal Header with Back to Dashboard button */}
             <div className="sticky top-0 z-30 bg-[#0e131b]/95 backdrop-blur-md p-3.5 sm:p-4 border-b border-[#1a2230] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">

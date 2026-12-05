@@ -29,37 +29,41 @@ import {
   inferImageMimeType,
   readBlobBytesImmediately,
 } from '../utils/imageCompressor.js';
+import { safeLocalStorage, safeSessionStorage } from '../utils/safeStorage.js';
 
 const TOKEN_KEY = 'tg_lottery_token';
 const CSRF_KEY = 'tg_admin_csrf';
 const ADMIN_SESSION_KEY = 'tg_admin_session';
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return safeLocalStorage.getItem(TOKEN_KEY);
 }
 
 export function setStoredToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  safeLocalStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearStoredToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+  safeLocalStorage.removeItem(TOKEN_KEY);
 }
 
 export function getStoredCsrf(): string | null {
-  const stored = sessionStorage.getItem(CSRF_KEY) || localStorage.getItem(CSRF_KEY);
+  const stored = safeSessionStorage.getItem(CSRF_KEY) || safeLocalStorage.getItem(CSRF_KEY);
   if (stored) return stored;
 
   // Resilient fallback for mobile WebViews: Extract csrfToken from active admin session JWT
-  const session = sessionStorage.getItem(ADMIN_SESSION_KEY) || localStorage.getItem(ADMIN_SESSION_KEY) || localStorage.getItem(TOKEN_KEY);
+  const session =
+    safeSessionStorage.getItem(ADMIN_SESSION_KEY) ||
+    safeLocalStorage.getItem(ADMIN_SESSION_KEY) ||
+    safeLocalStorage.getItem(TOKEN_KEY);
   if (session && session.includes('.')) {
     try {
       const parts = session.split('.');
       if (parts[1]) {
         const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
         if (payload?.csrfToken && typeof payload.csrfToken === 'string') {
-          sessionStorage.setItem(CSRF_KEY, payload.csrfToken);
-          localStorage.setItem(CSRF_KEY, payload.csrfToken);
+          safeSessionStorage.setItem(CSRF_KEY, payload.csrfToken);
+          safeLocalStorage.setItem(CSRF_KEY, payload.csrfToken);
           return payload.csrfToken;
         }
       }
@@ -71,31 +75,31 @@ export function getStoredCsrf(): string | null {
 }
 
 export function setStoredCsrf(token: string): void {
-  sessionStorage.setItem(CSRF_KEY, token);
-  localStorage.setItem(CSRF_KEY, token);
+  safeSessionStorage.setItem(CSRF_KEY, token);
+  safeLocalStorage.setItem(CSRF_KEY, token);
 }
 
 export function clearStoredCsrf(): void {
-  sessionStorage.removeItem(CSRF_KEY);
-  localStorage.removeItem(CSRF_KEY);
+  safeSessionStorage.removeItem(CSRF_KEY);
+  safeLocalStorage.removeItem(CSRF_KEY);
 }
 
 export function getStoredAdminSession(): string | null {
   // Support both session-scoped and persistent mobile storage to survive Android WebView pause/resume
-  return sessionStorage.getItem(ADMIN_SESSION_KEY) || localStorage.getItem(ADMIN_SESSION_KEY);
+  return safeSessionStorage.getItem(ADMIN_SESSION_KEY) || safeLocalStorage.getItem(ADMIN_SESSION_KEY);
 }
 
 export function setStoredAdminSession(token: string): void {
-  sessionStorage.setItem(ADMIN_SESSION_KEY, token);
+  safeSessionStorage.setItem(ADMIN_SESSION_KEY, token);
   try {
-    localStorage.setItem(ADMIN_SESSION_KEY, token);
+    safeLocalStorage.setItem(ADMIN_SESSION_KEY, token);
     if (token && token.includes('.')) {
       const parts = token.split('.');
       if (parts[1]) {
         const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
         if (payload?.csrfToken && typeof payload.csrfToken === 'string') {
-          sessionStorage.setItem(CSRF_KEY, payload.csrfToken);
-          localStorage.setItem(CSRF_KEY, payload.csrfToken);
+          safeSessionStorage.setItem(CSRF_KEY, payload.csrfToken);
+          safeLocalStorage.setItem(CSRF_KEY, payload.csrfToken);
         }
       }
     }
@@ -105,12 +109,8 @@ export function setStoredAdminSession(token: string): void {
 }
 
 export function clearStoredAdminSession(): void {
-  sessionStorage.removeItem(ADMIN_SESSION_KEY);
-  try {
-    localStorage.removeItem(ADMIN_SESSION_KEY);
-  } catch {
-    // ignore
-  }
+  safeSessionStorage.removeItem(ADMIN_SESSION_KEY);
+  safeLocalStorage.removeItem(ADMIN_SESSION_KEY);
 }
 
 export class ApiError extends Error {
@@ -168,26 +168,35 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const targetUrl = resolveUrl(endpoint);
-  let response: Response;
-  try {
-    response = await fetch(targetUrl, {
-      credentials: 'include',
-      ...options,
-      headers,
-    });
-  } catch (fetchErr: any) {
-    // If Render backend is waking from hibernation, give it 1.5s and retry once
-    const isNetworkGlitch =
-      fetchErr instanceof TypeError ||
-      fetchErr?.message?.includes('Failed to fetch') ||
-      fetchErr?.message?.includes('NetworkError');
-    if (isNetworkGlitch) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      response = await fetch(targetUrl, {
+  const executeFetch = async (): Promise<Response> => {
+    const canAbort = typeof AbortController !== 'undefined' && !options.signal;
+    const controller = canAbort ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
+    try {
+      return await fetch(targetUrl, {
         credentials: 'include',
         ...options,
+        ...(controller ? { signal: controller.signal } : {}),
         headers,
       });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  };
+
+  let response: Response;
+  try {
+    response = await executeFetch();
+  } catch (fetchErr: any) {
+    // If Render backend is waking from hibernation or mobile radio blipped, wait 1.5s and retry once
+    const isNetworkGlitch =
+      fetchErr instanceof TypeError ||
+      fetchErr?.name === 'AbortError' ||
+      fetchErr?.message?.includes('Failed to fetch') ||
+      fetchErr?.message?.includes('NetworkError');
+    if (isNetworkGlitch && !options.signal?.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      response = await executeFetch();
     } else {
       throw fetchErr;
     }

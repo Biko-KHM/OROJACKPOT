@@ -187,7 +187,7 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] max-w-4xl mx-auto bg-[#080b10] text-slate-100 select-none pb-safe">
+    <div className="flex flex-col h-screen h-[100dvh] max-w-4xl mx-auto bg-[#080b10] text-slate-100 select-none pb-safe">
       {/* Top Bar with Campaign Info & Back */}
       <div className="p-2.5 sm:p-3.5 bg-[#0e131b]/95 border-b border-[#1a2230] flex items-center justify-between gap-2.5 shrink-0 backdrop-blur-xl">
         <button

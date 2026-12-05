@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { translations, Language } from '../translations/index.js';
+import { safeLocalStorage } from '../utils/safeStorage.js';
 
 interface LanguageContextType {
   language: Language;
@@ -11,7 +12,7 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('tg_lottery_lang');
+    const saved = safeLocalStorage.getItem('tg_lottery_lang');
     if (saved === 'om' || saved === 'am' || saved === 'en') {
       return saved;
     }
@@ -20,7 +21,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem('tg_lottery_lang', lang);
+    safeLocalStorage.setItem('tg_lottery_lang', lang);
   };
 
   const t = (key: keyof typeof translations.en, params?: Record<string, string | number>): string => {

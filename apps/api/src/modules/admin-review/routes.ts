@@ -28,6 +28,7 @@ import {
   updateChannelProgressPost,
   getTelegramModerationDiagnostics,
   ensureTelegramWebhookAllowedUpdates,
+  getCleanMiniAppUrl,
 } from '../telegram/service.js';
 
 const uuidSchema = z.string().uuid();
@@ -1618,6 +1619,7 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
       autoDeleteJoinLeave: loadedSettings.autoDeleteJoinLeave !== false,
       autoDeleteLinks: loadedSettings.autoDeleteLinks !== false,
       telegramChannelId: loadedSettings.telegramChannelId || '',
+      miniAppUrl: getCleanMiniAppUrl(),
     },
     webhook: webhookStatus,
     recentEvents: getTelegramModerationDiagnostics(),

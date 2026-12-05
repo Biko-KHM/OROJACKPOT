@@ -14,6 +14,7 @@ import { CampaignSummary, ReservationDetails, AdminUser } from './types/index.js
 import { api, ApiError, getStoredAdminSession, clearStoredAdminSession } from './api/client.js';
 import { AlertTriangle } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics.js';
+import { safeSessionStorage } from './utils/safeStorage.js';
 
 // Lazy-load heavy administrative components to keep customer mini app bundle ultra-lightweight (<80KB)
 const AdminLogin = React.lazy(() =>
@@ -42,7 +43,7 @@ const getInitialMode = (): 'app' | 'admin' => {
     params.get('mode') === 'admin' ||
     params.get('startapp') === 'admin' ||
     tgStartParam === 'admin' ||
-    sessionStorage.getItem('preferred_admin_mode') === 'true'
+    safeSessionStorage.getItem('preferred_admin_mode') === 'true'
   ) {
     return 'admin';
   }
@@ -142,7 +143,7 @@ const MainApp: React.FC = () => {
     if (!user) return;
     const isStaffUser = user.role === 'ADMIN' || user.role === 'SUPERADMIN' || user.hasAdminCredential;
     if (isStaffUser) {
-      sessionStorage.setItem('is_admin_user', 'true');
+      safeSessionStorage.setItem('is_admin_user', 'true');
     }
   }, [user]);
 
@@ -203,7 +204,7 @@ const MainApp: React.FC = () => {
 
     // Restore draft ticket selections if user previously picked numbers in this campaign
     try {
-      const saved = sessionStorage.getItem(`draft_tickets_${campaign.id}`);
+      const saved = safeSessionStorage.getItem(`draft_tickets_${campaign.id}`);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -227,14 +228,10 @@ const MainApp: React.FC = () => {
     setSelectedNumbers((prev) => {
       const next = prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num];
       if (selectedCampaign) {
-        try {
-          if (next.length > 0) {
-            sessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, JSON.stringify(next));
-          } else {
-            sessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-          }
-        } catch {
-          // ignore storage error
+        if (next.length > 0) {
+          safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, JSON.stringify(next));
+        } else {
+          safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
         }
       }
       return next;
@@ -252,11 +249,7 @@ const MainApp: React.FC = () => {
       setActiveReservation(reservation);
       setSelectedNumbers([]);
       if (selectedCampaign) {
-        try {
-          sessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-        } catch {
-          // ignore
-        }
+        safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
       }
       setCurrentScreen('hold');
       if (
@@ -401,7 +394,7 @@ const MainApp: React.FC = () => {
               setAdminUser(admin);
             }}
             onBackToApp={() => {
-              sessionStorage.removeItem('preferred_admin_mode');
+              safeSessionStorage.removeItem('preferred_admin_mode');
               switchMode('app');
             }}
             initialEmail={user?.adminEmail || ''}
@@ -429,7 +422,7 @@ const MainApp: React.FC = () => {
               setAdminUser(null);
             }}
             onSwitchToMiniApp={() => {
-              sessionStorage.removeItem('preferred_admin_mode');
+              safeSessionStorage.removeItem('preferred_admin_mode');
               switchMode('app');
             }}
           />
@@ -485,7 +478,7 @@ const MainApp: React.FC = () => {
   // Graceful guest/demo fallback if opened outside Telegram client
   if (!user) {
     return (
-      <div className="min-h-[100dvh] bg-[#080b10] text-slate-100 flex flex-col justify-between font-sans select-none">
+      <div className="min-h-screen min-h-[100dvh] bg-[#080b10] text-slate-100 flex flex-col justify-between font-sans select-none">
         <Header
           currentTab={activeTab}
           onSelectTab={handleTabSelect}
@@ -534,7 +527,7 @@ const MainApp: React.FC = () => {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#080b10] text-slate-100 flex flex-col font-sans selection:bg-[#00d26a]/30">
+    <div className="min-h-screen min-h-[100dvh] bg-[#080b10] text-slate-100 flex flex-col font-sans selection:bg-[#00d26a]/30">
       {currentScreen !== 'grid' && (
         <Header
           currentTab={activeTab}
@@ -726,13 +719,57 @@ const MainApp: React.FC = () => {
 
 };
 
+interface AppErrorBoundaryState {
+  hasError: boolean;
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  AppErrorBoundaryState
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): AppErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen min-h-[100dvh] bg-[#080b10] text-slate-100 flex items-center justify-center p-6 font-sans">
+          <div className="max-w-sm w-full p-6 rounded-2xl bg-[#0e131b] border border-[#1a2230] text-center space-y-4 shadow-2xl">
+            <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
+            <h2 className="text-base font-extrabold text-white">Connection or Display Interrupted</h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Your device had trouble loading the latest view. Tap below to reload cleanly.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full py-3 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs active:scale-95 transition-all"
+            >
+              Reload Mini App
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export const App: React.FC = () => {
   return (
-    <LanguageProvider>
-      <AuthProvider>
-        <MainApp />
-      </AuthProvider>
-    </LanguageProvider>
+    <AppErrorBoundary>
+      <LanguageProvider>
+        <AuthProvider>
+          <MainApp />
+        </AuthProvider>
+      </LanguageProvider>
+    </AppErrorBoundary>
   );
 };
 
