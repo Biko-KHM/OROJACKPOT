@@ -1080,18 +1080,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
             const ticketPriceFormatted = (Number(camp.ticketPriceMinor || 0) / 100).toFixed(2);
             const totalNumbers = camp.numberEnd - camp.numberStart + 1;
             const isBusy = actionLoadingId === camp.id;
-            const statusAccentBar =
-              camp.status === 'OPEN'
-                ? 'from-emerald-400 via-[#00d26a] to-emerald-600'
-                : camp.status === 'PAUSED'
-                  ? 'from-amber-400 via-orange-400 to-amber-500'
-                  : camp.status === 'CLOSED'
-                    ? 'from-sky-400 via-blue-500 to-indigo-500'
-                    : camp.status === 'COMPLETED'
-                      ? 'from-amber-300 via-yellow-400 to-emerald-400'
-                      : camp.status === 'CANCELLED'
-                        ? 'from-rose-500 via-red-500 to-rose-700'
-                        : 'from-slate-500 via-slate-600 to-slate-700';
 
             const gridActionClass =
               'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
@@ -1103,11 +1091,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
             return (
               <div
                 key={camp.id}
-                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl bg-[#070b10] border-2 border-[#020408] ring-2 ring-slate-700/80 hover:ring-emerald-500/50 transition-all space-y-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)]"
+                className="p-4 sm:p-5 rounded-3xl bg-[#070b10] border-2 border-[#020408] ring-2 ring-slate-700/80 hover:ring-slate-600 transition-all space-y-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)]"
               >
-                <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${statusAccentBar} opacity-90`} />
                 {/* Header: Thumbnail + Title/Status/Prize on left, Compact Price Chip on right */}
-                <div className="flex items-start justify-between gap-3 pt-0.5">
+                <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     {camp.imageUrl ? (
                       <img
