@@ -1023,6 +1023,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                       </div>
                     </div>
 
+                    {(diagnosticsData.settings.miniAppUrl || diagnosticsData.settings.menuButtonUrl) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="p-2 rounded-lg bg-[#0e131b] border border-slate-800/80 min-w-0">
+                          <span className="text-[10px] text-slate-500 block">Resolved Mini App URL</span>
+                          <span className="font-mono text-[10px] text-emerald-400 truncate block">
+                            {diagnosticsData.settings.miniAppUrl || 'Not resolved'}
+                          </span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#0e131b] border border-slate-800/80 min-w-0">
+                          <span className="text-[10px] text-slate-500 block">Bot Menu Button URL</span>
+                          <span className="font-mono text-[10px] text-slate-200 truncate block">
+                            {diagnosticsData.settings.menuButtonUrl || `(${diagnosticsData.settings.menuButtonType || 'default'})`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {diagnosticsData.webhook.error && (
                       <p className="text-[10.5px] text-amber-400">
                         Webhook check note: {diagnosticsData.webhook.error}

@@ -788,8 +788,12 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
     delete process.env.MINI_APP_URL;
 
     (config as { CORS_ORIGIN: string }).CORS_ORIGIN =
-      'https://web.telegram.org,https://orojackpot-git-main-team.vercel.app,https://orojackpot.vercel.app';
+      'https://web.telegram.org,https://hiree-lottery-web.vercel.app,https://orojackpot-git-main-team.vercel.app,https://orojackpot.vercel.app';
     expect(getCleanMiniAppUrl('?lottery=test')).toBe('https://orojackpot.vercel.app/?lottery=test');
+
+    (config as { CORS_ORIGIN: string }).CORS_ORIGIN =
+      'https://hiree-lottery-web.vercel.app,https://mini-tg-app.vercel.app';
+    expect(getCleanMiniAppUrl()).toBe('https://orojackpot.vercel.app');
 
     (config as { CORS_ORIGIN: string }).CORS_ORIGIN = 'http://localhost:5173,https://web.telegram.org';
     expect(getCleanMiniAppUrl()).toBe('https://orojackpot.vercel.app');

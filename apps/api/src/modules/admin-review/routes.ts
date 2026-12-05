@@ -1597,6 +1597,9 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
     missingUpdates: [...EXPECTED_MODERATION_UPDATES],
   };
 
+  let menuButtonUrl: string | null = null;
+  let menuButtonType = 'unknown';
+
   try {
     const client = getTelegramClient();
     if (client.getWebhookInfo) {
@@ -1610,6 +1613,13 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
     } else {
       webhookStatus.error = 'getWebhookInfo unsupported by active Telegram client';
     }
+    if (client.getChatMenuButton) {
+      const btn = await client.getChatMenuButton().catch(() => null);
+      if (btn) {
+        menuButtonType = btn.type;
+        menuButtonUrl = btn.web_app?.url || null;
+      }
+    }
   } catch (err: unknown) {
     webhookStatus.error = err instanceof Error ? err.message : 'Failed to fetch webhook info';
   }
@@ -1620,6 +1630,8 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
       autoDeleteLinks: loadedSettings.autoDeleteLinks !== false,
       telegramChannelId: loadedSettings.telegramChannelId || '',
       miniAppUrl: getCleanMiniAppUrl(),
+      menuButtonType,
+      menuButtonUrl,
     },
     webhook: webhookStatus,
     recentEvents: getTelegramModerationDiagnostics(),

@@ -301,6 +301,7 @@ function isStaleOrPreviewMiniAppUrl(url: string): boolean {
   const lower = url.toLowerCase();
   return (
     lower.includes('mini-tg-app.vercel.app') ||
+    lower.includes('hiree-lottery-web.vercel.app') ||
     lower.includes('-git-') ||
     /^https:\/\/[a-z0-9-]+-[a-z0-9]{8,}-[a-z0-9-]+\.vercel\.app(\/|$)/i.test(lower)
   );
@@ -328,9 +329,7 @@ export async function ensureTelegramMenuButton(): Promise<void> {
 
     const needsRepair =
       (current?.type === 'web_app' &&
-        (!currentUrl ||
-          isStaleOrPreviewMiniAppUrl(currentUrl) ||
-          (hasExplicitMiniAppEnv && currentUrl !== targetUrl))) ||
+        (!currentUrl || isStaleOrPreviewMiniAppUrl(currentUrl) || currentUrl !== targetUrl)) ||
       (current?.type === 'default' && hasExplicitMiniAppEnv);
 
     if (needsRepair) {
@@ -445,8 +444,6 @@ export function getCleanMiniAppUrl(path = ''): string {
     const canonicalHttps = candidates.find((s) => !isStaleOrPreviewMiniAppUrl(s));
     if (canonicalHttps) {
       base = canonicalHttps;
-    } else if (candidates[0]) {
-      base = candidates[0];
     }
   }
   const cleanBase = base.replace(/\/+$/, '');

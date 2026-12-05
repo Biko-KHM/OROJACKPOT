@@ -424,6 +424,9 @@ export interface ModerationDiagnosticsResult {
     autoDeleteJoinLeave: boolean;
     autoDeleteLinks: boolean;
     telegramChannelId: string;
+    miniAppUrl?: string;
+    menuButtonType?: string;
+    menuButtonUrl?: string | null;
   };
   webhook: {
     urlPresent: boolean;
