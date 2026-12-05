@@ -21,6 +21,7 @@ import { useLanguage } from '../context/LanguageContext.js';
 import { CustomLoader } from './CustomLoader.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { ConfettiCanvas } from './ConfettiCanvas.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
 
 const CACHED_CAMPAIGNS_KEY = 'hiree_cached_campaigns';
 
@@ -62,6 +63,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
   onSelectCampaign,
   isActive = true,
 }) => {
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const { t } = useLanguage();
   const initialCached = getInitialCachedCampaigns();
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCached);
@@ -514,7 +516,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           triggerHaptic('light');
-                          alert(t('liveDrawPreparingNotice'));
+                          setInfoNotice(t('liveDrawPreparingNotice'));
                         }}
                         className="py-1.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-95 shadow-sm"
                         title="View the draw process"
@@ -935,6 +937,17 @@ export const CampaignList: React.FC<CampaignListProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(infoNotice)}
+        tone="blue"
+        title={t('viewDrawProcess')}
+        description={infoNotice || ''}
+        confirmLabel="Got it"
+        showCancel={false}
+        onConfirm={() => setInfoNotice(null)}
+        onCancel={() => setInfoNotice(null)}
+      />
     </div>
   );
 };

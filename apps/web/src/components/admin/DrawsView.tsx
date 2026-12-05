@@ -17,6 +17,7 @@ import { AdminLottery, AdminDrawItem, AdminUser, DrawCommitmentItem } from '../.
 import { api } from '../../api/client.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { DrawVerificationModal } from '../DrawVerificationModal.js';
+import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
 
 interface DrawsViewProps {
   currentAdmin: AdminUser;
@@ -38,6 +39,13 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [drawConfirmModal, setDrawConfirmModal] = useState<{
+    tone: ConfirmDialogTone;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const isSuperadmin = currentAdmin.role === 'SUPERADMIN';
 
@@ -129,69 +137,71 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
   };
 
   // 4. Step 2: Reveal Seed & Execute Committed Draw
-  const handleExecuteFromCommitment = async (commitmentId: string) => {
+  const handleExecuteFromCommitment = (commitmentId: string) => {
     if (!commitmentId || !isSuperadmin) return;
-
-    if (
-      !window.confirm(
-        'Execute this committed draw? The secret seed will be revealed and winner deterministically calculated.',
-      )
-    ) {
-      return;
-    }
-
-    setExecuting(true);
-    setError(null);
-    setSuccessMessage(null);
-    try {
-      const newDraw = await api.executeCommittedDraw(
-        commitmentId,
-        customPublicEntropy.trim() || undefined,
-      );
-      setSuccessMessage(
-        `Winning ticket #${newDraw.winningNumber} drawn successfully for "${newDraw.prizeLabel}"!`,
-      );
-      await fetchDrawsAndCommitments(selectedLotteryId);
-      await fetchCampaigns();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to execute committed draw');
-    } finally {
-      setExecuting(false);
-    }
+    setDrawConfirmModal({
+      tone: 'amber',
+      title: 'Execute committed draw?',
+      description: 'The committed draw will run now and select the winning ticket from the locked pool.',
+      confirmLabel: 'Run Draw',
+      onConfirm: async () => {
+        setExecuting(true);
+        setError(null);
+        setSuccessMessage(null);
+        try {
+          const newDraw = await api.executeCommittedDraw(
+            commitmentId,
+            customPublicEntropy.trim() || undefined,
+          );
+          setDrawConfirmModal(null);
+          setSuccessMessage(
+            `Winning ticket #${newDraw.winningNumber} drawn successfully for "${newDraw.prizeLabel}"!`,
+          );
+          await fetchDrawsAndCommitments(selectedLotteryId);
+          await fetchCampaigns();
+        } catch (err) {
+          setDrawConfirmModal(null);
+          setError(err instanceof Error ? err.message : 'Failed to execute committed draw');
+        } finally {
+          setExecuting(false);
+        }
+      },
+    });
   };
 
   // 5. Quick Atomic Draw (Step 1 + Step 2 in one flow)
-  const handleAtomicDraw = async (e: React.FormEvent) => {
+  const handleAtomicDraw = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLotteryId || !prizeLabel.trim() || !isSuperadmin) return;
-
-    if (
-      !window.confirm(
-        `Are you sure you want to execute the prize draw for "${prizeLabel}"? This action cannot be undone.`,
-      )
-    ) {
-      return;
-    }
-
-    setExecuting(true);
-    setError(null);
-    setSuccessMessage(null);
-    try {
-      const newDraw = await api.executeLotteryDraw(
-        selectedLotteryId,
-        prizeLabel.trim(),
-        customPublicEntropy.trim() || undefined,
-      );
-      setSuccessMessage(
-        `Winning ticket #${newDraw.winningNumber} drawn successfully for "${newDraw.prizeLabel}"!`,
-      );
-      await fetchDrawsAndCommitments(selectedLotteryId);
-      await fetchCampaigns();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to execute draw');
-    } finally {
-      setExecuting(false);
-    }
+    setDrawConfirmModal({
+      tone: 'amber',
+      title: 'Execute prize draw?',
+      description: `Execute the prize draw for "${prizeLabel}"? This action cannot be undone.`,
+      confirmLabel: 'Execute Draw',
+      onConfirm: async () => {
+        setExecuting(true);
+        setError(null);
+        setSuccessMessage(null);
+        try {
+          const newDraw = await api.executeLotteryDraw(
+            selectedLotteryId,
+            prizeLabel.trim(),
+            customPublicEntropy.trim() || undefined,
+          );
+          setDrawConfirmModal(null);
+          setSuccessMessage(
+            `Winning ticket #${newDraw.winningNumber} drawn successfully for "${newDraw.prizeLabel}"!`,
+          );
+          await fetchDrawsAndCommitments(selectedLotteryId);
+          await fetchCampaigns();
+        } catch (err) {
+          setDrawConfirmModal(null);
+          setError(err instanceof Error ? err.message : 'Failed to execute draw');
+        } finally {
+          setExecuting(false);
+        }
+      },
+    });
   };
 
   // 6. Announce winner to channel
@@ -637,11 +647,26 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
         )}
       </div>
 
-      {/* Provably Fair Verification Modal */}
+      {/* Official Draw Summary Modal */}
       {activeModalDrawId && (
         <DrawVerificationModal
           drawId={activeModalDrawId}
           onClose={() => setActiveModalDrawId(null)}
+        />
+      )}
+
+      {drawConfirmModal && (
+        <ConfirmDialog
+          open={Boolean(drawConfirmModal)}
+          tone={drawConfirmModal.tone}
+          title={drawConfirmModal.title}
+          description={drawConfirmModal.description}
+          confirmLabel={drawConfirmModal.confirmLabel}
+          isProcessing={executing}
+          onConfirm={drawConfirmModal.onConfirm}
+          onCancel={() => {
+            if (!executing) setDrawConfirmModal(null);
+          }}
         />
       )}
     </div>

@@ -137,10 +137,12 @@ describe('Step 11: Draws and Refunds Frontend UI', () => {
     expect(screen.getByText('CLOSED')).toBeInTheDocument();
     expect(screen.getAllByText('Execute Prize Draw').length).toBeGreaterThanOrEqual(1);
 
-    // Fill prize label and submit draw
+    // Fill prize label and submit draw -> opens custom minimal ConfirmDialog without native confirm()
     const drawBtn = screen.getByRole('button', { name: /Execute Prize Draw/i });
     expect(drawBtn).toBeInTheDocument();
     fireEvent.click(drawBtn);
+    const confirmDrawBtn = await screen.findByRole('button', { name: /^Execute Draw$/i });
+    fireEvent.click(confirmDrawBtn);
 
     // Expect winning card to be displayed
     await waitFor(() => {

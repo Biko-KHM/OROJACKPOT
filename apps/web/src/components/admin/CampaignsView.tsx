@@ -30,6 +30,7 @@ import {
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
 import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 import {
   compressImageFile,
@@ -55,6 +56,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [exportingLotteryId, setExportingLotteryId] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    tone: ConfirmDialogTone;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    showCancel?: boolean;
+    inputLabel?: string;
+    inputPlaceholder?: string;
+    inputRequired?: boolean;
+    error?: string | null;
+    onConfirm: (inputValue?: string) => Promise<void> | void;
+  } | null>(null);
+  const [isModalProcessing, setIsModalProcessing] = useState(false);
 
   // Filter state
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -432,123 +446,143 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     void fetchCampaigns(true);
   }, []);
 
-  const handlePublish = async (id: string) => {
-    if (!window.confirm('Publish this campaign? This generates number inventory atomically and opens sales.')) return;
+  const openActionModal = (
+    cfg: NonNullable<typeof confirmModal>,
+  ) => {
+    setConfirmModal({ ...cfg, error: null });
+  };
+
+  const runCampaignAction = async (
+    id: string,
+    fn: () => Promise<unknown>,
+    successMsg: string,
+    closeModal = true,
+  ) => {
     setActionLoadingId(id);
     setActionSuccess(null);
+    setError(null);
+    if (closeModal) setIsModalProcessing(true);
     try {
-      await api.publishLottery(id);
-      setActionSuccess('Campaign published successfully!');
+      await fn();
+      if (closeModal) setConfirmModal(null);
+      setActionSuccess(successMsg);
       await fetchCampaigns();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Publish failed');
+      const msg = err instanceof Error ? err.message : 'Action failed';
+      if (closeModal && confirmModal) {
+        setConfirmModal((prev) => (prev ? { ...prev, error: msg } : null));
+      } else {
+        setError(msg);
+      }
     } finally {
+      setIsModalProcessing(false);
       setActionLoadingId(null);
     }
   };
 
-  const handlePause = async (id: string) => {
-    setActionLoadingId(id);
-    try {
-      await api.pauseLottery(id);
-      setActionSuccess('Campaign paused.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Pause failed');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handlePublish = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'emerald',
+      title: 'Publish campaign?',
+      description: `${title ? `"${title}" will ` : 'This will '}generate ticket numbers and open sales immediately.`,
+      confirmLabel: 'Publish & Open',
+      onConfirm: () =>
+        runCampaignAction(id, () => api.publishLottery(id), 'Campaign published and sales opened.'),
+    });
   };
 
-  const handleResume = async (id: string) => {
-    setActionLoadingId(id);
-    try {
-      await api.resumeLottery(id);
-      setActionSuccess('Campaign resumed.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Resume failed');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handlePause = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'amber',
+      title: 'Pause ticket sales?',
+      description: `${title ? `Temporarily pause "${title}"? ` : ''}Players cannot create new holds until you resume.`,
+      confirmLabel: 'Pause Sales',
+      onConfirm: () => runCampaignAction(id, () => api.pauseLottery(id), 'Campaign paused.'),
+    });
   };
 
-  const handleClose = async (id: string) => {
-    if (!window.confirm('Close ticket sales for this campaign? No new holds can be made.')) return;
-    setActionLoadingId(id);
-    try {
-      await api.closeLottery(id);
-      setActionSuccess('Campaign closed for ticket sales.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Close failed');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleResume = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'emerald',
+      title: 'Resume ticket sales?',
+      description: `${title ? `"${title}" will ` : 'This campaign will '}re-open for players immediately.`,
+      confirmLabel: 'Resume Sales',
+      onConfirm: () => runCampaignAction(id, () => api.resumeLottery(id), 'Campaign resumed.'),
+    });
+  };
+
+  const handleClose = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'blue',
+      title: 'Close ticket sales?',
+      description: `${title ? `Stop ticket sales for "${title}"? ` : ''}No new holds can be made once closed.`,
+      confirmLabel: 'Close Sales',
+      onConfirm: () =>
+        runCampaignAction(id, () => api.closeLottery(id), 'Campaign closed for ticket sales.'),
+    });
   };
 
   const handleSyncChannel = async (id: string) => {
     setActionLoadingId(id);
     setActionSuccess(null);
+    setError(null);
     try {
       const res = await api.syncLotteryToChannel(id);
       if (res.channelConfigured === false) {
-        alert(
-          '⚠️ Telegram Channel is not configured.\n\nPlease go to Superadmin Settings -> "Telegram Channel & Auto-Posting" to enter your channel username (e.g. @YourChannel), click "Save Platform Settings", and verify wiring with the bot added as an Administrator.',
-        );
+        openActionModal({
+          tone: 'amber',
+          title: 'Telegram Channel Not Configured',
+          description:
+            'Go to Settings -> Telegram Channels, enter your channel username or ID, save settings, and verify the bot is an Administrator.',
+          confirmLabel: 'Got it',
+          showCancel: false,
+          onConfirm: () => setConfirmModal(null),
+        });
       } else {
-        setActionSuccess('📢 Telegram channel post synced successfully with latest remaining numbers and status!');
+        setActionSuccess('Telegram channel post synced with latest numbers and status.');
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to sync to Telegram channel');
+      setError(err instanceof Error ? err.message : 'Failed to sync to Telegram channel');
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleCancel = async (id: string) => {
-    const reason = window.prompt('Enter reason for cancelling this campaign (creates refund records):');
-    if (!reason) return;
-    setActionLoadingId(id);
-    try {
-      await api.cancelLottery(id, reason);
-      setActionSuccess('Campaign cancelled.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Cancel failed');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleCancel = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'rose',
+      title: 'Cancel campaign?',
+      description: `${title ? `Cancel "${title}" and ` : 'Cancelling '}creates refund records for confirmed buyers.`,
+      confirmLabel: 'Cancel Campaign',
+      inputLabel: 'Cancellation Reason',
+      inputPlaceholder: 'e.g. Postponed or minimum tickets not reached',
+      inputRequired: true,
+      onConfirm: (reason) =>
+        runCampaignAction(id, () => api.cancelLottery(id, reason || 'Cancelled by admin'), 'Campaign cancelled.'),
+    });
   };
 
-  const handleArchive = async (id: string) => {
-    if (!window.confirm('Archive this campaign?')) return;
-    setActionLoadingId(id);
-    try {
-      await api.archiveLottery(id);
-      setActionSuccess('Campaign archived.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Archive failed');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleArchive = (id: string, title?: string) => {
+    openActionModal({
+      tone: 'amber',
+      title: 'Archive campaign?',
+      description: `Move ${title ? `"${title}"` : 'this campaign'} to archived records.`,
+      confirmLabel: 'Archive',
+      onConfirm: () => runCampaignAction(id, () => api.archiveLottery(id), 'Campaign archived.'),
+    });
   };
 
-  const handleDeleteCampaign = async (id: string, title: string) => {
-    const confirmMsg = `Are you sure you want to PERMANENTLY DELETE "${title}"?\n\nThis will completely erase the campaign, its numbers, ticket records, and its uploaded image from Supabase Storage.\n\nThis action cannot be undone!`;
-    if (!window.confirm(confirmMsg)) return;
-
-    setActionLoadingId(id);
-    try {
-      const res = await api.deleteLottery(id);
-      setActionSuccess(res.message || 'Campaign permanently deleted.');
-      await fetchCampaigns();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete campaign');
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleDeleteCampaign = (id: string, title: string) => {
+    openActionModal({
+      tone: 'rose',
+      title: 'Delete campaign permanently?',
+      description: `Permanently delete "${title}" and all its ticket records and image? This cannot be undone.`,
+      confirmLabel: 'Delete Permanently',
+      onConfirm: () =>
+        runCampaignAction(id, async () => {
+          await api.deleteLottery(id);
+        }, 'Campaign permanently deleted.'),
+    });
   };
 
   const handleOpenManualDraw = (camp: AdminLottery) => {
@@ -1115,7 +1149,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {/* DRAFT -> Publish */}
                       {camp.status === 'DRAFT' && (
                         <button
-                          onClick={() => void handlePublish(camp.id)}
+                          onClick={() => handlePublish(camp.id, camp.title)}
                           disabled={isBusy}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50"
                         >
@@ -1128,7 +1162,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {camp.status === 'OPEN' && (
                         <>
                           <button
-                            onClick={() => void handlePause(camp.id)}
+                            onClick={() => handlePause(camp.id, camp.title)}
                             disabled={isBusy}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors"
                           >
@@ -1136,7 +1170,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                             <span>Pause</span>
                           </button>
                           <button
-                            onClick={() => void handleClose(camp.id)}
+                            onClick={() => handleClose(camp.id, camp.title)}
                             disabled={isBusy}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold transition-colors"
                           >
@@ -1150,7 +1184,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {camp.status === 'PAUSED' && (
                         <>
                           <button
-                            onClick={() => void handleResume(camp.id)}
+                            onClick={() => handleResume(camp.id, camp.title)}
                             disabled={isBusy}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
                           >
@@ -1158,7 +1192,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                             <span>Resume</span>
                           </button>
                           <button
-                            onClick={() => void handleClose(camp.id)}
+                            onClick={() => handleClose(camp.id, camp.title)}
                             disabled={isBusy}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold transition-colors"
                           >
@@ -1171,7 +1205,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {/* OPEN, PAUSED, CLOSED -> Cancel */}
                       {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
                         <button
-                          onClick={() => void handleCancel(camp.id)}
+                          onClick={() => handleCancel(camp.id, camp.title)}
                           disabled={isBusy}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-bold transition-colors"
                         >
@@ -1183,7 +1217,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {/* DRAFT, COMPLETED, CANCELLED -> Archive */}
                       {['DRAFT', 'COMPLETED', 'CANCELLED'].includes(camp.status) && (
                         <button
-                          onClick={() => void handleArchive(camp.id)}
+                          onClick={() => handleArchive(camp.id, camp.title)}
                           disabled={isBusy}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
                         >
@@ -1195,7 +1229,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       {/* ARCHIVED -> Permanent Delete (Final Act) */}
                       {camp.status === 'ARCHIVED' && (
                         <button
-                          onClick={() => void handleDeleteCampaign(camp.id, camp.title)}
+                          onClick={() => handleDeleteCampaign(camp.id, camp.title)}
                           disabled={isBusy}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
                           title="Permanently erase this archived campaign and all its database records"
@@ -2298,6 +2332,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
             </div>
           </div>
         </div>
+      )}
+
+      {confirmModal && (
+        <ConfirmDialog
+          open={Boolean(confirmModal)}
+          tone={confirmModal.tone}
+          title={confirmModal.title}
+          description={confirmModal.description}
+          confirmLabel={confirmModal.confirmLabel}
+          showCancel={confirmModal.showCancel}
+          inputLabel={confirmModal.inputLabel}
+          inputPlaceholder={confirmModal.inputPlaceholder}
+          inputRequired={confirmModal.inputRequired}
+          isProcessing={isModalProcessing}
+          error={confirmModal.error}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => {
+            if (!isModalProcessing) setConfirmModal(null);
+          }}
+        />
       )}
     </div>
   );

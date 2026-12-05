@@ -42,7 +42,7 @@ export const OutboxView: React.FC = () => {
       setActionSuccess('Outbox event reset to PENDING and queued for immediate delivery.');
       await fetchFailed();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Retry failed');
+      setError(err instanceof Error ? err.message : 'Retry failed');
     } finally {
       setRetryingId(null);
     }

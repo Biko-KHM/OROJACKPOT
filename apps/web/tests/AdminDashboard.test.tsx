@@ -1072,5 +1072,70 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.getByRole('button', { name: /Inspect Inventory/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export Excel/i })).toBeInTheDocument();
   });
+
+  it('13. CampaignsView Close Sales, Pause, and Cancel use minimal custom ConfirmDialog without native confirm/prompt/alert', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const promptSpy = vi.spyOn(window, 'prompt');
+    const alertSpy = vi.spyOn(window, 'alert');
+
+    let closedCalled = false;
+    let pausedCalled = false;
+    let cancelledReason = '';
+
+    const openCamp = { ...mockCampaignDraft, id: 'camp-open-1', title: '9pm Perfume', status: 'OPEN' as const };
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/close') && options?.method === 'POST') {
+        closedCalled = true;
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'CLOSED' }) } as Response);
+      }
+      if (urlStr.includes('/pause') && options?.method === 'POST') {
+        pausedCalled = true;
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'PAUSED' }) } as Response);
+      }
+      if (urlStr.includes('/cancel') && options?.method === 'POST') {
+        const body = JSON.parse((options.body as string) || '{}');
+        cancelledReason = body.reason || '';
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'CANCELLED' }) } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [openCamp] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+    expect(await screen.findByText('9pm Perfume')).toBeInTheDocument();
+
+    // Close Sales opens minimal custom dialog
+    fireEvent.click(screen.getByRole('button', { name: /Close Sales/i }));
+    expect(await screen.findByText('Close ticket sales?')).toBeInTheDocument();
+    const closeConfirmButtons = screen.getAllByRole('button', { name: /^Close Sales$/i });
+    fireEvent.click(closeConfirmButtons[closeConfirmButtons.length - 1]);
+    await waitFor(() => expect(closedCalled).toBe(true));
+
+    // Pause opens minimal custom dialog
+    fireEvent.click(screen.getByRole('button', { name: /^Pause$/i }));
+    expect(await screen.findByText('Pause ticket sales?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Pause Sales/i }));
+    await waitFor(() => expect(pausedCalled).toBe(true));
+
+    // Cancel opens minimal custom dialog with reason field instead of window.prompt
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    expect(await screen.findByText('Cancel campaign?')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Postponed or minimum tickets/i), {
+      target: { value: 'Rescheduled by host' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel Campaign/i }));
+    await waitFor(() => expect(cancelledReason).toBe('Rescheduled by host'));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    confirmSpy.mockRestore();
+    promptSpy.mockRestore();
+    alertSpy.mockRestore();
+  });
 });
 

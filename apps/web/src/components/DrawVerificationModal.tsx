@@ -98,7 +98,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to download snapshot');
+      setError(err instanceof Error ? err.message : 'Failed to download draw summary');
     }
   };
 

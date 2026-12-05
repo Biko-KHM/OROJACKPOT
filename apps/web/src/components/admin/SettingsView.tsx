@@ -41,6 +41,7 @@ import {
   ModerationDiagnosticsResult,
 } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
 
 interface SettingsViewProps {
   currentAdmin: AdminUser;
@@ -95,6 +96,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [showResetPasswordEye, setShowResetPasswordEye] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    tone: ConfirmDialogTone;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Reset pagination when searching or changing role filters
   useEffect(() => {
@@ -161,7 +169,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setSettings((prev) => ({ ...prev, ...updated }));
       setActionSuccess('System settings updated and audited successfully.');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to save settings');
+      setError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setIsSavingSettings(false);
     }
@@ -177,6 +185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     setSettings({ ...settings, [key]: nextVal });
     setTogglingModerationKey(key);
     setActionSuccess(null);
+    setError(null);
 
     try {
       const updated = await api.updateAdminSettings({ [key]: nextVal });
@@ -188,7 +197,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setActionSuccess(`${label} turned ${nextVal ? 'ON' : 'OFF'} — active immediately.`);
     } catch (err) {
       setSettings(previousSettings);
-      alert(err instanceof Error ? err.message : 'Failed to update moderation setting');
+      setError(err instanceof Error ? err.message : 'Failed to update moderation setting');
     } finally {
       setTogglingModerationKey(null);
     }
@@ -218,7 +227,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const handleTestChannel = async () => {
     const channelToTest = settings.telegramChannelId?.trim();
     if (!channelToTest) {
-      alert('Please enter a Telegram Channel Username (e.g. @MyChannel) or ID (-100...) before testing.');
+      setChannelTestResult({
+        ok: false,
+        error: 'Please enter a Telegram Channel Username (e.g. @MyChannel) or ID (-100...) before testing.',
+      });
       return;
     }
 
@@ -267,67 +279,85 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setRoleFilter('ALL');
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to create user');
+      setError(err instanceof Error ? err.message : 'Failed to create user');
     } finally {
       setIsCreatingUser(false);
     }
   };
 
-  const handleDeactivate = async (u: AdminTeamMember) => {
+  const handleDeactivate = (u: AdminTeamMember) => {
     const name = u.email || u.username || u.id;
-    if (!window.confirm(`Are you sure you want to revoke administrative access from ${name}? Their console access will be deactivated and they will be treated as a normal customer until resumed.`)) {
-      return;
-    }
-    setIsProcessingAction(u.id);
-    try {
-      const res = await api.deactivateAdminUser(u.id);
-      setActionSuccess(res.message);
-      await fetchData();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to deactivate admin account');
-    } finally {
-      setIsProcessingAction(null);
-    }
+    setConfirmModal({
+      tone: 'amber',
+      title: 'Revoke administrative access?',
+      description: `Deactivate console access for ${name}? They will remain a regular user until resumed.`,
+      confirmLabel: 'Revoke Access',
+      onConfirm: async () => {
+        setIsProcessingAction(u.id);
+        setError(null);
+        try {
+          const res = await api.deactivateAdminUser(u.id);
+          setConfirmModal(null);
+          setActionSuccess(res.message);
+          await fetchData();
+        } catch (err) {
+          setConfirmModal(null);
+          setError(err instanceof Error ? err.message : 'Failed to deactivate admin account');
+        } finally {
+          setIsProcessingAction(null);
+        }
+      },
+    });
   };
 
   const handleResume = async (u: AdminTeamMember) => {
     setIsProcessingAction(u.id);
+    setError(null);
     try {
       const res = await api.resumeAdminUser(u.id);
       setActionSuccess(res.message);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to resume admin account');
+      setError(err instanceof Error ? err.message : 'Failed to resume admin account');
     } finally {
       setIsProcessingAction(null);
     }
   };
 
-  const handleDelete = async (u: AdminTeamMember) => {
+  const handleDelete = (u: AdminTeamMember) => {
     const name = u.email || u.username || u.id;
-    if (!window.confirm(`Are you sure you want to permanently delete ${name}? This will completely erase this administrator account from the database. This action cannot be undone.`)) {
-      return;
-    }
-    setIsProcessingAction(u.id);
-    try {
-      const res = await api.deleteAdminUser(u.id);
-      setActionSuccess(res.message);
-      await fetchData();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete admin account');
-    } finally {
-      setIsProcessingAction(null);
-    }
+    setConfirmModal({
+      tone: 'rose',
+      title: 'Delete administrator account?',
+      description: `Permanently delete ${name} from the database? This cannot be undone.`,
+      confirmLabel: 'Delete Account',
+      onConfirm: async () => {
+        setIsProcessingAction(u.id);
+        setError(null);
+        try {
+          const res = await api.deleteAdminUser(u.id);
+          setConfirmModal(null);
+          setActionSuccess(res.message);
+          await fetchData();
+        } catch (err) {
+          setConfirmModal(null);
+          setError(err instanceof Error ? err.message : 'Failed to delete admin account');
+        } finally {
+          setIsProcessingAction(null);
+        }
+      },
+    });
   };
 
   const handleUnlock = async (u: AdminTeamMember) => {
     setIsProcessingAction(u.id);
+    setError(null);
     try {
       const res = await api.unlockAdminUser(u.id);
       setActionSuccess(res.message);
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to unlock account');
+      setError(err instanceof Error ? err.message : 'Failed to unlock account');
     } finally {
       setIsProcessingAction(null);
     }
@@ -337,6 +367,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     e.preventDefault();
     if (!selectedUserForResetPassword || !resetPasswordValue) return;
     setIsResettingPassword(true);
+    setError(null);
     try {
       const res = await api.resetAdminUserPassword(selectedUserForResetPassword.id, resetPasswordValue);
       setActionSuccess(res.message);
@@ -344,7 +375,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setResetPasswordValue('');
       await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to reset password');
+      setError(err instanceof Error ? err.message : 'Failed to reset password');
     } finally {
       setIsResettingPassword(false);
     }
@@ -1679,6 +1710,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
             </form>
           </div>
         </div>
+      )}
+
+      {confirmModal && (
+        <ConfirmDialog
+          open={Boolean(confirmModal)}
+          tone={confirmModal.tone}
+          title={confirmModal.title}
+          description={confirmModal.description}
+          confirmLabel={confirmModal.confirmLabel}
+          isProcessing={Boolean(isProcessingAction)}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => {
+            if (!isProcessingAction) setConfirmModal(null);
+          }}
+        />
       )}
     </div>
   );

@@ -421,17 +421,8 @@ const MainApp: React.FC = () => {
       if (currentScreen === 'grid') {
         setCurrentScreen('campaigns');
       } else if (currentScreen === 'hold') {
-        // Confirm before releasing numbers if active countdown is running
-        if (confirm('Cancel your ticket hold and return to campaign list?')) {
-          if (tg.disableClosingConfirmation) {
-            tg.disableClosingConfirmation();
-          }
-          if (activeReservation) {
-            void api.cancelReservation(activeReservation.id).catch(() => { });
-          }
-          setActiveReservation(null);
-          setCurrentScreen('campaigns');
-        }
+        // Keep active hold intact so user can browse or resume seamlessly via the dock
+        setCurrentScreen('campaigns');
       } else if (currentScreen === 'status') {
         setActiveReservation(null);
         setCurrentScreen('campaigns');

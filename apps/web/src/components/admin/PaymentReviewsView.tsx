@@ -158,7 +158,7 @@ export const PaymentReviewsView: React.FC = () => {
       if (match) targetId = (match as { id?: string; lotteryId?: string }).lotteryId || (match as { id?: string }).id || '';
     }
     if (!targetId) {
-      alert('Please select a specific campaign first to erase its payments.');
+      setError('Please select a specific campaign first to erase its payments.');
       return;
     }
     setPurgeTargetLotteryId(targetId);
@@ -169,23 +169,24 @@ export const PaymentReviewsView: React.FC = () => {
 
   const handleExecutePurge = async () => {
     if (!purgeTargetLotteryId) {
-      alert('Please select a campaign to erase payments.');
+      setError('Please select a campaign to erase payments.');
       return;
     }
     if (purgeConfirmText.toUpperCase() !== 'PURGE') {
-      alert('Please type "PURGE" to confirm this action.');
+      setError('Please type "PURGE" to confirm this action.');
       return;
     }
 
     setIsPurging(true);
     setActionSuccess(null);
+    setError(null);
     try {
       const res = await api.purgeCampaignPayments(purgeTargetLotteryId, purgeMode);
       setIsPurgeModalOpen(false);
       setActionSuccess(res.message);
       await fetchSubmissions();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to erase campaign payments');
+      setError(err instanceof Error ? err.message : 'Failed to erase campaign payments');
     } finally {
       setIsPurging(false);
     }
@@ -296,7 +297,7 @@ export const PaymentReviewsView: React.FC = () => {
       setEvidenceUrl(url);
     } catch (err) {
       setEvidenceError(true);
-      alert(err instanceof Error ? err.message : 'Failed to retrieve evidence URL');
+      setError(err instanceof Error ? err.message : 'Failed to retrieve evidence URL');
     } finally {
       setIsLoadingEvidence(false);
     }
@@ -305,18 +306,20 @@ export const PaymentReviewsView: React.FC = () => {
   const handleApprove = async () => {
     if (!activeReviewItem) return;
     if (!comparedWithBankRecord) {
-      alert('Please confirm that you have verified this evidence with the actual bank record before approving.');
+      setError('Please confirm that you have verified this evidence with the actual bank record before approving.');
       return;
     }
 
     setIsSubmittingDecision(true);
     setActionSuccess(null);
+    setError(null);
 
     try {
       const res = await api.approvePaymentSubmission(activeReviewItem.id, true, reviewNote.trim() || undefined);
       if (res.status === 'PENDING_SECOND_APPROVAL') {
-        setActionSuccess(`First approval recorded for @${activeReviewItem.reservation.customerUsername || 'buyer'}. Waiting for second administrator confirmation.`);
-        alert('First approval recorded! Because this high-value payment requires dual approval, a second administrator must confirm it before tickets are finalized.');
+        setActionSuccess(
+          `First approval recorded for @${activeReviewItem.reservation.customerUsername || 'buyer'}. A second administrator must confirm before tickets are finalized.`,
+        );
       } else {
         setActionSuccess(`Payment for @${activeReviewItem.reservation.customerUsername || 'buyer'} approved successfully! Lucky tickets have been issued.`);
       }
@@ -324,9 +327,9 @@ export const PaymentReviewsView: React.FC = () => {
       await fetchSubmissions();
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        alert(err.message || 'Approval failed');
+        setError(err.message || 'Approval failed');
       } else {
-        alert('Failed to approve submission');
+        setError('Failed to approve submission');
       }
     } finally {
       setIsSubmittingDecision(false);
@@ -338,6 +341,7 @@ export const PaymentReviewsView: React.FC = () => {
 
     setIsSubmittingDecision(true);
     setActionSuccess(null);
+    setError(null);
 
     try {
       await api.rejectPaymentSubmission(activeReviewItem.id, rejectReason.trim(), comparedWithBankRecord);
@@ -348,9 +352,9 @@ export const PaymentReviewsView: React.FC = () => {
       await fetchSubmissions();
     } catch (err: unknown) {
       if (err instanceof ApiError) {
-        alert(err.message || 'Rejection failed');
+        setError(err.message || 'Rejection failed');
       } else {
-        alert('Failed to reject submission');
+        setError('Failed to reject submission');
       }
     } finally {
       setIsSubmittingDecision(false);
