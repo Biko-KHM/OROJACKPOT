@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
   reservationFindUnique: vi.fn(),
+  reservationFindMany: vi.fn(),
   reservationCount: vi.fn(),
   lotteryFindUnique: vi.fn(),
   prismaQueryRaw: vi.fn(),
@@ -17,7 +18,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/db/index.js', () => ({
   prisma: {
     user: { findUnique: mocks.userFindUnique },
-    reservation: { findUnique: mocks.reservationFindUnique, count: mocks.reservationCount },
+    reservation: {
+      findUnique: mocks.reservationFindUnique,
+      findMany: mocks.reservationFindMany,
+      count: mocks.reservationCount,
+    },
     lottery: { findUnique: mocks.lotteryFindUnique },
     $queryRaw: mocks.prismaQueryRaw,
     $transaction: mocks.transaction,
@@ -45,7 +50,12 @@ vi.mock('../src/modules/cache/index.js', () => ({
   },
 }));
 
-import { createReservation, ReservationError } from '../src/modules/reservations/service.js';
+import {
+  createReservation,
+  getUserConfirmedTickets,
+  ReservationError,
+} from '../src/modules/reservations/service.js';
+import { ReservationStatus } from '@prisma/client';
 
 const LOTTERY_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -187,5 +197,57 @@ describe('createReservation fast-path & expired-hold retry', () => {
         idempotencyKey: 'retry-key-2',
       }),
     ).rejects.toThrow(ReservationError);
+  });
+
+  it('getUserConfirmedTickets supports multi-status filtering including PENDING_REVIEW and CONFIRMED', async () => {
+    const now = new Date();
+    mocks.reservationFindMany.mockResolvedValueOnce([
+      {
+        id: 'res-review-1',
+        publicReference: 'RES-REV-1',
+        userId: USER_ID,
+        lotteryId: LOTTERY_ID,
+        status: ReservationStatus.PENDING_REVIEW,
+        currency: 'ETB',
+        unitPriceMinor: 10000n,
+        ticketCount: 1,
+        totalAmountMinor: 10000n,
+        holdExpiresAt: null,
+        submittedAt: now,
+        reviewedAt: null,
+        rejectionReason: null,
+        idempotencyKey: 'rev-1',
+        createdAt: now,
+        updatedAt: now,
+        items: [{ id: 'i1', lotteryNumberId: 'ln1', numberValueSnapshot: 15, unitPriceMinor: 10000n }],
+        lottery: {
+          id: LOTTERY_ID,
+          title: 'Fast Equb',
+          slug: 'fast-equb',
+          status: 'OPEN',
+          prizeDescription: '20k Prize',
+          ticketPriceMinor: 10000n,
+          holdMinutes: 10,
+          paymentInstructions: null,
+          draws: [],
+        },
+      },
+    ]);
+
+    const res = await getUserConfirmedTickets(USER_ID, [
+      ReservationStatus.PENDING_REVIEW,
+      ReservationStatus.CONFIRMED,
+    ]);
+
+    expect(mocks.reservationFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: USER_ID,
+          status: { in: [ReservationStatus.PENDING_REVIEW, ReservationStatus.CONFIRMED] },
+        },
+      }),
+    );
+    expect(res).toHaveLength(1);
+    expect(res[0]?.status).toBe('PENDING_REVIEW');
   });
 });

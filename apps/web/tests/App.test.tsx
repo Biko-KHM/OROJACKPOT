@@ -612,4 +612,120 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       setItemSpy.mockRestore();
     }
   });
+
+  it('9. My Tickets shows UNDER REVIEW, CONFIRMED • ONGOING, and ALREADY DRAWN tickets with working filter tabs', async () => {
+    let meTicketsUrl = '';
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+
+      if (urlStr.includes('/me/tickets')) {
+        meTicketsUrl = urlStr;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'res-review-1',
+              publicReference: 'TKT-REV-100',
+              lotteryId: 'camp-123',
+              status: 'PENDING_REVIEW',
+              currency: 'ETB',
+              unitPriceMinor: '25000',
+              ticketCount: 1,
+              totalAmountMinor: '25000',
+              submittedAt: new Date().toISOString(),
+              lottery: {
+                id: 'camp-123',
+                title: 'Perfume Draw',
+                slug: 'perfume-draw',
+                status: 'OPEN',
+                prizeDescription: 'Perfume Box',
+                draws: [],
+              },
+              items: [{ id: 'item-rev', numberValueSnapshot: 12, unitPriceMinor: '25000' }],
+            },
+            {
+              id: 'res-ongoing-1',
+              publicReference: 'TKT-ONG-200',
+              lotteryId: 'camp-123',
+              status: 'CONFIRMED',
+              currency: 'ETB',
+              unitPriceMinor: '25000',
+              ticketCount: 1,
+              totalAmountMinor: '25000',
+              submittedAt: new Date().toISOString(),
+              lottery: {
+                id: 'camp-123',
+                title: 'Ongoing Draw',
+                slug: 'ongoing-draw',
+                status: 'OPEN',
+                prizeDescription: 'Phone Prize',
+                draws: [],
+              },
+              items: [{ id: 'item-ong', numberValueSnapshot: 24, unitPriceMinor: '25000' }],
+            },
+            {
+              id: 'res-drawn-1',
+              publicReference: 'TKT-DRN-300',
+              lotteryId: 'camp-999',
+              status: 'CONFIRMED',
+              currency: 'ETB',
+              unitPriceMinor: '25000',
+              ticketCount: 1,
+              totalAmountMinor: '25000',
+              submittedAt: new Date().toISOString(),
+              lottery: {
+                id: 'camp-999',
+                title: 'Completed Draw',
+                slug: 'completed-draw',
+                status: 'COMPLETED',
+                prizeDescription: 'Car Prize',
+                draws: [{ id: 'd1', winningNumber: 99, winningIndex: 0, prizeLabel: 'Grand', createdAt: new Date().toISOString() }],
+              },
+              items: [{ id: 'item-drn', numberValueSnapshot: 55, unitPriceMinor: '25000' }],
+            },
+          ],
+        } as Response);
+      }
+
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-99', telegramUserId: '555666', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    await screen.findAllByText('Ethiopian New Year Grand Draw');
+    fireEvent.click(screen.getAllByRole('button', { name: 'My Tickets' })[0]);
+
+    await waitFor(() => {
+      expect(meTicketsUrl).toContain('PENDING_REVIEW');
+      expect(screen.getByText('UNDER REVIEW')).toBeInTheDocument();
+      expect(screen.getByText('CONFIRMED • ONGOING')).toBeInTheDocument();
+      expect(screen.getByText('ALREADY DRAWN')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Under Review \(1\)/i }));
+    expect(screen.getByText(/TKT-REV-100/i)).toBeInTheDocument();
+    expect(screen.queryByText(/TKT-ONG-200/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Drawn \(1\)/i }));
+    expect(screen.getByText(/TKT-DRN-300/i)).toBeInTheDocument();
+    expect(screen.queryByText(/TKT-REV-100/i)).not.toBeInTheDocument();
+  });
 });

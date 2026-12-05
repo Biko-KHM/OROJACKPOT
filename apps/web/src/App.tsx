@@ -52,7 +52,7 @@ const getInitialMode = (): 'app' | 'admin' => {
 
 const MainApp: React.FC = () => {
   const { t } = useLanguage();
-  const { user, isLoading: isAuthLoading, loginAsDemoUser } = useAuth();
+  const { user, isLoading: isAuthLoading, authVersion, loginAsDemoUser } = useAuth();
 
   // Mode state: 'app' (Customer Mini App) | 'admin' (Admin Dashboard Portal)
   const [mode, setMode] = useState<'app' | 'admin'>(getInitialMode);
@@ -71,6 +71,7 @@ const MainApp: React.FC = () => {
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [sessionRecoveredBanner, setSessionRecoveredBanner] = useState<boolean>(false);
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ campaigns: true });
+  const [ticketsRefreshKey, setTicketsRefreshKey] = useState<number>(0);
   const [botUsername, setBotUsername] = useState<string>(() => {
     return (typeof import.meta !== 'undefined' && import.meta.env?.VITE_TELEGRAM_BOT_USERNAME) || 'OrojackpotBot';
   });
@@ -627,6 +628,9 @@ const MainApp: React.FC = () => {
         <div className={currentScreen === 'history' ? 'block' : 'hidden'}>
           {visitedTabs.history && (
             <TicketHistory
+              isActive={currentScreen === 'history'}
+              userId={user?.id}
+              refreshTrigger={ticketsRefreshKey + authVersion}
               onExploreCampaigns={() => {
                 setCurrentScreen('campaigns');
                 setActiveTab('campaigns');
@@ -657,9 +661,13 @@ const MainApp: React.FC = () => {
         {currentScreen === 'hold' && activeReservation && (
           <HoldScreen
             reservation={activeReservation}
-            onPaymentSubmitted={() => setCurrentScreen('status')}
+            onPaymentSubmitted={() => {
+              setTicketsRefreshKey((k) => k + 1);
+              setCurrentScreen('status');
+            }}
             onHoldCancelled={() => {
               setActiveReservation(null);
+              setTicketsRefreshKey((k) => k + 1);
               setCurrentScreen('campaigns');
             }}
           />
@@ -670,7 +678,14 @@ const MainApp: React.FC = () => {
             reservationId={activeReservation.id}
             onGoHome={() => {
               setActiveReservation(null);
+              setTicketsRefreshKey((k) => k + 1);
               setCurrentScreen('campaigns');
+            }}
+            onViewMyTickets={() => {
+              setActiveReservation(null);
+              setTicketsRefreshKey((k) => k + 1);
+              setCurrentScreen('history');
+              setActiveTab('history');
             }}
           />
         )}

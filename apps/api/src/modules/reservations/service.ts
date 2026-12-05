@@ -672,15 +672,23 @@ export async function getUserReservations(userId: string): Promise<SerializedRes
 }
 
 /**
- * Retrieves confirmed tickets (or filtered by status) for a given user with optional pagination.
+ * Retrieves tickets for a given user filtered by one or more ReservationStatus values (with optional pagination).
  */
 export async function getUserConfirmedTickets(
   userId: string,
-  status?: ReservationStatus,
+  status?: ReservationStatus | ReservationStatus[],
   pagination?: { limit?: number; offset?: number },
 ): Promise<SerializedReservation[]> {
-  const whereClause: { userId: string; status?: ReservationStatus } = { userId };
-  if (status) {
+  const whereClause: {
+    userId: string;
+    status?: ReservationStatus | { in: ReservationStatus[] };
+  } = { userId };
+
+  if (Array.isArray(status)) {
+    if (status.length > 0) {
+      whereClause.status = { in: status };
+    }
+  } else if (status) {
     whereClause.status = status;
   }
 

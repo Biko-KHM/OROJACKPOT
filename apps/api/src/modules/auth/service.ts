@@ -160,12 +160,31 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
   );
 
   // Check if user already exists and is blocked
-  const existingUser = await prisma.user.findUnique({
+  let existingUser = await prisma.user.findUnique({
     where: { telegramUserId: verified.telegramUserId },
   });
 
   if (existingUser && existingUser.isBlocked) {
     throw new AuthError('USER_BLOCKED', 'This account has been blocked from participating.', 403);
+  }
+
+  // Link any offline/manual-reserve placeholder account matching this Telegram username
+  if (!existingUser && verified.username) {
+    const syntheticMatch = await prisma.user.findFirst({
+      where: {
+        telegramUserId: { gte: 990000000000000n },
+        username: { equals: verified.username, mode: 'insensitive' },
+      },
+    });
+    if (syntheticMatch) {
+      if (syntheticMatch.isBlocked) {
+        throw new AuthError('USER_BLOCKED', 'This account has been blocked from participating.', 403);
+      }
+      existingUser = await prisma.user.update({
+        where: { id: syntheticMatch.id },
+        data: { telegramUserId: verified.telegramUserId },
+      });
+    }
   }
 
   const configuredTgId = process.env.INITIAL_SUPERADMIN_TG_ID || process.env.SUPERADMIN_TELEGRAM_ID;
@@ -189,6 +208,28 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
     },
     include: { adminCredential: true },
   });
+
+  // Reassign any offline/manual-reserve tickets created on an orphaned synthetic placeholder matching this username
+  if (verified.username) {
+    try {
+      const orphanedSynthetics = await prisma.user.findMany({
+        where: {
+          id: { not: user.id },
+          telegramUserId: { gte: 990000000000000n },
+          username: { equals: verified.username, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (orphanedSynthetics.length > 0) {
+        await prisma.reservation.updateMany({
+          where: { userId: { in: orphanedSynthetics.map((u) => u.id) } },
+          data: { userId: user.id },
+        });
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
 
   // Write audit log
   await prisma.auditLog.create({

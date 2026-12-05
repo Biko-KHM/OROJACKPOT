@@ -19,11 +19,13 @@ import { triggerHaptic } from '../utils/haptics.js';
 interface ReservationStatusScreenProps {
   reservationId: string;
   onGoHome: () => void;
+  onViewMyTickets?: () => void;
 }
 
 export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = ({
   reservationId,
   onGoHome,
+  onViewMyTickets,
 }) => {
   const { t } = useLanguage();
   const [reservation, setReservation] = useState<ReservationDetails | null>(null);
@@ -223,16 +225,31 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             </div>
           </div>
 
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              void fetchStatus();
-            }}
-            className="w-full py-3 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 active:scale-95"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>{t('refreshAvailability')}</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              onClick={() => {
+                triggerHaptic('light');
+                void fetchStatus();
+              }}
+              className="w-full py-3 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t('refreshAvailability')}</span>
+            </button>
+            {onViewMyTickets && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('medium');
+                  onViewMyTickets();
+                }}
+                className="w-full py-3 rounded-xl bg-[#0c251b] hover:bg-[#103325] border border-[#123c2a] text-[#00d26a] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <span>View Under Review in My Tickets</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 

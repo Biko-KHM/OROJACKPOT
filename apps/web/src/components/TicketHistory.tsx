@@ -1,17 +1,30 @@
-import React, { useEffect, useState } from 'react';
-import { Ticket, Trophy, Calendar, RefreshCw, AlertCircle, Sparkles, Copy, Check, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Ticket,
+  Trophy,
+  Calendar,
+  RefreshCw,
+  AlertCircle,
+  Sparkles,
+  Copy,
+  Check,
+  ShieldCheck,
+  Clock,
+} from 'lucide-react';
 import { ReservationDetails } from '../types/index.js';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.js';
 import { CustomLoader } from './CustomLoader.js';
 import { triggerHaptic } from '../utils/haptics.js';
+import { safeLocalStorage, safeCopyText } from '../utils/safeStorage.js';
 
-const CACHED_TICKETS_KEY = 'orojackpot_cached_tickets';
+const getTicketsCacheKey = (userId?: string | null) =>
+  `orojackpot_cached_tickets_${userId || 'anon'}`;
 
-const getInitialCachedTickets = (): ReservationDetails[] => {
+const getInitialCachedTickets = (userId?: string | null): ReservationDetails[] => {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(CACHED_TICKETS_KEY);
+    const raw = safeLocalStorage.getItem(getTicketsCacheKey(userId));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -25,49 +38,72 @@ const getInitialCachedTickets = (): ReservationDetails[] => {
 };
 
 interface TicketHistoryProps {
+  isActive?: boolean;
+  userId?: string | null;
+  refreshTrigger?: number;
   onExploreCampaigns?: () => void;
 }
 
-const PAGE_SIZE = 15;
+type TicketFilter = 'ALL' | 'UNDER_REVIEW' | 'ONGOING' | 'DRAWN';
 
-export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns }) => {
+const PAGE_SIZE = 15;
+const TICKET_STATUS_QUERY = 'PENDING_REVIEW,CONFIRMED';
+
+export const TicketHistory: React.FC<TicketHistoryProps> = ({
+  isActive = true,
+  userId,
+  refreshTrigger = 0,
+  onExploreCampaigns,
+}) => {
   const { t } = useLanguage();
-  const initialCached = getInitialCachedTickets();
-  const [tickets, setTickets] = useState<ReservationDetails[]>(initialCached);
-  const [isLoading, setIsLoading] = useState<boolean>(initialCached.length === 0);
+  const [tickets, setTickets] = useState<ReservationDetails[]>(() =>
+    getInitialCachedTickets(userId),
+  );
+  const [statusFilter, setStatusFilter] = useState<TicketFilter>('ALL');
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => getInitialCachedTickets(userId).length === 0,
+  );
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
-  const [hasMore, setHasMore] = useState<boolean>(initialCached.length >= PAGE_SIZE);
+  const [hasMore, setHasMore] = useState<boolean>(
+    () => getInitialCachedTickets(userId).length >= PAGE_SIZE,
+  );
   const [error, setError] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
+  const lastUserIdRef = useRef<string | null | undefined>(userId);
 
-  const fetchTickets = async (silent = false) => {
-    if (!silent && tickets.length === 0) {
-      setIsLoading(true);
-    } else {
+  const fetchTickets = useCallback(
+    async (silent = false, targetUserId: string | null | undefined = userId) => {
+      if (!silent) {
+        setIsLoading((prev) => prev || tickets.length === 0);
+      }
       setIsRefreshing(true);
-    }
-    setError(null);
-    try {
-      const data = await api.getMyConfirmedTickets({ limit: PAGE_SIZE, offset: 0 });
-      const list = Array.isArray(data) ? data : [];
-      setTickets(list);
-      setHasMore(list.length === PAGE_SIZE);
+      setError(null);
       try {
-        localStorage.setItem(CACHED_TICKETS_KEY, JSON.stringify(list));
-      } catch {
-        // ignore
+        const data = await api.getMyConfirmedTickets({
+          status: TICKET_STATUS_QUERY,
+          limit: PAGE_SIZE,
+          offset: 0,
+        });
+        const list = Array.isArray(data) ? data : [];
+        setTickets(list);
+        setHasMore(list.length === PAGE_SIZE);
+        safeLocalStorage.setItem(getTicketsCacheKey(targetUserId), JSON.stringify(list));
+      } catch (err: unknown) {
+        setTickets((prev) => {
+          if (prev.length === 0) {
+            const msg = err instanceof Error ? err.message : 'Failed to fetch tickets';
+            setError(msg);
+          }
+          return prev;
+        });
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
-    } catch (err: unknown) {
-      if (tickets.length === 0) {
-        const msg = err instanceof Error ? err.message : 'Failed to fetch tickets';
-        setError(msg);
-      }
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
+    },
+    [userId, tickets.length],
+  );
 
   const handleLoadMore = async () => {
     if (isLoadingMore || !hasMore) return;
@@ -75,12 +111,17 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
     triggerHaptic('selection');
     try {
       const nextBatch = await api.getMyConfirmedTickets({
+        status: TICKET_STATUS_QUERY,
         limit: PAGE_SIZE,
         offset: tickets.length,
       });
       const list = Array.isArray(nextBatch) ? nextBatch : [];
       if (list.length > 0) {
-        setTickets((prev) => [...prev, ...list]);
+        setTickets((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          const merged = [...prev, ...list.filter((item) => !seen.has(item.id))];
+          return merged;
+        });
         setHasMore(list.length === PAGE_SIZE);
       } else {
         setHasMore(false);
@@ -93,19 +134,23 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
   };
 
   useEffect(() => {
-    void fetchTickets(initialCached.length > 0);
-  }, []);
+    if (lastUserIdRef.current !== userId) {
+      lastUserIdRef.current = userId;
+      const nextCached = getInitialCachedTickets(userId);
+      setTickets(nextCached);
+      setHasMore(nextCached.length >= PAGE_SIZE);
+      setIsLoading(nextCached.length === 0);
+    }
+    if (!isActive) return;
+    const cachedForUser = getInitialCachedTickets(userId);
+    void fetchTickets(cachedForUser.length > 0 || tickets.length > 0, userId);
+  }, [isActive, userId, refreshTrigger]);
 
   const handleCopy = async (ref: string) => {
     triggerHaptic('success');
-    try {
-      await navigator.clipboard.writeText(ref);
-      setCopiedRef(ref);
-      setTimeout(() => setCopiedRef(null), 2000);
-    } catch {
-      setCopiedRef(ref);
-      setTimeout(() => setCopiedRef(null), 2000);
-    }
+    await safeCopyText(ref);
+    setCopiedRef(ref);
+    setTimeout(() => setCopiedRef(null), 2000);
   };
 
   if (isLoading && tickets.length === 0) {
@@ -162,6 +207,27 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
     );
   }
 
+  const underReviewCount = tickets.filter((item) => item.status === 'PENDING_REVIEW').length;
+  const drawnCount = tickets.filter(
+    (item) =>
+      item.status === 'CONFIRMED' &&
+      ((item.lottery?.draws && item.lottery.draws.length > 0) || item.lottery?.status === 'COMPLETED'),
+  ).length;
+  const ongoingCount = tickets.filter(
+    (item) =>
+      item.status === 'CONFIRMED' &&
+      !((item.lottery?.draws && item.lottery.draws.length > 0) || item.lottery?.status === 'COMPLETED'),
+  ).length;
+
+  const filteredTickets = tickets.filter((item) => {
+    const isItemDrawn =
+      (item.lottery?.draws && item.lottery.draws.length > 0) || item.lottery?.status === 'COMPLETED';
+    if (statusFilter === 'UNDER_REVIEW') return item.status === 'PENDING_REVIEW';
+    if (statusFilter === 'DRAWN') return item.status === 'CONFIRMED' && isItemDrawn;
+    if (statusFilter === 'ONGOING') return item.status === 'CONFIRMED' && !isItemDrawn;
+    return true;
+  });
+
   return (
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 space-y-4 text-white pb-safe-dock select-none">
       <div className="flex items-center justify-between">
@@ -172,7 +238,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
         <button
           onClick={() => {
             triggerHaptic('light');
-            void fetchTickets();
+            void fetchTickets(false, userId);
           }}
           aria-label="Refresh tickets"
           className="p-2 rounded-xl bg-[#0e131b] border border-[#1a2230] text-[#94a3b8] hover:text-[#00d26a] transition-colors active:scale-95"
@@ -181,8 +247,50 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
         </button>
       </div>
 
+      {/* Status Filter Pills: All / Under Review / Ongoing / Drawn */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {(
+          [
+            { key: 'ALL', label: `All (${tickets.length})` },
+            { key: 'UNDER_REVIEW', label: `Under Review (${underReviewCount})` },
+            { key: 'ONGOING', label: `Ongoing (${ongoingCount})` },
+            { key: 'DRAWN', label: `Drawn (${drawnCount})` },
+          ] as Array<{ key: TicketFilter; label: string }>
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => {
+              triggerHaptic('selection');
+              setStatusFilter(tab.key);
+            }}
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all border ${
+              statusFilter === tab.key
+                ? 'bg-[#00d26a] text-black border-[#00d26a] shadow-sm shadow-[#00d26a]/20'
+                : 'bg-[#0e131b] text-slate-300 border-[#1a2230] hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {filteredTickets.length === 0 ? (
+        <div className="p-6 rounded-2xl bg-[#0e131b] border border-[#1a2230] text-center space-y-2">
+          <p className="text-xs font-semibold text-slate-300">
+            No tickets in this filter.
+          </p>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('ALL')}
+            className="text-xs font-bold text-[#00d26a] hover:underline"
+          >
+            Show all tickets ({tickets.length})
+          </button>
+        </div>
+      ) : (
       <div className="space-y-3.5">
-        {tickets.map((res) => {
+        {filteredTickets.map((res) => {
           const numbers = (res.items || [])
             .map((i) => i.numberValueSnapshot ?? (i as { numberValue?: number }).numberValue ?? 0)
             .sort((a, b) => a - b);
@@ -193,21 +301,33 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
               : 'Recent';
 
           const isCopied = copiedRef === res.publicReference;
+          const isUnderReview = res.status === 'PENDING_REVIEW';
+          const isRejected = res.status === 'REJECTED';
           const draws = res.lottery?.draws || [];
           const isDrawn = draws.length > 0 || res.lottery?.status === 'COMPLETED';
           const winningNumbers = draws.map((d) => d.winningNumber);
-          const wonNumbers = numbers.filter((n) => winningNumbers.includes(n));
+          const wonNumbers = !isUnderReview && !isRejected ? numbers.filter((n) => winningNumbers.includes(n)) : [];
           const isWinner = wonNumbers.length > 0;
 
           return (
             <div
               key={res.id}
-              className="ticket-stub p-4 sm:p-5 shadow-xl hover:border-fulus-green/40 transition-colors"
+              className={`ticket-stub p-4 sm:p-5 shadow-xl transition-colors ${
+                isUnderReview
+                  ? 'border-purple-500/35 hover:border-purple-400/60'
+                  : 'hover:border-fulus-green/40'
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-2xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
-                    <Ticket className="w-5 h-5" />
+                  <div
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                      isUnderReview
+                        ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
+                        : 'bg-[#0c251b] border-[#123c2a] text-[#00d26a]'
+                    }`}
+                  >
+                    {isUnderReview ? <Clock className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-xs sm:text-sm font-bold text-white font-display truncate">
@@ -222,7 +342,16 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                   </div>
                 </div>
 
-                {isWinner ? (
+                {isUnderReview ? (
+                  <span className="px-2.5 py-1 rounded-full bg-purple-500/15 border border-purple-500/40 text-purple-300 font-black text-[11px] tracking-wider shrink-0 shadow-sm flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-purple-300" />
+                    UNDER REVIEW
+                  </span>
+                ) : isRejected ? (
+                  <span className="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 font-black text-[11px] tracking-wider shrink-0 shadow-sm">
+                    REJECTED
+                  </span>
+                ) : isWinner ? (
                   <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black text-xs tracking-wider shrink-0 shadow-sm flex items-center gap-1 animate-pulse">
                     <Trophy className="w-3.5 h-3.5 text-amber-400" />
                     WINNER
@@ -234,10 +363,16 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                   </span>
                 ) : (
                   <span className="px-2.5 py-1 rounded-full bg-[#0c251b] border border-[#123c2a] text-[#00d26a] font-black text-xs tracking-wider shrink-0 shadow-sm">
-                    CONFIRMED • TO BE DRAWN
+                    CONFIRMED • ONGOING
                   </span>
                 )}
               </div>
+
+              {isUnderReview && (
+                <p className="mt-2.5 px-2.5 py-1.5 rounded-lg bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-200/90 leading-snug">
+                  Payment submitted — under admin review. Your ticket will become Confirmed once verified.
+                </p>
+              )}
 
               {/* Perforated Divider */}
               <div className="ticket-notch-divider" />
@@ -249,13 +384,15 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {numbers.map((n) => {
-                    const isWinningNumber = winningNumbers.includes(n);
+                    const isWinningNumber = !isUnderReview && !isRejected && winningNumbers.includes(n);
                     return (
                       <span
                         key={n}
                         className={`px-2.5 py-1 rounded-lg font-mono font-bold text-xs sm:text-sm shadow-sm flex items-center gap-1 transition-all ${isWinningNumber
                           ? 'bg-amber-500/25 border-2 border-amber-400 text-amber-300 shadow-amber-500/20 ring-2 ring-amber-400/30'
-                          : 'bg-[#0c251b] border border-[#123c2a] text-[#00d26a]'
+                          : isUnderReview
+                            ? 'bg-purple-500/15 border border-purple-500/30 text-purple-200'
+                            : 'bg-[#0c251b] border border-[#123c2a] text-[#00d26a]'
                           }`}
                       >
                         {isWinningNumber && <Trophy className="w-3 h-3 text-amber-400" />}
@@ -266,8 +403,10 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                 </div>
                 {res.totalAmountMinor && (
                   <div className="flex items-center justify-between text-xs pt-2 mt-2 border-t border-[#1a2230]">
-                    <span className="text-[#94a3b8]">Total Paid:</span>
-                    <span className="font-mono font-bold text-[#00d26a]">
+                    <span className="text-[#94a3b8]">
+                      {isUnderReview ? 'Amount Submitted:' : 'Total Paid:'}
+                    </span>
+                    <span className={`font-mono font-bold ${isUnderReview ? 'text-purple-300' : 'text-[#00d26a]'}`}>
                       {(Number(res.totalAmountMinor) / 100).toFixed(2)} ETB
                       {(res.ticketCount || numbers.length) > 1 && res.lottery?.ticketPriceMinor && (
                         <span className="text-[10px] text-slate-400 font-normal ml-1">
@@ -279,7 +418,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                 )}
               </div>
 
-              {/* Bottom Stub Info with 1-Tap Copy & 100% Trusted Draw Label */}
+              {/* Bottom Stub Info with 1-Tap Copy & Status Pill */}
               <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94a3b8]">
                 <button
                   onClick={() => handleCopy(res.publicReference)}
@@ -295,17 +434,23 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
                 </button>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {/* Non-clickable 100% Trusted Badge */}
-                  <div
-                    className="px-2.5 py-1 rounded-lg bg-[#0c251b] border border-[#123c2a] text-[#00d26a] text-xs font-bold flex items-center gap-1 shadow-sm select-none cursor-default"
-                    title="100% Trusted Cryptographic Draw"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a]" />
-                    <span>100% Trusted</span>
-                  </div>
+                  {isUnderReview ? (
+                    <div className="px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs font-bold flex items-center gap-1 shadow-sm select-none cursor-default">
+                      <Clock className="w-3.5 h-3.5 text-purple-300" />
+                      <span>Pending Verification</span>
+                    </div>
+                  ) : (
+                    <div
+                      className="px-2.5 py-1 rounded-lg bg-[#0c251b] border border-[#123c2a] text-[#00d26a] text-xs font-bold flex items-center gap-1 shadow-sm select-none cursor-default"
+                      title="100% Trusted Cryptographic Draw"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a]" />
+                      <span>100% Trusted</span>
+                    </div>
+                  )}
 
                   {/* On already drawn tickets, show the drawn lucky number directly in place */}
-                  {isDrawn && winningNumbers.length > 0 && (
+                  {!isUnderReview && isDrawn && winningNumbers.length > 0 && (
                     <div
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm select-none ${isWinner
                         ? 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
@@ -347,6 +492,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({ onExploreCampaigns
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

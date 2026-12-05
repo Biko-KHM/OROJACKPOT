@@ -189,13 +189,28 @@ meRouter.get('/tickets', authenticateCustomer, async (req: Request, res: Respons
   const user = req.user!;
   const statusQuery = req.query.status as string | undefined;
 
-  let targetStatus: ReservationStatus | undefined = ReservationStatus.CONFIRMED;
+  let targetStatus: ReservationStatus | ReservationStatus[] | undefined = [
+    ReservationStatus.PENDING_REVIEW,
+    ReservationStatus.CONFIRMED,
+  ];
   if (statusQuery) {
-    const upper = statusQuery.toUpperCase();
+    const upper = statusQuery.toUpperCase().trim();
     if (upper === 'ALL') {
       targetStatus = undefined;
-    } else if (Object.values(ReservationStatus).includes(upper as ReservationStatus)) {
-      targetStatus = upper as ReservationStatus;
+    } else if (upper === 'ACTIVE') {
+      targetStatus = [ReservationStatus.PENDING_REVIEW, ReservationStatus.CONFIRMED];
+    } else {
+      const requested = upper
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is ReservationStatus =>
+          Object.values(ReservationStatus).includes(s as ReservationStatus),
+        );
+      if (requested.length === 1) {
+        targetStatus = requested[0];
+      } else if (requested.length > 1) {
+        targetStatus = requested;
+      }
     }
   }
 

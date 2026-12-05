@@ -92,6 +92,7 @@ interface AuthContextType {
   user: CustomerUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  authVersion: number;
   webApp: TelegramWebApp | undefined;
   loginAsDemoUser: () => Promise<void>;
   logout: () => void;
@@ -104,6 +105,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<CustomerUser | null>(initialUser);
   // Zero-wait startup: If we have an initial user synchronously, start with isLoading = false!
   const [isLoading, setIsLoading] = useState<boolean>(!initialUser);
+  const [authVersion, setAuthVersion] = useState<number>(0);
 
   const webApp = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
 
@@ -146,6 +148,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const authResult = await api.authWithTelegram(initData);
           setUser(authResult.user);
           safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(authResult.user));
+          setAuthVersion((v) => v + 1);
           setIsLoading(false);
           return;
         } catch (err) {
@@ -161,6 +164,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           if (userData && userData.id) {
             setUser(userData);
             safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(userData));
+            setAuthVersion((v) => v + 1);
             setIsLoading(false);
             return;
           }
@@ -178,6 +182,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           if (result) {
             setUser(result.user);
             safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
+            setAuthVersion((v) => v + 1);
           }
         } catch {
           // ignore
@@ -200,6 +205,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (result) {
         setUser(result.user);
         safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(result.user));
+        setAuthVersion((v) => v + 1);
       } else {
         // Fallback local state if API is offline
         const demoUser: CustomerUser = {
@@ -211,6 +217,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
         setUser(demoUser);
         safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(demoUser));
+        setAuthVersion((v) => v + 1);
       }
     } finally {
       setIsLoading(false);
@@ -221,6 +228,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     clearStoredToken();
     safeLocalStorage.removeItem(CACHED_USER_KEY);
     setUser(null);
+    setAuthVersion((v) => v + 1);
   };
 
   return (
@@ -229,6 +237,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         user,
         isLoading,
         isAuthenticated: Boolean(user),
+        authVersion,
         webApp,
         loginAsDemoUser,
         logout,
