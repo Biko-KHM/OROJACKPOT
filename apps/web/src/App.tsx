@@ -564,11 +564,11 @@ const MainApp: React.FC = () => {
           <div className="ticket-stub p-6 space-y-4 shadow-2xl bg-gradient-to-b from-[#0e141f] to-[#080b10]">
             <div className="relative w-16 h-16 mx-auto rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/60 via-amber-400/40 to-[#00d26a]/50 shadow-lg shadow-[#00d26a]/20">
               <img
-                src="/ablogo.png"
+                src="/logoah.png"
                 alt="Abera Hailu House Equb"
                 width={64}
                 height={64}
-                className="w-full h-full object-cover object-[50%_18%] rounded-[14px]"
+                className="w-full h-full object-cover rounded-[14px]"
               />
             </div>
             <h2 className="text-xl font-black text-white font-display tracking-tight">{t('appTitle')}</h2>

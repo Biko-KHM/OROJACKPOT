@@ -32,9 +32,15 @@ export interface CampaignSummary {
     id: string;
     prizeLabel: string;
     winningNumber: number;
+    winnerName?: string | null;
+    winners?: Array<{
+      ticketNumber: number;
+      winnerName: string;
+      prizeLabel?: string | null;
+    }>;
     drawOrder?: number;
     drawVideoUrl?: string | null;
-  drawLiveUrl?: string | null;
+    drawLiveUrl?: string | null;
     createdAt: string;
   } | null;
 }
@@ -183,11 +189,18 @@ export interface AdminLottery {
   winningNumber?: number | null;
   latestDraw?: {
     id: string;
-    drawnAt: string;
+    drawnAt?: string;
+    createdAt?: string;
     winningNumber: number;
+    winnerName?: string | null;
+    winners?: Array<{
+      ticketNumber: number;
+      winnerName: string;
+      prizeLabel?: string | null;
+    }>;
     prizeLabel?: string | null;
     drawVideoUrl?: string | null;
-  drawLiveUrl?: string | null;
+    drawLiveUrl?: string | null;
   } | null;
   ticketPriceMinor: string;
   numberStart: number;

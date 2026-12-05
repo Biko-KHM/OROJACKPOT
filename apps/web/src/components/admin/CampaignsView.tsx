@@ -26,6 +26,7 @@ import {
   Ticket,
   Radio,
   FileSpreadsheet,
+  User,
 } from 'lucide-react';
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
@@ -315,6 +316,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   // Manual Draw Modal state
   const [manualDrawLottery, setManualDrawLottery] = useState<AdminLottery | null>(null);
   const [drawWinningNumber, setDrawWinningNumber] = useState('');
+  const [drawWinnerName, setDrawWinnerName] = useState('');
+  const [drawExtraWinners, setDrawExtraWinners] = useState<
+    Array<{ ticketNumber: string; winnerName: string; prizeLabel: string }>
+  >([]);
   const [drawPrizeLabel, setDrawPrizeLabel] = useState('');
   const [drawLiveUrl, setDrawLiveUrl] = useState('');
   const [isSavingLiveUrl, setIsSavingLiveUrl] = useState(false);
@@ -322,6 +327,17 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [isSubmittingDraw, setIsSubmittingDraw] = useState(false);
   const [drawSubmitError, setDrawSubmitError] = useState<string | null>(null);
   const [drawUploadProgress, setDrawUploadProgress] = useState<string | null>(null);
+
+  // Edit Winners Modal state (for COMPLETED campaigns)
+  const [editWinnersLottery, setEditWinnersLottery] = useState<AdminLottery | null>(null);
+  const [editWinnerNumber, setEditWinnerNumber] = useState('');
+  const [editWinnerName, setEditWinnerName] = useState('');
+  const [editWinnerPrize, setEditWinnerPrize] = useState('');
+  const [editExtraWinners, setEditExtraWinners] = useState<
+    Array<{ ticketNumber: string; winnerName: string; prizeLabel: string }>
+  >([]);
+  const [isSavingWinners, setIsSavingWinners] = useState(false);
+  const [editWinnersError, setEditWinnersError] = useState<string | null>(null);
 
   // Standalone Upload / Replace Draw Video Modal state
   const [uploadVideoLottery, setUploadVideoLottery] = useState<AdminLottery | null>(null);
@@ -588,11 +604,90 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const handleOpenManualDraw = (camp: AdminLottery) => {
     setManualDrawLottery(camp);
     setDrawWinningNumber('');
+    setDrawWinnerName('');
+    setDrawExtraWinners([]);
     setDrawPrizeLabel(camp.prizeDescription || '');
     setDrawLiveUrl(camp.drawLiveUrl || '');
     setDrawVideoFile(null);
     setDrawSubmitError(null);
     setDrawUploadProgress(null);
+  };
+
+  const handleOpenEditWinners = (camp: AdminLottery) => {
+    const primaryWinNum = camp.winningNumber ?? camp.latestDraw?.winningNumber;
+    const allWinners = camp.latestDraw?.winners || [];
+    const extra = allWinners
+      .filter((w, idx) => idx > 0 || (primaryWinNum !== undefined && w.ticketNumber !== primaryWinNum))
+      .map((w) => ({
+        ticketNumber: String(w.ticketNumber),
+        winnerName: w.winnerName,
+        prizeLabel: w.prizeLabel || '',
+      }));
+
+    setEditWinnersLottery(camp);
+    setEditWinnerNumber(primaryWinNum !== undefined && primaryWinNum !== null ? String(primaryWinNum) : '');
+    setEditWinnerName(camp.latestDraw?.winnerName || allWinners[0]?.winnerName || '');
+    setEditWinnerPrize(camp.latestDraw?.prizeLabel || camp.prizeDescription || '');
+    setEditExtraWinners(extra);
+    setEditWinnersError(null);
+  };
+
+  const handleEditWinnersSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editWinnersLottery) return;
+    setEditWinnersError(null);
+
+    const winningNum = parseInt(editWinnerNumber.trim(), 10);
+    if (isNaN(winningNum)) {
+      setEditWinnersError('Please enter a valid primary winning ticket number.');
+      return;
+    }
+    if (winningNum < editWinnersLottery.numberStart || winningNum > editWinnersLottery.numberEnd) {
+      setEditWinnersError(
+        `Winning number #${winningNum} is outside the campaign range (#${editWinnersLottery.numberStart} – #${editWinnersLottery.numberEnd}).`,
+      );
+      return;
+    }
+
+    const parsedExtras: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }> = [];
+    for (const row of editExtraWinners) {
+      const tStr = row.ticketNumber.trim();
+      const nStr = row.winnerName.trim();
+      if (!tStr && !nStr) continue;
+      const tNum = parseInt(tStr, 10);
+      if (isNaN(tNum) || tNum < editWinnersLottery.numberStart || tNum > editWinnersLottery.numberEnd) {
+        setEditWinnersError(
+          `Extra winner ticket #${tStr || '?'} must be within #${editWinnersLottery.numberStart} – #${editWinnersLottery.numberEnd}.`,
+        );
+        return;
+      }
+      if (!nStr) {
+        setEditWinnersError(`Please enter the winner name for ticket #${tNum}.`);
+        return;
+      }
+      parsedExtras.push({
+        ticketNumber: tNum,
+        winnerName: nStr,
+        prizeLabel: row.prizeLabel.trim() || undefined,
+      });
+    }
+
+    setIsSavingWinners(true);
+    try {
+      await api.updateLotteryWinners(editWinnersLottery.id, {
+        winningNumber: winningNum,
+        prizeLabel: editWinnerPrize.trim() || undefined,
+        winnerName: editWinnerName.trim() || undefined,
+        winners: parsedExtras.length > 0 ? parsedExtras : undefined,
+      });
+      setActionSuccess(`🏆 Draw winners updated for "${editWinnersLottery.title}".`);
+      setEditWinnersLottery(null);
+      await fetchCampaigns();
+    } catch (err: unknown) {
+      setEditWinnersError(err instanceof Error ? err.message : 'Failed to save winners');
+    } finally {
+      setIsSavingWinners(false);
+    }
   };
 
   const handleExportExcel = async (camp: AdminLottery) => {
@@ -640,6 +735,29 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       return;
     }
 
+    const parsedExtras: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }> = [];
+    for (const row of drawExtraWinners) {
+      const tStr = row.ticketNumber.trim();
+      const nStr = row.winnerName.trim();
+      if (!tStr && !nStr) continue;
+      const tNum = parseInt(tStr, 10);
+      if (isNaN(tNum) || tNum < manualDrawLottery.numberStart || tNum > manualDrawLottery.numberEnd) {
+        setDrawSubmitError(
+          `Additional winner ticket #${tStr || '?'} is outside #${manualDrawLottery.numberStart} – #${manualDrawLottery.numberEnd}.`,
+        );
+        return;
+      }
+      if (!nStr) {
+        setDrawSubmitError(`Please enter a winner name for ticket #${tNum}.`);
+        return;
+      }
+      parsedExtras.push({
+        ticketNumber: tNum,
+        winnerName: nStr,
+        prizeLabel: row.prizeLabel.trim() || undefined,
+      });
+    }
+
     if (drawVideoFile && drawVideoFile.size > 50 * 1024 * 1024) {
       setDrawSubmitError('Video file exceeds the 50MB limit allowed for Telegram Bot CDN storage.');
       return;
@@ -659,11 +777,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       await api.completeManualDraw(manualDrawLottery.id, {
         winningNumber: winningNum,
         prizeLabel: drawPrizeLabel.trim() || undefined,
+        winnerName: drawWinnerName.trim() || undefined,
+        winners: parsedExtras.length > 0 ? parsedExtras : undefined,
         drawVideoUrl: uploadedKey,
         drawLiveUrl: drawLiveUrl.trim() || undefined,
       });
 
-      setActionSuccess(`🎉 Manual draw completed for "${manualDrawLottery.title}"! Winner ticket #${winningNum} announced.`);
+      const nameSuffix = drawWinnerName.trim() ? ` (${drawWinnerName.trim()})` : '';
+      setActionSuccess(`🎉 Manual draw completed for "${manualDrawLottery.title}"! Winner ticket #${winningNum}${nameSuffix} announced.`);
       setManualDrawLottery(null);
       await fetchCampaigns();
     } catch (err: unknown) {
@@ -982,7 +1103,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         {camp.status === 'COMPLETED' && (
                           <span className="px-2 py-0.5 rounded-full text-[10.5px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
                             <Trophy className="w-3 h-3 text-amber-400" />
-                            <span>Winner: #{camp.winningNumber ?? camp.latestDraw?.winningNumber ?? '—'}</span>
+                            <span>
+                              Winner: #{camp.winningNumber ?? camp.latestDraw?.winningNumber ?? '—'}
+                              {camp.latestDraw?.winnerName ? ` — ${camp.latestDraw.winnerName}` : ''}
+                              {camp.latestDraw?.winners && camp.latestDraw.winners.length > 1
+                                ? ` (+${camp.latestDraw.winners.length - 1} more)`
+                                : ''}
+                            </span>
                           </span>
                         )}
                         {camp.status === 'COMPLETED' && camp.drawVideoUrl && (
@@ -1001,6 +1128,22 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <p className="text-xs text-emerald-400 font-semibold mt-1 truncate">
                         Prize: {camp.prizeDescription}
                       </p>
+                      {camp.status === 'COMPLETED' &&
+                        camp.latestDraw?.winners &&
+                        camp.latestDraw.winners.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {camp.latestDraw.winners.map((w, idx) => (
+                              <span
+                                key={`${camp.id}-admin-w-${idx}-${w.ticketNumber}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[10.5px] text-amber-200 font-semibold"
+                              >
+                                <span className="font-mono text-amber-400 font-black">#{w.ticketNumber}</span>
+                                <span>{w.winnerName}</span>
+                                {w.prizeLabel && <span className="text-emerald-300/90">({w.prizeLabel})</span>}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       {camp.description && (
                         <p className="text-[11px] text-slate-400 mt-0.5 max-w-2xl line-clamp-2">{camp.description}</p>
                       )}
@@ -1114,9 +1257,18 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         </>
                       )}
 
-                      {/* COMPLETED -> Upload / Watch Draw Video */}
+                      {/* COMPLETED -> Edit Winners & Upload / Watch Draw Video */}
                       {camp.status === 'COMPLETED' && (
                         <>
+                          <button
+                            onClick={() => handleOpenEditWinners(camp)}
+                            disabled={isBusy}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
+                            title="Add or edit draw winners displayed on this card"
+                          >
+                            <User className="w-3.5 h-3.5 text-amber-400" />
+                            <span>{camp.latestDraw?.winnerName ? 'Edit Winners' : 'Add Winner(s)'}</span>
+                          </button>
                           <button
                             onClick={() => handleOpenUploadVideo(camp)}
                             disabled={isBusy}
@@ -2039,6 +2191,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
                 <div>
                   <label className="block text-xs font-bold text-slate-200 mb-1">
+                    Winner Name <span className="text-slate-500 font-normal">(Displayed on completed card)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={drawWinnerName}
+                    onChange={(e) => setDrawWinnerName(e.target.value)}
+                    placeholder="e.g. Abebe Kebede"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1">
                     Prize Label <span className="text-slate-500 font-normal">(Optional)</span>
                   </label>
                   <input
@@ -2048,6 +2213,79 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     placeholder="e.g. 1st Grand Prize (Car)"
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
                   />
+                </div>
+
+                {/* Additional Winners (Optional) */}
+                <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-200">
+                      Additional Winners <span className="text-slate-500 font-normal">(Optional)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDrawExtraWinners((prev) => [
+                          ...prev,
+                          { ticketNumber: '', winnerName: '', prizeLabel: '' },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold transition-colors"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add Winner</span>
+                    </button>
+                  </div>
+
+                  {drawExtraWinners.map((row, idx) => (
+                    <div
+                      key={`draw-extra-winner-${idx}`}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800"
+                    >
+                      <input
+                        type="number"
+                        min={manualDrawLottery.numberStart}
+                        max={manualDrawLottery.numberEnd}
+                        placeholder="Ticket #"
+                        value={row.ticketNumber}
+                        onChange={(e) =>
+                          setDrawExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, ticketNumber: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Winner Name"
+                        value={row.winnerName}
+                        onChange={(e) =>
+                          setDrawExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, winnerName: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Prize (opt.)"
+                        value={row.prizeLabel}
+                        onChange={(e) =>
+                          setDrawExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, prizeLabel: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setDrawExtraWinners((prev) => prev.filter((_, i) => i !== idx))}
+                        className="sm:col-span-1 flex items-center justify-center p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15"
+                        title="Remove winner row"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
 
                 <div>
@@ -2152,6 +2390,183 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     <>
                       <Trophy className="w-3.5 h-3.5" />
                       <span>Announce Winner & Finish</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Winners Modal (COMPLETED campaigns) */}
+      {editWinnersLottery && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl flex flex-col max-h-[90vh] max-h-[90dvh] overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900/90">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
+                  <Trophy className="w-5 h-5 text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">Manage Draw Winners</h3>
+                  <p className="text-[11px] text-slate-400 truncate max-w-[280px]">{editWinnersLottery.title}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isSavingWinners && setEditWinnersLottery(null)}
+                disabled={isSavingWinners}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditWinnersSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {editWinnersError && (
+                  <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{editWinnersError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                    Winning Ticket Number *
+                  </label>
+                  <input
+                    type="number"
+                    min={editWinnersLottery.numberStart}
+                    max={editWinnersLottery.numberEnd}
+                    required
+                    value={editWinnerNumber}
+                    onChange={(e) => setEditWinnerNumber(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                    Winner Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editWinnerName}
+                    onChange={(e) => setEditWinnerName(e.target.value)}
+                    placeholder="e.g. Abebe Kebede"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                    Prize Label
+                  </label>
+                  <input
+                    type="text"
+                    value={editWinnerPrize}
+                    onChange={(e) => setEditWinnerPrize(e.target.value)}
+                    placeholder="e.g. Grand Prize"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-200">Additional Winners</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditExtraWinners((prev) => [
+                          ...prev,
+                          { ticketNumber: '', winnerName: '', prizeLabel: '' },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add Winner</span>
+                    </button>
+                  </div>
+
+                  {editExtraWinners.map((row, idx) => (
+                    <div
+                      key={`edit-extra-winner-${idx}`}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800"
+                    >
+                      <input
+                        type="number"
+                        min={editWinnersLottery.numberStart}
+                        max={editWinnersLottery.numberEnd}
+                        placeholder="Ticket #"
+                        value={row.ticketNumber}
+                        onChange={(e) =>
+                          setEditExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, ticketNumber: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Winner Name"
+                        value={row.winnerName}
+                        onChange={(e) =>
+                          setEditExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, winnerName: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Prize (opt.)"
+                        value={row.prizeLabel}
+                        onChange={(e) =>
+                          setEditExtraWinners((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, prizeLabel: e.target.value } : item)),
+                          )
+                        }
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditExtraWinners((prev) => prev.filter((_, i) => i !== idx))}
+                        className="sm:col-span-1 flex items-center justify-center p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15"
+                        title="Remove winner row"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="px-5 py-4 bg-slate-900/90 border-t border-slate-800 flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isSavingWinners}
+                  onClick={() => setEditWinnersLottery(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingWinners}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-emerald-600 hover:from-amber-500 hover:to-emerald-500 text-white font-extrabold text-xs flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingWinners ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      <span>Save Winners</span>
                     </>
                   )}
                 </button>

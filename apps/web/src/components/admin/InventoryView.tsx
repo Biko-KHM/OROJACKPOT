@@ -818,8 +818,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
               <span>
-                Confirming marks this number as <strong>SOLD</strong> on the user ticket board and updates the
-                campaign progress immediately.
+                Marks this number as <strong>RESERVED / SOLD</strong> immediately on the user ticket board with no payment approval needed.
               </span>
             </div>
 

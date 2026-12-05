@@ -907,7 +907,14 @@ export const api = {
 
   async completeManualDraw(
     lotteryId: string,
-    payload: { winningNumber: number; prizeLabel?: string; drawVideoUrl?: string; drawLiveUrl?: string },
+    payload: {
+      winningNumber: number;
+      prizeLabel?: string;
+      winnerName?: string;
+      winners?: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }>;
+      drawVideoUrl?: string;
+      drawLiveUrl?: string;
+    },
   ): Promise<{ success: boolean; lottery: AdminLottery; draw: any }> {
     const res = await request<{ success: boolean; lottery: AdminLottery; draw: any }>(
       `/admin/lotteries/${lotteryId}/manual-draw`,
@@ -919,6 +926,38 @@ export const api = {
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
     clearClientCache('open_campaigns');
+    try {
+      localStorage.removeItem('tg_lottery_cached_campaigns_v1');
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+    return res;
+  },
+
+  async updateLotteryWinners(
+    lotteryId: string,
+    payload: {
+      winningNumber?: number;
+      prizeLabel?: string;
+      winnerName?: string;
+      winners?: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }>;
+    },
+  ): Promise<{ success: boolean; lottery: AdminLottery; draw: any }> {
+    const res = await request<{ success: boolean; lottery: AdminLottery; draw: any }>(
+      `/admin/lotteries/${lotteryId}/winners`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    );
+    clearClientCache('admin_lotteries');
+    clearClientCache('admin_overview');
+    clearClientCache('open_campaigns');
+    try {
+      localStorage.removeItem('tg_lottery_cached_campaigns_v1');
+    } catch {
+      // ignore storage quota/privacy errors
+    }
     return res;
   },
 

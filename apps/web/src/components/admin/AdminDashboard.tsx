@@ -269,7 +269,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex items-center gap-2.5">
                 {/* Luxury Logo Badge */}
                 <div className="relative w-9 h-9 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/50 via-amber-400/30 to-[#00d26a]/40 shadow-md shadow-[#00d26a]/15 shrink-0">
-                  <img src="/ablogo-128.png" alt="Abera Hailu House Equb" width={36} height={36} className="w-full h-full object-cover rounded-[12px]" />
+                  <img src="/logoah-128.png" alt="Abera Hailu House Equb" width={36} height={36} className="w-full h-full object-cover rounded-[12px]" />
                 </div>
 
                 <div className="min-w-0">

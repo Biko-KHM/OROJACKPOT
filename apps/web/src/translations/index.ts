@@ -124,6 +124,27 @@ export const translations = {
     luckyNumbers: 'Lucky Numbers',
     confirmedOn: 'Confirmed on',
 
+    // About View
+    aboutIntro: 'A secure, mobile-first digital equb platform built for transparent prize draws and instant ticket verification via Telegram.',
+    aboutHowItWorksTitle: 'How it works',
+    aboutHowItWorksDesc: 'Choose an active equb campaign, select your lucky ticket numbers, complete your transfer, and upload your receipt. Once confirmed by our administrative team, your ticket numbers are locked in for the official draw.',
+    aboutFairTitle: 'Fair & Transparent',
+    aboutFairDesc: 'Every draw is conducted openly with official winning numbers and video proof.',
+    aboutInstantTitle: 'Instant Verification',
+    aboutInstantDesc: 'Fast Telebirr & CBE payment review and direct ticket updates',
+    aboutNeedHelp: 'Need help?',
+    aboutContactSupport: 'Contact our support team on Telegram (@Milk2992)',
+    aboutContactBtn: 'Contact @Milk2992',
+    aboutRulesTitle: 'Rules & Guarantees',
+    aboutRule1: 'Hold windows reserve your selected tickets exclusively until the countdown timer ends.',
+    aboutRule2: 'If a campaign is cancelled before the draw, full refunds are issued to confirmed buyers.',
+    aboutRule3: 'Official winners and winning ticket numbers are published openly on each completed campaign card.',
+
+    // Draw Winner Card Labels
+    winnersHeading: 'Winners',
+    winnerLabel: 'Winner',
+    prizeLabel: 'Prize',
+
     // Common
     back: 'Back',
     close: 'Close',
@@ -253,6 +274,27 @@ export const translations = {
     luckyNumbers: 'Lakkoofsota Carraa',
     confirmedOn: 'Guyyaa Mirkanaa\'e',
 
+    // About View
+    aboutIntro: 'Waltajjii equbii dijitaalaa amansiisaa fi haqa-qabeessa ta\'e, carraa ifa ta\'ee fi mirkaneessa tikkeettii saffisaa Telegramiin kennu.',
+    aboutHowItWorksTitle: 'Akkaataa Itti Hojjetu',
+    aboutHowItWorksDesc: 'Carraa banamaa jiru filadhaa, lakkoofsota carraa keessanii filachuun kaffaltii raawwadhaa fi nagahee olfe\'aa. Akkuma gareen bulchiinsa keenyaa mirkaneesseen lakkoofsotni keessan carraa idileef qabamu.',
+    aboutFairTitle: 'Haqa-Qabeessaa fi Ifa',
+    aboutFairDesc: 'Carraan hundi ifatti lakkoofsa mo\'ataa fi viidiyoo ragaa wajjin gaggeeffama.',
+    aboutInstantTitle: 'Mirkaneessa Saffisaa',
+    aboutInstantDesc: 'Sakatta\'iinsa kaffaltii Telebirr & CBE saffisaa fi mirkaneessa battalaa',
+    aboutNeedHelp: 'Gargaarsa barbaadduu?',
+    aboutContactSupport: 'Garee deeggarsa keenyaa Telegram (@Milk2992) irratti qunnamaa',
+    aboutContactBtn: 'Quunnamaa @Milk2992',
+    aboutRulesTitle: 'Seeraa fi Wabii',
+    aboutRule1: 'Yeroon qabannoo hanga sa\'aatiin lakkaa\'u xumuramutti tikkeettota filattan isiniif eega.',
+    aboutRule2: 'Yoo carraan osoo hin ba\'in haqame, bitattoota mirkanaa\'aniif maallaqni guutuun ni deebi\'a.',
+    aboutRule3: 'Mo\'attoonni fi lakkoofsotni mo\'atan kaardii carraa xumurame hunda irratti ifatti maxxanfamu.',
+
+    // Draw Winner Card Labels
+    winnersHeading: 'Mo\'attoota',
+    winnerLabel: 'Mo\'ataa',
+    prizeLabel: 'Badhaasa',
+
     // Common
     back: 'Duubatti',
     close: 'Cufi',
@@ -381,6 +423,27 @@ export const translations = {
     noPurchasesYet: 'እስካሁን ምንም ትኬት አልገዙም።',
     luckyNumbers: 'እድለኛ ቁጥሮች',
     confirmedOn: 'የተረጋገጠበት ቀን',
+
+    // About View
+    aboutIntro: 'በቴሌግራም በኩል ግልጽ የሆነ የዕጣ ማውጣት እና ፈጣን የትኬት ማረጋገጫ አገልግሎት የሚሰጥ አስተማማኝ ዲጂታል ዕቁብ መድረክ።',
+    aboutHowItWorksTitle: 'እንዴት ይሰራል',
+    aboutHowItWorksDesc: 'ንቁ የዕቁብ ዘመቻን ይምረጡ፣ እድለኛ ቁጥሮችዎን ይምረጡ፣ ክፍያዎን ፈጽመው ደረሰኝ ይጫኑ። በአስተዳደር ቡድናችን እንደተረጋገጠ ቁጥሮችዎ ለይፋዊው ዕጣ ይያዛሉ።',
+    aboutFairTitle: 'ፍትሃዊ እና ግልጽ',
+    aboutFairDesc: 'እያንዳንዱ ዕጣ በይፋ ከአሸናፊ ቁጥር እና የቪዲዮ ማስረጃ ጋር ይካሄዳል።',
+    aboutInstantTitle: 'ፈጣን ማረጋገጫ',
+    aboutInstantDesc: 'ፈጣን የቴሌብር እና የንግድ ባንክ ክፍያ ማረጋገጫ እና የትኬት ማሻሻያ',
+    aboutNeedHelp: 'እርዳታ ይፈልጋሉ?',
+    aboutContactSupport: 'የድጋፍ ቡድናችንን በቴሌግራም (@Milk2992) ያግኙ',
+    aboutContactBtn: '@Milk2992 ያግኙ',
+    aboutRulesTitle: 'ደንቦች እና ዋስትናዎች',
+    aboutRule1: 'የመያዣ ጊዜው እስኪያልቅ ድረስ የመረጧቸው ትኬቶች ለእርስዎ ብቻ ተይዘው ይቆያሉ።',
+    aboutRule2: 'ዘመቻው ከዕጣ በፊት ከተሰረዘ፣ ለተረጋገጡ ገዢዎች ሙሉ ተመላሽ ይደረጋል።',
+    aboutRule3: 'ይፋዊ አሸናፊዎች እና አሸናፊ ቁጥሮች በተጠናቀቀው የዘመቻ ካርድ ላይ በይፋ ይታያሉ።',
+
+    // Draw Winner Card Labels
+    winnersHeading: 'አሸናፊዎች',
+    winnerLabel: 'አሸናፊ',
+    prizeLabel: 'ሽልማት',
 
     // Common
     back: 'ተመለስ',

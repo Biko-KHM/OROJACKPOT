@@ -202,4 +202,72 @@ describe('Admin Manual Ticket Reservation (phone/name mandatory, optional Telegr
     expect(createdUserData.firstName).toBe('Abebe Kebede');
     expect(result.customer.firstName).toBe('Abebe Kebede');
   });
+
+  it('immediately confirms high-value manual reservation (>= 500 ETB threshold) with APPROVED payment status and zero approval prompts', async () => {
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: LOTTERY_ID,
+      title: 'High Value Campaign',
+      status: 'OPEN',
+      currency: 'ETB',
+      ticketPriceMinor: 250000n, // 2,500 ETB (above dual-approval threshold)
+      numberStart: 0,
+      numberEnd: 999,
+    });
+    mocks.userFindUnique.mockResolvedValue(null);
+    mocks.userFindFirst.mockResolvedValue(null);
+    mocks.userCreate.mockResolvedValue({
+      id: 'cust-vip',
+      telegramUserId: 99123456789n,
+      username: null,
+      firstName: 'VIP Buyer',
+      role: 'CUSTOMER',
+    });
+
+    let createdReservationData: any = null;
+    let createdPaymentSubData: any = null;
+    let createdPaymentReviewData: any = null;
+
+    mocks.transaction.mockImplementation(async (callback: (tx: any) => Promise<any>) => {
+      const tx = {
+        lotteryNumber: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'num-1', numberValue: 1, status: 'AVAILABLE' }),
+          update: vi.fn().mockResolvedValue({ id: 'num-1', numberValue: 1, status: 'RESERVED' }),
+        },
+        reservation: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            createdReservationData = data;
+            return { id: 'res-vip', publicReference: data.publicReference, status: data.status };
+          }),
+        },
+        reservationItem: { create: vi.fn().mockResolvedValue({}) },
+        numberClaim: { create: vi.fn().mockResolvedValue({}) },
+        paymentSubmission: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            createdPaymentSubData = data;
+            return { id: 'sub-vip', status: data.status };
+          }),
+        },
+        paymentReview: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            createdPaymentReviewData = data;
+            return { id: 'rev-vip' };
+          }),
+        },
+        auditLog: { create: vi.fn().mockResolvedValue({}) },
+        outboxEvent: { create: vi.fn().mockResolvedValue({}) },
+      };
+      return callback(tx);
+    });
+
+    const result = await manualReserveNumber(LOTTERY_ID, ADMIN_ID, {
+      numberValue: 1,
+      customerName: 'VIP Buyer',
+      customerPhone: '0911000000',
+    });
+
+    expect(result.status).toBe('RESERVED');
+    expect(createdReservationData.status).toBe('CONFIRMED');
+    expect(createdPaymentSubData.status).toBe('APPROVED');
+    expect(createdPaymentReviewData.decision).toBe('APPROVED');
+  });
 });

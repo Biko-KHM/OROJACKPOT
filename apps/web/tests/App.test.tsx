@@ -792,4 +792,102 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect((screen.getByPlaceholderText(/Abebe Kebede/i) as HTMLInputElement).value).toBe('Abebe Bikila');
     expect((screen.getByPlaceholderText(/0912 345 678/i) as HTMLInputElement).value).toBe('0911223344');
   });
+
+  it('11. Bilingual About View switches between EN and OM, links @Milk2992, and uses logoah-128 branding', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-11', telegramUserId: '112233', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    const { container } = render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    await screen.findAllByText('Ethiopian New Year Grand Draw');
+
+    // Header + landing hero card logos must point to logoah-128.png (not old ablogo)
+    const logoImgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
+    expect(logoImgs.some((src) => src === '/logoah-128.png')).toBe(true);
+    expect(logoImgs.some((src) => src === '/ablogo.png' || src === '/ablogo-128.png')).toBe(false);
+
+    // Navigate to About tab
+    fireEvent.click(screen.getByRole('button', { name: /About/i }));
+
+    // English About content + @Milk2992 support link
+    expect(await screen.findByText('How it works')).toBeInTheDocument();
+    expect(screen.getByText(/Need help\?/i)).toBeInTheDocument();
+    const supportLink = screen.getByRole('link', { name: /@Milk2992/i });
+    expect(supportLink).toHaveAttribute('href', 'https://t.me/Milk2992');
+
+    // Switch language to Afaan Oromoo (OM)
+    fireEvent.click(screen.getByRole('button', { name: /Select Afaan Oromoo/i }));
+    expect(await screen.findByText('Akkaataa Itti Hojjetu')).toBeInTheDocument();
+    expect(screen.getByText(/Gargaarsa barbaadduu\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Quunnamaa @Milk2992/i })).toHaveAttribute('href', 'https://t.me/Milk2992');
+
+    // Switch back to English cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Select English/i }));
+    expect(await screen.findByText('How it works')).toBeInTheDocument();
+  });
+
+  it('12. Completed Campaign Card renders Superadmin-added winner name(s) alongside winning number', async () => {
+    const completedCampaign = {
+      ...mockCampaign,
+      id: 'camp-completed-winners',
+      title: '9pm Perfume Draw',
+      status: 'COMPLETED',
+      reservedNumbers: 1000,
+      availableNumbers: 0,
+      latestDraw: {
+        id: 'draw-1',
+        prizeLabel: 'Brand New Car',
+        winningNumber: 42,
+        winnerName: 'Abebe Kebede',
+        winners: [
+          { ticketNumber: 42, winnerName: 'Abebe Kebede', prizeLabel: '1st Grand Prize' },
+          { ticketNumber: 77, winnerName: 'Chaltu Tadesse', prizeLabel: '2nd Prize' },
+        ],
+        createdAt: new Date().toISOString(),
+      },
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-12', telegramUserId: '223344', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [completedCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    expect(await screen.findByText('9pm Perfume Draw')).toBeInTheDocument();
+    expect(screen.getByText(/Winner: Abebe Kebede/i)).toBeInTheDocument();
+    expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
+  });
 });

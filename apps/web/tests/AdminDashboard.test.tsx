@@ -1137,5 +1137,102 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     promptSpy.mockRestore();
     alertSpy.mockRestore();
   });
+
+  it('14. Superadmin Manual Draw submits Winner Name & extra winners and shows them on Completed card', async () => {
+    const openCamp = { ...mockCampaignDraft, id: 'camp-draw-1', title: '9pm Perfume', status: 'OPEN' as const };
+    let completed = false;
+    let capturedDrawPayload: any = null;
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/manual-draw') && options?.method === 'POST') {
+        capturedDrawPayload = JSON.parse(String(options.body || '{}'));
+        completed = true;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            lottery: {
+              ...openCamp,
+              status: 'COMPLETED',
+              latestDraw: {
+                id: 'draw-99',
+                winningNumber: capturedDrawPayload.winningNumber,
+                winnerName: capturedDrawPayload.winnerName,
+                winners: [
+                  {
+                    ticketNumber: capturedDrawPayload.winningNumber,
+                    winnerName: capturedDrawPayload.winnerName,
+                    prizeLabel: capturedDrawPayload.prizeLabel,
+                  },
+                  ...(capturedDrawPayload.winners || []),
+                ],
+                prizeLabel: capturedDrawPayload.prizeLabel,
+                createdAt: new Date().toISOString(),
+              },
+            },
+          }),
+        } as Response);
+      }
+
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            completed
+              ? {
+                  ...openCamp,
+                  status: 'COMPLETED',
+                  latestDraw: {
+                    id: 'draw-99',
+                    winningNumber: capturedDrawPayload.winningNumber,
+                    winnerName: capturedDrawPayload.winnerName,
+                    winners: [
+                      {
+                        ticketNumber: capturedDrawPayload.winningNumber,
+                        winnerName: capturedDrawPayload.winnerName,
+                        prizeLabel: capturedDrawPayload.prizeLabel,
+                      },
+                      ...(capturedDrawPayload.winners || []),
+                    ],
+                    prizeLabel: capturedDrawPayload.prizeLabel,
+                    createdAt: new Date().toISOString(),
+                  },
+                }
+              : openCamp,
+          ],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+    expect(await screen.findByText('9pm Perfume')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Manual Draw & Finish/i }));
+    expect(await screen.findByRole('heading', { name: 'Manual Draw & Finish' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '42' } });
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Abebe Kebede/i), { target: { value: 'Abebe Kebede' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Winner/i }));
+    fireEvent.change(screen.getByPlaceholderText('Ticket #'), { target: { value: '77' } });
+    fireEvent.change(screen.getByPlaceholderText('Winner Name'), { target: { value: 'Chaltu Tadesse' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Announce Winner & Finish/i }));
+
+    await waitFor(() => {
+      expect(capturedDrawPayload).toMatchObject({
+        winningNumber: 42,
+        winnerName: 'Abebe Kebede',
+        winners: [{ ticketNumber: 77, winnerName: 'Chaltu Tadesse' }],
+      });
+    });
+
+    expect(await screen.findByText(/Winner: #42 — Abebe Kebede/i)).toBeInTheDocument();
+    expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
+  });
 });
 

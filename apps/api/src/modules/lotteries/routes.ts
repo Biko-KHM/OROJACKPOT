@@ -18,6 +18,7 @@ import {
   getLotteryById,
   getLotteryNumbersSummary,
   completeManualDraw,
+  updateManualDrawWinners,
   updateLotteryDrawVideo,
   updateLotteryDrawLiveUrl,
   manualReserveNumber,
@@ -852,6 +853,8 @@ adminLotteriesRouter.post('/:id/manual-draw', async (req: Request, res: Response
   const admin = req.admin!;
   const winningNumber = Number(req.body?.winningNumber);
   const prizeLabel = req.body?.prizeLabel as string | undefined;
+  const winnerName = req.body?.winnerName as string | undefined;
+  const winners = Array.isArray(req.body?.winners) ? req.body.winners : undefined;
   const drawVideoUrl = req.body?.drawVideoUrl as string | undefined;
   const drawLiveUrl = req.body?.drawLiveUrl as string | undefined;
 
@@ -868,6 +871,8 @@ adminLotteriesRouter.post('/:id/manual-draw', async (req: Request, res: Response
       adminUserId: admin.id,
       winningNumber,
       prizeLabel,
+      winnerName,
+      winners,
       drawVideoUrl,
       drawLiveUrl,
       requestId,
@@ -880,6 +885,42 @@ adminLotteriesRouter.post('/:id/manual-draw', async (req: Request, res: Response
     }
     const message = err instanceof Error ? err.message : 'Failed to complete manual draw';
     logger.error({ err, lotteryId, requestId }, 'Manual draw completion error');
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
+  }
+});
+
+// PATCH /admin/lotteries/:id/winners
+// Superadmin / Admin adds or edits winner name(s) & winning numbers for a completed draw
+adminLotteriesRouter.patch('/:id/winners', async (req: Request, res: Response) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const lotteryId = req.params.id as string;
+  const admin = req.admin!;
+  const winningNumber =
+    req.body?.winningNumber !== undefined && req.body?.winningNumber !== ''
+      ? Number(req.body.winningNumber)
+      : undefined;
+  const prizeLabel = req.body?.prizeLabel as string | undefined;
+  const winnerName = req.body?.winnerName as string | undefined;
+  const winners = Array.isArray(req.body?.winners) ? req.body.winners : undefined;
+
+  try {
+    const result = await updateManualDrawWinners({
+      lotteryId,
+      adminUserId: admin.id,
+      winningNumber,
+      prizeLabel,
+      winnerName,
+      winners,
+      requestId,
+    });
+    res.status(200).json({ success: true, ...result, requestId });
+  } catch (err) {
+    if (err instanceof LotteryError) {
+      res.status(err.statusCode).json({ error: { code: err.code, message: err.message, requestId } });
+      return;
+    }
+    const message = err instanceof Error ? err.message : 'Failed to update draw winners';
+    logger.error({ err, lotteryId, requestId }, 'Update draw winners error');
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message, requestId } });
   }
 });

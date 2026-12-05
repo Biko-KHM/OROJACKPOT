@@ -14,6 +14,7 @@ import {
   Video,
   Radio,
   ExternalLink,
+  User,
 } from 'lucide-react';
 import { CampaignSummary } from '../types/index.js';
 import { api } from '../api/client.js';
@@ -241,7 +242,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
         <div className="relative z-10 flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/70 via-amber-400/50 to-[#00d26a]/50 shadow-md shadow-[#00d26a]/15 shrink-0">
             <img
-              src="/ablogo-128.png"
+              src="/logoah-128.png"
               alt="Abera Hailu House Equb"
               loading="eager"
               decoding="async"
@@ -365,9 +366,46 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                     </span>
                   </div>
 
+                  {camp.latestDraw?.winnerName && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-bold">
+                      <User className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>
+                        {t('winnerLabel')}: {camp.latestDraw.winnerName}
+                      </span>
+                    </div>
+                  )}
+
+                  {camp.latestDraw?.winners && camp.latestDraw.winners.length > 1 && (
+                    <div className="mt-2 space-y-1 text-left max-w-sm mx-auto">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-300/90 block text-center">
+                        {t('winnersHeading')}
+                      </span>
+                      <div className="space-y-1">
+                        {camp.latestDraw.winners.map((w, idx) => (
+                          <div
+                            key={`${camp.id}-winner-${idx}-${w.ticketNumber}`}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-[#0d141d]/90 border border-amber-500/20 text-[11px]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono font-black text-amber-300 shrink-0">
+                                #{w.ticketNumber}
+                              </span>
+                              <span className="font-bold text-white truncate">{w.winnerName}</span>
+                            </div>
+                            {w.prizeLabel && (
+                              <span className="text-[10px] text-emerald-300/90 font-semibold shrink-0 truncate max-w-[120px]">
+                                {w.prizeLabel}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {camp.latestDraw?.prizeLabel && (
-                    <p className="text-[11px] text-emerald-300/90 font-semibold mt-1">
-                      Prize: {camp.latestDraw.prizeLabel}
+                    <p className="text-[11px] text-emerald-300/90 font-semibold mt-1.5">
+                      {t('prizeLabel')}: {camp.latestDraw.prizeLabel}
                     </p>
                   )}
 
@@ -862,18 +900,42 @@ export const CampaignList: React.FC<CampaignListProps> = ({
             </div>
 
             {/* Winning Number Callout */}
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#0e1f18] to-emerald-500/15 border border-amber-500/30 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-black uppercase text-amber-400 block tracking-wider">
-                  Official Winning Number
-                </span>
-                <span className="text-xs text-slate-300 font-medium">
-                  {verifyDrawCampaign.latestDraw?.prizeLabel || verifyDrawCampaign.prizeDescription}
-                </span>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#0e1f18] to-emerald-500/15 border border-amber-500/30 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase text-amber-400 block tracking-wider">
+                    Official Winning Number
+                  </span>
+                  <span className="text-xs text-slate-300 font-medium block truncate">
+                    {verifyDrawCampaign.latestDraw?.prizeLabel || verifyDrawCampaign.prizeDescription}
+                  </span>
+                  {verifyDrawCampaign.latestDraw?.winnerName && (
+                    <span className="text-xs text-emerald-300 font-bold flex items-center gap-1 mt-0.5">
+                      <User className="w-3 h-3 text-emerald-400 shrink-0" />
+                      <span>{verifyDrawCampaign.latestDraw.winnerName}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="px-3.5 py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-black text-lg shrink-0">
+                  #{verifyDrawCampaign.latestDraw?.winningNumber}
+                </div>
               </div>
-              <div className="px-3.5 py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-mono font-black text-lg">
-                #{verifyDrawCampaign.latestDraw?.winningNumber}
-              </div>
+
+              {verifyDrawCampaign.latestDraw?.winners && verifyDrawCampaign.latestDraw.winners.length > 1 && (
+                <div className="pt-2 border-t border-amber-500/20 space-y-1">
+                  {verifyDrawCampaign.latestDraw.winners.map((w, idx) => (
+                    <div
+                      key={`verify-winner-${idx}-${w.ticketNumber}`}
+                      className="flex items-center justify-between text-[11px] text-slate-200"
+                    >
+                      <span>
+                        <strong className="font-mono text-amber-300">#{w.ticketNumber}</strong> — {w.winnerName}
+                      </span>
+                      {w.prizeLabel && <span className="text-emerald-300 text-[10px]">{w.prizeLabel}</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Video Player or Placeholder */}
