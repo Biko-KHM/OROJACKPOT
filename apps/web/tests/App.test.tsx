@@ -896,4 +896,47 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(screen.getByText(/Winner: Abebe Kebede/i)).toBeInTheDocument();
     expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
   });
+
+  it('13. Draw In Progress card renders gold/orange (#FDCE02) styling with campaign background image', async () => {
+    const closingCampaign = {
+      ...mockCampaign,
+      id: 'camp-closing-bg',
+      title: '9pm perfume',
+      prizeDescription: 'One Dozen perfume',
+      imageUrl: 'https://cdn.example.com/perfume-cover.jpg',
+      status: 'CLOSED',
+      reservedNumbers: 8,
+      availableNumbers: 1992,
+      latestDraw: null,
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-13', telegramUserId: '334455', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [closingCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    expect(await screen.findByText('One Dozen perfume')).toBeInTheDocument();
+    expect(screen.getByText('DRAWING')).toBeInTheDocument();
+
+    const bgImg = screen.getByTestId('draw-progress-bg-image');
+    expect(bgImg).toHaveAttribute('src', 'https://cdn.example.com/perfume-cover.jpg');
+    expect(bgImg.closest('div')?.className).toContain('#FDCE02');
+  });
 });

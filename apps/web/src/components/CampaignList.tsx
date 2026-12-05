@@ -466,34 +466,66 @@ export const CampaignList: React.FC<CampaignListProps> = ({
               <div
                 key={camp.id}
                 onClick={() => handleCampaignClick(camp)}
-                className="ticket-stub p-4 sm:p-5 relative overflow-hidden bg-gradient-to-br from-[#0c1822] via-[#0b131c] to-[#0d1c16] border border-cyan-500/30 hover:border-cyan-400/50 shadow-xl group cursor-pointer transition-all duration-200 select-none"
+                className="relative rounded-[24px] p-4 sm:p-5 overflow-hidden bg-[#120c03] border border-[#FDCE02]/50 hover:border-[#FDCE02]/85 shadow-[0_18px_42px_rgba(253,206,2,0.14)] group cursor-pointer transition-all duration-200 select-none"
               >
-                {/* Ambient Radar Scanner Pulse */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500/10 rounded-full blur-2xl animate-pulse pointer-events-none" />
+                {/* Creative Campaign Image Background Layer */}
+                {camp.imageUrl ? (
+                  <>
+                    <img
+                      src={camp.imageUrl}
+                      alt={camp.prizeDescription || camp.title}
+                      loading="lazy"
+                      decoding="async"
+                      data-testid="draw-progress-bg-image"
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover scale-105 group-hover:scale-110 transition-transform duration-700 opacity-50 saturate-125"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0e0902]/92 via-[#150d03]/72 to-[#1f1203]/88" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-[#FDCE02]/10 to-orange-500/25" />
+                  </>
+                ) : (
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#1f1504] via-[#120b03] to-[#1e1003]" />
+                )}
 
-                {/* Top Row: Clock/Lock Icon + Draw In Progress Badge */}
+                {/* Ambient Warm Gold & Orange Spotlight Glow */}
+                <div className="absolute -top-6 -right-6 w-40 h-40 bg-[#FDCE02]/20 rounded-full blur-3xl animate-pulse pointer-events-none" />
+                <div className="absolute -bottom-8 -left-8 w-36 h-36 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
+
+                {/* Top Row: Thumbnail / Clock Badge + Draw In Progress Pill */}
                 <div className="flex items-start justify-between gap-3 mb-3 relative z-10">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shadow-md shadow-cyan-500/10 shrink-0">
-                      <Clock className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 animate-spin [animation-duration:8s]" />
+                    <div className="relative w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-[#FDCE02]/15 border border-[#FDCE02]/50 flex items-center justify-center text-[#FDCE02] shadow-lg shadow-[#FDCE02]/20 shrink-0 overflow-hidden">
+                      {camp.imageUrl ? (
+                        <>
+                          <img
+                            src={camp.imageUrl}
+                            alt={camp.prizeDescription || camp.title}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-[#120b01]/90 border border-[#FDCE02]/70 flex items-center justify-center">
+                            <Clock className="w-2.5 h-2.5 text-[#FDCE02] animate-spin [animation-duration:8s]" />
+                          </span>
+                        </>
+                      ) : (
+                        <Clock className="w-5 h-5 sm:w-6 sm:h-6 text-[#FDCE02] animate-spin [animation-duration:8s]" />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 text-[10px] font-black uppercase tracking-wider animate-pulse">
-                          <Lock className="w-3 h-3 text-cyan-400" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-[#FDCE02]/55 text-[#FDCE02] text-[10px] font-black uppercase tracking-wider animate-pulse">
+                          <Lock className="w-3 h-3 text-orange-400" />
                           <span>{t('drawInProgress')}</span>
                         </span>
                       </div>
-                      <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight truncate font-display mt-0.5">
+                      <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight truncate font-display mt-1 drop-shadow-sm">
                         {camp.prizeDescription}
                       </h3>
-                      <p className="text-xs text-fulus-muted font-medium truncate">{camp.title}</p>
+                      <p className="text-xs text-amber-100/80 font-medium truncate">{camp.title}</p>
                     </div>
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="px-2.5 py-1 rounded-xl bg-cyan-500/10 border border-cyan-500/30 shadow-sm">
-                      <span className="text-xs sm:text-sm font-black text-cyan-300 font-mono">
+                    <div className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#FDCE02]/25 to-orange-500/25 backdrop-blur-md border border-[#FDCE02]/55 shadow-sm shadow-[#FDCE02]/15">
+                      <span className="text-xs sm:text-sm font-black text-[#FDCE02] font-mono tracking-wide">
                         DRAWING
                       </span>
                     </div>
@@ -501,28 +533,28 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                 </div>
 
                 {/* Suspenseful Draw Waiting Box */}
-                <div className="my-3 p-3.5 rounded-2xl bg-[#091219] border border-cyan-500/25 space-y-2 relative z-10">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-cyan-300/90 text-[11px] flex items-center gap-1.5 font-semibold">
-                      <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping inline-block" />
-                      {t('drawInProgressSubtitle')}
+                <div className="my-3 p-3.5 rounded-2xl bg-[#0c0802]/80 backdrop-blur-md border border-[#FDCE02]/30 space-y-2 relative z-10 shadow-inner">
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono">
+                    <span className="text-[#FDCE02] text-[11px] flex items-center gap-1.5 font-semibold">
+                      <span className="w-2 h-2 rounded-full bg-orange-400 animate-ping inline-block shrink-0" />
+                      <span>{t('drawInProgressSubtitle')}</span>
                     </span>
-                    <span className="text-cyan-400 font-bold text-[11px]">
+                    <span className="text-orange-200 font-bold text-[11px] bg-orange-500/20 px-2 py-0.5 rounded-lg border border-orange-400/35 shrink-0">
                       {sold} tickets locked
                     </span>
                   </div>
-                  <p className="text-[10px] text-fulus-muted leading-relaxed">
+                  <p className="text-[10.5px] text-amber-100/75 leading-relaxed">
                     {t('drawSecurityNotice')}
                   </p>
                 </div>
 
                 {/* Perforated divider */}
-                <div className="ticket-notch-divider" />
+                <div className="border-t border-dashed border-[#FDCE02]/30 my-2.5 relative z-10" />
 
                 {/* Bottom Row: Security Assurance & Watch Live / View Draw Process & Check Results */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 relative z-10">
-                  <span className="text-[10.5px] text-fulus-muted flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 relative z-10">
+                  <span className="text-[10.5px] text-amber-100/85 font-semibold flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#FDCE02] shrink-0" />
                     <span>Ticket Pool Locked</span>
                   </span>
 
@@ -538,15 +570,15 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                           triggerHaptic('medium');
                           openExternalLink(camp.drawLiveUrl!);
                         }}
-                        className="py-1.5 px-3 rounded-xl bg-gradient-to-r from-rose-600/30 to-pink-600/30 hover:from-rose-600/40 hover:to-pink-600/40 border border-rose-500/40 text-rose-200 text-xs font-black flex items-center gap-1.5 transition-all active:scale-95 shadow-md shadow-rose-900/20"
+                        className="py-1.5 px-3 rounded-xl bg-gradient-to-r from-orange-500/35 to-rose-600/35 hover:from-orange-500/50 hover:to-rose-600/50 backdrop-blur-md border border-[#FDCE02]/55 text-amber-100 text-xs font-black flex items-center gap-1.5 transition-all active:scale-95 shadow-md shadow-orange-900/25"
                         title="Watch the live draw on TikTok / social media"
                       >
                         <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FDCE02] opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-400"></span>
                         </span>
                         <span>{t('viewLiveDraw')}</span>
-                        <ExternalLink className="w-3 h-3 text-rose-300" />
+                        <ExternalLink className="w-3 h-3 text-[#FDCE02]" />
                       </a>
                     ) : (
                       <button
@@ -556,10 +588,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                           triggerHaptic('light');
                           setInfoNotice(t('liveDrawPreparingNotice'));
                         }}
-                        className="py-1.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-95 shadow-sm"
+                        className="py-1.5 px-3 rounded-xl bg-gradient-to-r from-[#FDCE02] via-amber-400 to-orange-500 hover:from-[#ffe047] hover:to-orange-400 text-[#120b01] text-xs font-black flex items-center gap-1.5 transition-all active:scale-95 shadow-lg shadow-[#FDCE02]/25"
                         title="View the draw process"
                       >
-                        <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+                        <Radio className="w-3.5 h-3.5 text-[#120b01] animate-pulse" />
                         <span>{t('viewDrawProcess')}</span>
                       </button>
                     )}
@@ -571,10 +603,10 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                         triggerHaptic('light');
                         void fetchCampaigns();
                       }}
-                      className="py-1.5 px-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition-colors active:scale-95"
+                      className="py-1.5 px-2.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md border border-[#FDCE02]/30 text-amber-100 text-xs font-bold flex items-center gap-1 transition-colors active:scale-95"
                       title="Check latest results"
                     >
-                      <RefreshCw className="w-3 h-3" />
+                      <RefreshCw className="w-3 h-3 text-[#FDCE02]" />
                       <span className="hidden sm:inline">Refresh</span>
                     </button>
                   </div>
