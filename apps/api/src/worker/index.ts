@@ -3,10 +3,12 @@ import { prisma } from '../db/index.js';
 import { expireHolds } from './expireHolds.js';
 import { processOutboxBatch } from './outboxProcessor.js';
 import { reconcileChannelPosts } from './reconcileChannel.js';
+import { cleanupExpiredChannelPosts } from '../modules/telegram/service.js';
 
 const HOLD_EXPIRY_INTERVAL_MS = 30_000; // 30 seconds
 const OUTBOX_PROCESS_INTERVAL_MS = 5_000; // 5 seconds
 const RECONCILE_CHANNEL_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const CHANNEL_POST_CLEANUP_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes (deletes >= 24h posts)
 const AUDIT_RETENTION_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
 let isHoldExpiryRunning = false;
@@ -143,6 +145,12 @@ export function startWorker(): () => void {
     void runReconcileCycle();
   }, RECONCILE_CHANNEL_INTERVAL_MS);
 
+  const channelCleanupTimer = setInterval(() => {
+    void cleanupExpiredChannelPosts().catch((err) => {
+      logger.warn({ err }, 'Periodic 24h channel post cleanup error');
+    });
+  }, CHANNEL_POST_CLEANUP_INTERVAL_MS);
+
   const auditRetentionTimer = setInterval(() => {
     void runAuditRetentionCycle();
   }, AUDIT_RETENTION_INTERVAL_MS);
@@ -151,11 +159,13 @@ export function startWorker(): () => void {
   void runHoldExpiryCycle();
   void runOutboxCycle();
   void runAuditRetentionCycle();
+  void cleanupExpiredChannelPosts().catch(() => {});
 
   return () => {
     clearInterval(holdExpiryTimer);
     clearInterval(outboxTimer);
     clearInterval(reconcileTimer);
+    clearInterval(channelCleanupTimer);
     clearInterval(auditRetentionTimer);
     logger.info('All background workers stopped');
   };

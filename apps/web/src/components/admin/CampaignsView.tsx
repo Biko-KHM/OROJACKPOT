@@ -547,15 +547,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       if (res.channelConfigured === false) {
         openActionModal({
           tone: 'amber',
-          title: 'Telegram Channel Not Configured',
+          title: 'Telegram Group / Channel Not Configured',
           description:
-            'Go to Settings -> Telegram Channels, enter your channel username or ID, save settings, and verify the bot is an Administrator.',
+            'Go to Settings -> Telegram Channels, enter your group/channel username or ID (-100...), save settings, and verify the bot is an Administrator.',
           confirmLabel: 'Got it',
           showCancel: false,
           onConfirm: () => setConfirmModal(null),
         });
+      } else if (!res.ok) {
+        setError(res.message || 'Failed to sync to Telegram group/channel');
       } else {
-        setActionSuccess('Telegram channel post synced with latest numbers and status.');
+        setActionSuccess(
+          res.message || 'Telegram group/channel post synced with latest numbers and buyer phones (auto-deletes in 24h).',
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sync to Telegram channel');

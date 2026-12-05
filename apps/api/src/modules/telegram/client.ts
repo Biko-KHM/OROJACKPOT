@@ -42,10 +42,14 @@ export class TelegramRateLimitError extends Error {
 
 export class TelegramApiError extends Error {
   public readonly errorCode: number;
-  constructor(errorCode: number, description: string) {
+  public readonly migrateToChatId?: string;
+  constructor(errorCode: number, description: string, migrateToChatId?: number | string) {
     super(`Telegram API Error ${errorCode}: ${description}`);
     this.name = 'TelegramApiError';
     this.errorCode = errorCode;
+    if (migrateToChatId !== undefined && migrateToChatId !== null) {
+      this.migrateToChatId = String(migrateToChatId);
+    }
   }
 }
 
@@ -165,7 +169,11 @@ export class DefaultTelegramClient implements ITelegramClient {
 
     if (!data.ok) {
       logger.error({ method, data }, 'Telegram API returned error');
-      throw new TelegramApiError(data.error_code || response.status, data.description || 'Unknown error');
+      throw new TelegramApiError(
+        data.error_code || response.status,
+        data.description || 'Unknown error',
+        data.parameters?.migrate_to_chat_id,
+      );
     }
 
     return data.result as T;

@@ -436,11 +436,13 @@ adminLotteriesRouter.post('/:id/sync-channel', async (req: Request, res: Respons
     res.status(200).json({
       ok: syncResult.success,
       channelConfigured: syncResult.channelConfigured ?? true,
-      message: syncResult.channelConfigured === false
-        ? 'TELEGRAM_CHANNEL_ID is not configured in .env; channel post was skipped.'
-        : syncResult.success
-          ? 'Telegram channel progress card synced successfully.'
-          : 'Failed to update Telegram channel post.',
+      messagesSent: syncResult.messagesSent ?? 0,
+      message:
+        syncResult.channelConfigured === false
+          ? 'No Telegram group or channel is configured in Settings.'
+          : syncResult.success
+            ? 'Telegram group/channel autopost published (auto-deletes after 24 hours).'
+            : syncResult.error || 'Failed to publish to the configured Telegram group/channel.',
       requestId,
     });
   } catch (err) {

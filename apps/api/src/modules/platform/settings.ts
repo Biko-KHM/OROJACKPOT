@@ -36,13 +36,44 @@ let settingsMutationVersion = 0;
 let hasLoadedFromBackingStore = false;
 let lastStoreSyncAt = 0;
 
+export function normalizeTelegramChannelTarget(raw?: string | null): {
+  target: string;
+  isInviteLink: boolean;
+} {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return { target: '', isInviteLink: false };
+  }
+
+  // Handle full t.me / telegram.me links cleanly
+  const linkMatch = trimmed.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(.+)$/i);
+  if (linkMatch && linkMatch[1]) {
+    const slug = linkMatch[1].split(/[?#]/)[0]?.replace(/^\/+|\/+$/g, '') || '';
+    if (!slug || slug.startsWith('+') || slug.toLowerCase().startsWith('joinchat/')) {
+      return { target: trimmed, isInviteLink: true };
+    }
+    return { target: slug.startsWith('@') ? slug : `@${slug}`, isInviteLink: false };
+  }
+
+  // Numeric group / supergroup / channel ID (e.g. -1001234567890 or -412345678)
+  if (/^-?\d+$/.test(trimmed)) {
+    return { target: trimmed, isInviteLink: false };
+  }
+
+  return {
+    target: trimmed.startsWith('@') ? trimmed : `@${trimmed}`,
+    isInviteLink: false,
+  };
+}
+
 function applySettingsSnapshot(snapshot: Partial<PlatformSettingsState>): void {
   platformSettings = {
     ...platformSettings,
     ...snapshot,
   };
   if (typeof platformSettings.telegramChannelId === 'string') {
-    platformSettings.telegramChannelId = platformSettings.telegramChannelId.trim();
+    const { target } = normalizeTelegramChannelTarget(platformSettings.telegramChannelId);
+    platformSettings.telegramChannelId = target;
     if (platformSettings.telegramChannelId) {
       (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
     }
@@ -50,11 +81,12 @@ function applySettingsSnapshot(snapshot: Partial<PlatformSettingsState>): void {
 }
 
 /**
- * Returns the currently active Telegram Channel ID (from database / superadmin settings).
+ * Returns the currently active Telegram Channel or Group ID (from database / superadmin settings).
  * Does not require TELEGRAM_CHANNEL_ID in environment variables.
  */
 export function getPlatformTelegramChannelId(): string {
-  return platformSettings.telegramChannelId || config.TELEGRAM_CHANNEL_ID || '';
+  const raw = platformSettings.telegramChannelId || config.TELEGRAM_CHANNEL_ID || '';
+  return normalizeTelegramChannelTarget(raw).target;
 }
 
 export function getPlatformSettings(): PlatformSettingsState {

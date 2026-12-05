@@ -1526,6 +1526,7 @@ import {
   getPlatformTelegramChannelId,
   updatePlatformSettingsState,
   ensurePlatformSettingsLoaded,
+  normalizeTelegramChannelTarget,
 } from '../platform/settings.js';
 
 export type { PlatformSettingsState };
@@ -1638,15 +1639,26 @@ adminReviewRouter.get('/settings/moderation-diagnostics', async (req: Request, r
   });
 });
 
-// POST /admin/settings/test-telegram-channel (Verify Telegram Channel Wiring)
+// POST /admin/settings/test-telegram-channel (Verify Telegram Channel / Group Wiring)
 adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, res: Response) => {
   const requestId = req.headers['x-request-id'] as string;
-  const targetChannel = ((req.body?.channelId as string) || getPlatformTelegramChannelId() || '').trim();
+  await ensurePlatformSettingsLoaded();
+  const rawChannel = ((req.body?.channelId as string) || getPlatformTelegramChannelId() || '').trim();
+  const { target: targetChannel, isInviteLink } = normalizeTelegramChannelTarget(rawChannel);
 
   if (!targetChannel) {
     res.status(400).json({
       ok: false,
-      error: 'Please enter a Telegram Channel username (e.g. @MyChannel) or ID (-100...) first.',
+      error: 'Please enter a Telegram Group/Channel username (e.g. @MyGroup) or ID (-100...) first.',
+      requestId,
+    });
+    return;
+  }
+
+  if (isInviteLink) {
+    res.status(200).json({
+      ok: false,
+      error: 'Invite links (t.me/+...) cannot be used by the Telegram Bot API. Enter the @username or numeric group ID (-100...).',
       requestId,
     });
     return;
@@ -1669,8 +1681,17 @@ adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, r
     try {
       const member = await client.getChatMember(targetChannel, bot.id);
       memberStatus = member.status;
-      canPost = member.status === 'creator' || (member.status === 'administrator' && member.can_post_messages !== false);
-      canEdit = member.status === 'creator' || (member.status === 'administrator' && member.can_edit_messages !== false);
+      const isGroupChat = chat.type === 'group' || chat.type === 'supergroup';
+      canPost =
+        member.status === 'creator' ||
+        (member.status === 'administrator' &&
+          (isGroupChat
+            ? (member as { can_send_messages?: boolean }).can_send_messages !== false
+            : member.can_post_messages !== false));
+      canEdit =
+        member.status === 'creator' ||
+        (member.status === 'administrator' &&
+          (isGroupChat ? true : member.can_edit_messages !== false));
     } catch {
       // Failed to get specific member info, bot might not have permissions to query members
     }

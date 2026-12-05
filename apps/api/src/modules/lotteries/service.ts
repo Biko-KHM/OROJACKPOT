@@ -13,7 +13,7 @@ import {
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { deleteCampaignImageFromSupabase } from './storage.js';
 import { getTelegramClient } from '../telegram/client.js';
-import { getPlatformTelegramChannelId } from '../platform/settings.js';
+import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../platform/settings.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 
@@ -175,8 +175,20 @@ export async function publishLottery(lotteryId: string, adminUserId: string, req
     });
 
     clearSummaryCache(lotteryId);
+    triggerAutopostInProduction(lotteryId, true);
     return serializeLottery(updated);
   });
+}
+
+// Helper for production immediate autopost on campaign/sale updates (also runs via outbox worker)
+function triggerAutopostInProduction(lotteryId: string, force = false): void {
+  if (config?.NODE_ENV && config.NODE_ENV !== 'test') {
+    void import('../telegram/service.js')
+      .then(({ updateChannelProgressPost }) => updateChannelProgressPost(lotteryId, force ? { force: true } : undefined))
+      .catch((err) => {
+        logger.debug({ err, lotteryId }, 'Non-blocking channel autopost trigger skipped');
+      });
+  }
 }
 
 // 3. Pause Campaign (OPEN -> PAUSED)
@@ -272,6 +284,7 @@ export async function closeLottery(lotteryId: string, adminUserId: string, reque
   });
 
   clearSummaryCache(lotteryId);
+  triggerAutopostInProduction(lotteryId, true);
   return serializeLottery(updated);
 }
 
@@ -617,6 +630,7 @@ export async function updateLottery(
     });
 
     clearSummaryCache(lotteryId);
+    triggerAutopostInProduction(lotteryId, true);
     return serializeLottery(updated);
   });
 }
@@ -1043,6 +1057,7 @@ export async function completeManualDraw({
 
   // Broadcast winner to Telegram channel if configured in Settings
   try {
+    await ensurePlatformSettingsLoaded();
     const channelId = getPlatformTelegramChannelId();
     if (channelId && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_BOT_TOKEN.includes('dummy')) {
       const client = getTelegramClient();
@@ -1511,6 +1526,7 @@ export async function manualReserveNumber(
 
   // 5. Invalidate caches so user-side grid & progress update immediately
   await clearSummaryCache(lotteryId);
+  triggerAutopostInProduction(lotteryId);
 
   return {
     success: true,
@@ -1599,7 +1615,7 @@ export interface ApprovedMemberExportRow {
  * Extracts clean member contact columns (name, phone number, Telegram username/ID)
  * across both customer-submitted receipt flows and offline manual admin reservations.
  */
-function extractApprovedMemberContact(
+export function extractApprovedMemberContact(
   paymentReference: string | null | undefined,
   user: {
     telegramUserId: bigint;

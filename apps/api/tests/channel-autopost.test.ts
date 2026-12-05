@@ -1,0 +1,225 @@
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  auditLogFindFirst: vi.fn(),
+  lotteryFindUnique: vi.fn(),
+  lotteryNumberCount: vi.fn(),
+  reservationItemFindMany: vi.fn(),
+  channelPostFindMany: vi.fn(),
+  channelPostCreate: vi.fn(),
+  channelPostDelete: vi.fn(),
+  sendMessage: vi.fn(),
+  deleteMessage: vi.fn(),
+  deleteMessageWithResult: vi.fn(),
+}));
+
+vi.mock('../src/db/index.js', () => ({
+  prisma: {
+    auditLog: { findFirst: mocks.auditLogFindFirst },
+    lottery: { findUnique: mocks.lotteryFindUnique },
+    lotteryNumber: { count: mocks.lotteryNumberCount },
+    reservationItem: { findMany: mocks.reservationItemFindMany },
+    channelPost: {
+      findMany: mocks.channelPostFindMany,
+      create: mocks.channelPostCreate,
+      delete: mocks.channelPostDelete,
+    },
+  },
+}));
+
+vi.mock('../src/modules/cache/index.js', () => ({
+  cache: {
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue(undefined),
+    del: vi.fn().mockResolvedValue(undefined),
+    delPattern: vi.fn().mockResolvedValue(undefined),
+    setNx: vi.fn().mockResolvedValue(true),
+  },
+  CACHE_KEYS: {
+    PLATFORM_SETTINGS: 'platform:settings',
+    OPEN_LOTTERIES: 'cache:lotteries:open',
+    ALL_LOTTERIES: 'cache:lotteries:all',
+    LOTTERY: (id: string) => `cache:lottery:${id}`,
+    NUMBERS_SUMMARY: (id: string) => `cache:lottery:${id}:numbers-summary`,
+    BOT_DEDUP: (id: number) => `bot:dedup:${id}`,
+  },
+}));
+
+import {
+  setTelegramClient,
+  resetTelegramClient,
+  ITelegramClient,
+  TelegramApiError,
+} from '../src/modules/telegram/client.js';
+import {
+  updateChannelProgressPost,
+  cleanupExpiredChannelPosts,
+} from '../src/modules/telegram/service.js';
+import {
+  updatePlatformSettingsState,
+  normalizeTelegramChannelTarget,
+} from '../src/modules/platform/settings.js';
+
+describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () => {
+  const mockClient: Partial<ITelegramClient> = {
+    sendMessage: mocks.sendMessage,
+    deleteMessage: mocks.deleteMessage,
+    deleteMessageWithResult: mocks.deleteMessageWithResult,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setTelegramClient(mockClient as ITelegramClient);
+    updatePlatformSettingsState({ telegramChannelId: '' });
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '-1001987654321' },
+    });
+    mocks.channelPostFindMany.mockResolvedValue([]);
+    mocks.channelPostCreate.mockImplementation(async ({ data }: any) => ({ id: 'cp-new', ...data }));
+    mocks.channelPostDelete.mockResolvedValue({});
+    mocks.deleteMessageWithResult.mockResolvedValue({ ok: true });
+    mocks.deleteMessage.mockResolvedValue(true);
+  });
+
+  afterAll(() => {
+    resetTelegramClient();
+  });
+
+  it('normalizes group URLs, @usernames, and numeric group IDs while rejecting invite links', () => {
+    expect(normalizeTelegramChannelTarget('https://t.me/abera_ekub_group')).toEqual({
+      target: '@abera_ekub_group',
+      isInviteLink: false,
+    });
+    expect(normalizeTelegramChannelTarget('abera_ekub_group')).toEqual({
+      target: '@abera_ekub_group',
+      isInviteLink: false,
+    });
+    expect(normalizeTelegramChannelTarget('-1001987654321')).toEqual({
+      target: '-1001987654321',
+      isInviteLink: false,
+    });
+    expect(normalizeTelegramChannelTarget('https://t.me/+SecretInviteHash').isInviteLink).toBe(true);
+  });
+
+  it('loads configured Telegram group from DB, autoposts remaining/sold/percent and ticket numbers with buyer phones, and tracks 24h post', async () => {
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-1',
+      slug: '9pm-perfume',
+      title: '9pm perfume',
+      prizeDescription: 'One Dozen perfume',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 100,
+      status: 'OPEN',
+    });
+    mocks.lotteryNumberCount
+      .mockResolvedValueOnce(2) // RESERVED
+      .mockResolvedValueOnce(1); // HELD
+
+    mocks.reservationItemFindMany.mockResolvedValue([
+      {
+        numberValueSnapshot: 7,
+        reservation: {
+          user: { telegramUserId: 11111n, username: null, firstName: 'Abebe', lastName: null },
+          paymentSubmissions: [{ paymentReference: 'Name: Abebe • Phone: 0912345678' }],
+        },
+      },
+      {
+        numberValueSnapshot: 42,
+        reservation: {
+          user: { telegramUserId: 22222n, username: 'chaltu_u', firstName: '0911223344', lastName: null },
+          paymentSubmissions: [],
+        },
+      },
+    ]);
+
+    mocks.sendMessage.mockResolvedValue({
+      message_id: 777,
+      chat: { id: -1001987654321 },
+    });
+
+    // Even with empty local in-memory state, it should sync configured group and post!
+    updatePlatformSettingsState({ telegramChannelId: '-1001987654321' });
+    const res = await updateChannelProgressPost('lot-1', { force: true });
+
+    expect(res.success).toBe(true);
+    expect(res.channelConfigured).toBe(true);
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+
+    const [chatId, messageHtml] = mocks.sendMessage.mock.calls[0]!;
+    expect(chatId).toBe('-1001987654321');
+    expect(messageHtml).toContain('Remaining Tickets:');
+    expect(messageHtml).toContain('98');
+    expect(messageHtml).toContain('Sold Tickets:');
+    expect(messageHtml).toContain('2');
+    expect(messageHtml).toContain('2%');
+    expect(messageHtml).toContain('#7');
+    expect(messageHtml).toContain('0912345678');
+    expect(messageHtml).toContain('#42');
+    expect(messageHtml).toContain('0911223344');
+    expect(messageHtml).toContain('24 hours');
+
+    expect(mocks.channelPostCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lotteryId: 'lot-1',
+          chatId: -1001987654321n,
+          messageId: 777n,
+          postType: 'PROGRESS',
+        }),
+      }),
+    );
+  });
+
+  it('auto-migrates chat ID when Telegram reports group upgraded to supergroup', async () => {
+    updatePlatformSettingsState({ telegramChannelId: '-400112233' });
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-2',
+      slug: 'car-draw',
+      title: 'Car Draw',
+      prizeDescription: 'Toyota Corolla',
+      ticketPriceMinor: 50000n,
+      numberStart: 1,
+      numberEnd: 50,
+      status: 'OPEN',
+    });
+    mocks.lotteryNumberCount.mockResolvedValue(0);
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+
+    mocks.sendMessage
+      .mockRejectedValueOnce(
+        new TelegramApiError(400, 'Bad Request: group chat was upgraded to a supergroup chat', -1002233445566),
+      )
+      .mockResolvedValueOnce({
+        message_id: 888,
+        chat: { id: -1002233445566 },
+      });
+
+    const res = await updateChannelProgressPost('lot-2', { force: true });
+
+    expect(res.success).toBe(true);
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(2);
+    expect(mocks.sendMessage.mock.calls[1]![0]).toBe('-1002233445566');
+  });
+
+  it('deletes Telegram autoposts older than 24 hours via cleanupExpiredChannelPosts()', async () => {
+    const expiredDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    mocks.channelPostFindMany.mockResolvedValue([
+      {
+        id: 'cp-expired-1',
+        lotteryId: 'lot-1',
+        chatId: -1001987654321n,
+        messageId: 501n,
+        postType: 'PROGRESS',
+        lastPublishedAt: expiredDate,
+      },
+    ]);
+
+    const res = await cleanupExpiredChannelPosts();
+
+    expect(res.checkedCount).toBe(1);
+    expect(res.deletedCount).toBe(1);
+    expect(mocks.deleteMessageWithResult).toHaveBeenCalledWith('-1001987654321', 501);
+    expect(mocks.channelPostDelete).toHaveBeenCalledWith({ where: { id: 'cp-expired-1' } });
+  });
+});

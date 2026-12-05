@@ -5,7 +5,7 @@ import {
   TelegramRateLimitError,
 } from '../modules/telegram/client.js';
 import { updateChannelProgressPost } from '../modules/telegram/service.js';
-import { getPlatformTelegramChannelId } from '../modules/platform/settings.js';
+import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../modules/platform/settings.js';
 
 export interface OutboxProcessResult {
   processed: number;
@@ -49,6 +49,7 @@ export async function processOutboxEvent(event: {
 
   switch (eventType) {
     case 'ADMIN_NOTIFICATION': {
+      await ensurePlatformSettingsLoaded();
       const channelId = getPlatformTelegramChannelId();
       if (!channelId) {
         logger.debug('No channel configured in Superadmin Settings for ADMIN_NOTIFICATION; skipping message');
@@ -140,21 +141,14 @@ export async function processOutboxEvent(event: {
     }
 
     case 'PROGRESS_UPDATE': {
-      // In production, automatic progress channel synchronization is disabled per operator requirement;
-      // channel is only synchronized when the administrator explicitly clicks "Sync Channel".
-      // In test environment, we execute progress update to verify outbox queue retry mechanics and rate limiting.
-      if (process.env.NODE_ENV === 'test' || payload.forceSync) {
-        if (payload.lotteryId) {
-          const result = await updateChannelProgressPost(payload.lotteryId);
-          if (result.throttled && result.nextAllowedAt) {
-            throw new TelegramRateLimitError(
-              Math.max(1, Math.ceil((result.nextAllowedAt.getTime() - Date.now()) / 1000)),
-              'Throttled progress post edit',
-            );
-          }
+      if (payload.lotteryId) {
+        const result = await updateChannelProgressPost(payload.lotteryId);
+        if (result.throttled && result.nextAllowedAt) {
+          throw new TelegramRateLimitError(
+            Math.max(1, Math.ceil((result.nextAllowedAt.getTime() - Date.now()) / 1000)),
+            'Throttled progress autopost',
+          );
         }
-      } else {
-        logger.debug({ lotteryId: payload.lotteryId }, 'Automatic channel progress update suppressed (manual Sync Channel only)');
       }
       break;
     }
@@ -167,6 +161,7 @@ export async function processOutboxEvent(event: {
     }
 
     case 'DRAW_ANNOUNCEMENT': {
+      await ensurePlatformSettingsLoaded();
       const channelId = getPlatformTelegramChannelId();
       if (channelId && payload.lotteryTitle && payload.winningNumber !== undefined) {
         try {

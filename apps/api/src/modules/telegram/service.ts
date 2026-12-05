@@ -2,17 +2,19 @@ import crypto from 'node:crypto';
 import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
-import { getTelegramClient } from './client.js';
+import { getTelegramClient, TelegramApiError } from './client.js';
 import {
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
+  normalizeTelegramChannelTarget,
+  updatePlatformSettingsState,
 } from '../platform/settings.js';
 import {
   approvePaymentSubmission,
   rejectPaymentSubmission,
 } from '../admin-review/service.js';
 import { NumberStatus, ReservationStatus, PaymentStatus } from '@prisma/client';
-import { clearSummaryCache } from '../lotteries/service.js';
+import { clearSummaryCache, extractApprovedMemberContact } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 
 export interface TelegramUser {
@@ -1241,43 +1243,154 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
   return { ok: true, status: 'NO_ACTION' };
 }
 
+export const CHANNEL_POST_TTL_MS = 24 * 60 * 60 * 1000;
+
+function escapeTelegramHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildChannelPostChunks(
+  headerText: string,
+  buyerLines: string[],
+  footerText: string,
+  maxLength = 3850,
+): string[] {
+  if (buyerLines.length === 0) {
+    return [`${headerText}\n\n📋 <b>Sold Tickets & Phone Numbers:</b>\n<i>No confirmed tickets yet.</i>${footerText}`];
+  }
+
+  const sectionHeader = '\n\n📋 <b>Sold Tickets & Phone Numbers:</b>\n';
+  const chunks: string[] = [];
+  let current = `${headerText}${sectionHeader}`;
+  let isFirstChunk = true;
+
+  for (const line of buyerLines) {
+    const candidate = current.endsWith('\n') ? `${current}${line}` : `${current}\n${line}`;
+    const tailReserve = isFirstChunk ? footerText.length : 0;
+    if (candidate.length + tailReserve > maxLength && current !== `${headerText}${sectionHeader}` && current !== '📋 <b>Sold Tickets (continued):</b>\n') {
+      chunks.push(isFirstChunk ? `${current}${footerText}` : current);
+      isFirstChunk = false;
+      current = `📋 <b>Sold Tickets (continued):</b>\n${line}`;
+    } else {
+      current = candidate;
+    }
+  }
+
+  if (current) {
+    chunks.push(isFirstChunk ? `${current}${footerText}` : current);
+  }
+
+  return chunks;
+}
+
 /**
- * Updates or publishes the progress post in the Telegram Channel.
- * Throttled to max 1 edit per 60 seconds per lottery.
+ * Deletes Telegram group/channel autoposts that are older than 24 hours and prunes their DB tracking rows.
+ */
+export async function cleanupExpiredChannelPosts(ttlMs = CHANNEL_POST_TTL_MS): Promise<{
+  checkedCount: number;
+  deletedCount: number;
+}> {
+  const cutoff = new Date(Date.now() - ttlMs);
+  const expiredPosts = await prisma.channelPost.findMany({
+    where: {
+      lastPublishedAt: { lt: cutoff },
+    },
+  });
+
+  if (expiredPosts.length === 0) {
+    return { checkedCount: 0, deletedCount: 0 };
+  }
+
+  const client = getTelegramClient();
+  let deletedCount = 0;
+
+  for (const post of expiredPosts) {
+    try {
+      if (post.chatId !== 0n && post.messageId > 0n) {
+        if (client.deleteMessageWithResult) {
+          await client.deleteMessageWithResult(post.chatId.toString(), Number(post.messageId));
+        } else {
+          await client.deleteMessage(post.chatId.toString(), Number(post.messageId));
+        }
+      }
+      await prisma.channelPost.delete({ where: { id: post.id } }).catch(() => {});
+      deletedCount++;
+    } catch (err) {
+      logger.warn({ err, postId: post.id }, 'Failed to delete expired 24h Telegram channel post');
+    }
+  }
+
+  return { checkedCount: expiredPosts.length, deletedCount };
+}
+
+/**
+ * Publishes or updates a lottery campaign's progress autopost in the configured Telegram Group or Channel.
+ * Includes remaining tickets, sold tickets, progress percentage, and each confirmed ticket alongside buyer phone.
+ * Posts are automatically deleted after 24 hours by cleanupExpiredChannelPosts().
  */
 export async function updateChannelProgressPost(
   lotteryId: string,
   options?: { force?: boolean },
-): Promise<{ success: boolean; throttled?: boolean; nextAllowedAt?: Date; channelConfigured?: boolean }> {
-  const channelId = getPlatformTelegramChannelId();
-  if (!channelId) {
-    logger.debug('No Telegram channel configured in Superadmin Settings; skipping channel progress update');
+): Promise<{
+  success: boolean;
+  throttled?: boolean;
+  nextAllowedAt?: Date;
+  channelConfigured?: boolean;
+  error?: string;
+  messagesSent?: number;
+}> {
+  // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache in serverless/worker contexts
+  await ensurePlatformSettingsLoaded();
+
+  const rawConfigured = getPlatformTelegramChannelId();
+  const { target: normalizedChannelId, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
+
+  if (!normalizedChannelId) {
+    logger.debug('No Telegram channel/group configured in Superadmin Settings; skipping channel progress update');
     return { success: true, channelConfigured: false };
   }
+
+  if (isInviteLink) {
+    return {
+      success: false,
+      channelConfigured: true,
+      error:
+        'Telegram invite links (t.me/+...) cannot be used by the Bot API. Please enter the public @username or numeric group ID (-100...) in Settings.',
+    };
+  }
+
+  // Clean up any expired (>= 24h old) group/channel posts opportunistically
+  await cleanupExpiredChannelPosts().catch((err) => {
+    logger.debug({ err }, 'Non-blocking cleanupExpiredChannelPosts failed');
+  });
 
   const lottery = await prisma.lottery.findUnique({
     where: { id: lotteryId },
   });
   if (!lottery) {
-    return { success: false };
+    return { success: false, channelConfigured: true, error: 'Campaign not found.' };
   }
 
-  const existingPost = await prisma.channelPost.findFirst({
+  const existingPosts = await prisma.channelPost.findMany({
     where: { lotteryId, postType: 'PROGRESS' },
+    orderBy: { lastPublishedAt: 'desc' },
   });
-
+  const latestPost = existingPosts[0];
   const now = new Date();
 
-  // 60-second throttle enforcement
-  if (existingPost && existingPost.lastPublishedAt && !options?.force) {
-    const elapsedMs = now.getTime() - existingPost.lastPublishedAt.getTime();
+  // 60-second throttle enforcement for automatic updates (manual Sync Channel uses force: true)
+  if (latestPost && latestPost.lastPublishedAt && !options?.force) {
+    const elapsedMs = now.getTime() - latestPost.lastPublishedAt.getTime();
     if (elapsedMs < 60_000) {
-      const nextAllowedAt = new Date(existingPost.lastPublishedAt.getTime() + 60_000);
+      const nextAllowedAt = new Date(latestPost.lastPublishedAt.getTime() + 60_000);
       logger.debug(
         { lotteryId, elapsedMs, nextAllowedAt },
-        'Channel progress edit throttled (max 1 edit per 60s)',
+        'Channel progress autopost throttled (max 1 post per 60s)',
       );
-      return { success: false, throttled: true, nextAllowedAt };
+      return { success: false, throttled: true, nextAllowedAt, channelConfigured: true };
     }
   }
 
@@ -1289,35 +1402,76 @@ export async function updateChannelProgressPost(
     where: { lotteryId, status: NumberStatus.HELD },
   });
   const remainingNumbers = Math.max(0, totalNumbers - reservedCount);
-  const percentage = Math.min(100, Math.round((reservedCount / totalNumbers) * 100));
+  const percentage = totalNumbers > 0 ? Math.min(100, Math.round((reservedCount / totalNumbers) * 100)) : 0;
   const progressBar = buildProgressBar(percentage, 10);
   const priceEtb = (Number(lottery.ticketPriceMinor) / 100).toFixed(2);
+
+  const confirmedItems = await prisma.reservationItem.findMany({
+    where: {
+      lotteryId,
+      reservation: { status: ReservationStatus.CONFIRMED },
+    },
+    orderBy: { numberValueSnapshot: 'asc' },
+    include: {
+      reservation: {
+        select: {
+          user: {
+            select: {
+              telegramUserId: true,
+              username: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+          paymentSubmissions: {
+            where: { status: PaymentStatus.APPROVED },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { paymentReference: true },
+          },
+        },
+      },
+    },
+  });
+
+  const buyerLines = confirmedItems.map((item) => {
+    const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
+    const contact = extractApprovedMemberContact(payRef, item.reservation.user);
+    const holderContact =
+      contact.phoneNumber || contact.telegramContact || contact.fullName || 'Verified Buyer';
+    return `• <b>#${item.numberValueSnapshot}</b> — <code>${escapeTelegramHtml(holderContact)}</code>`;
+  });
 
   let statusLabel = `🟢 Active & Open for Sales`;
   if (lottery.status === 'PAUSED') {
     statusLabel = `⏸ Paused`;
   } else if (lottery.status === 'CLOSED') {
     statusLabel = `🏁 Closed (Draw Upcoming)`;
+  } else if (lottery.status === 'COMPLETED') {
+    statusLabel = `🏆 Draw Completed`;
   } else if (lottery.status === 'DRAFT') {
     statusLabel = `📝 Draft`;
   } else if (lottery.status === 'ARCHIVED') {
     statusLabel = `📁 Archived`;
   }
 
-  const postText =
-    `🎟 <b>${lottery.title}</b>\n\n` +
-    `🏆 <b>Grand Prize:</b> ${lottery.prizeDescription}\n` +
-    `💵 <b>Ticket Price:</b> ${priceEtb} ETB\n\n` +
-    `⚡ <b>Status:</b> ${statusLabel}\n` +
-    `🔢 <b>Remaining Numbers:</b> <b>${remainingNumbers}</b> / ${totalNumbers} available` +
-    (heldCount > 0 ? ` (<i>${heldCount} currently held</i>)` : '') + `\n` +
-    `📊 <b>Progress:</b> ${reservedCount} / ${totalNumbers} Tickets Confirmed (${percentage}%)\n` +
-    `${progressBar}\n\n` +
-    `⚡ Tap below to pick your lucky numbers in the Mini App before they sell out!`;
+  const headerText =
+    `🎟 <b>${escapeTelegramHtml(lottery.title)}</b>\n\n` +
+    `🏆 <b>Grand Prize:</b> ${escapeTelegramHtml(lottery.prizeDescription)}\n` +
+    `💵 <b>Ticket Price:</b> ${priceEtb} ETB\n` +
+    `⚡ <b>Status:</b> ${statusLabel}\n\n` +
+    `🔢 <b>Remaining Tickets:</b> <b>${remainingNumbers}</b> / ${totalNumbers}\n` +
+    `✅ <b>Sold Tickets:</b> <b>${reservedCount}</b>` +
+    (heldCount > 0 ? ` (<i>${heldCount} held</i>)` : '') + `\n` +
+    `📊 <b>Progress:</b> ${reservedCount} / ${totalNumbers} (<b>${percentage}%</b>)\n` +
+    `${progressBar}`;
 
+  const footerText =
+    `\n\n⚡ Tap below to pick your lucky numbers in the Mini App before they sell out!\n<i>⏳ This autopost deletes automatically after 24 hours.</i>`;
+
+  const chunks = buildChannelPostChunks(headerText, buyerLines, footerText);
   const client = getTelegramClient();
   const miniAppUrl = getCleanMiniAppUrl(`?lottery=${lottery.slug}`);
-  // In Telegram channels, inline keyboard buttons must use "url", not "web_app"
   const replyMarkup = {
     inline_keyboard: [
       [
@@ -1329,82 +1483,93 @@ export async function updateChannelProgressPost(
     ],
   };
 
-  if (existingPost) {
-    try {
-      const targetChat = existingPost.chatId !== 0n ? existingPost.chatId.toString() : channelId;
-      await client.editMessageText(
-        targetChat,
-        existingPost.messageId,
-        postText,
-        { reply_markup: replyMarkup },
+  let activeTargetChat = normalizedChannelId;
+  const createdMessageIds: Array<{ chatId: bigint; messageId: bigint }> = [];
+
+  const sendChunkedAutopost = async (chatTarget: string) => {
+    createdMessageIds.length = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const chunkText = chunks[i]!;
+      const result = await client.sendMessage(
+        chatTarget,
+        chunkText,
+        i === 0 ? { reply_markup: replyMarkup } : undefined,
       );
-
-      await prisma.channelPost.update({
-        where: { id: existingPost.id },
-        data: { lastPublishedAt: now },
-      });
-      return { success: true };
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : '';
-      if (
-        errMsg.includes('403') ||
-        errMsg.includes('not a member of the channel') ||
-        errMsg.includes('bot was kicked') ||
-        errMsg.includes('chat not found')
-      ) {
-        logger.warn(
-          { lotteryId, channelId },
-          'Telegram bot is not a member/admin of the channel; skipping channel post edit',
-        );
-        return { success: false, channelConfigured: false };
+      if (result && typeof result.message_id === 'number') {
+        const chatObj = result.chat as { id?: number | string } | undefined;
+        let numericChatId = 0n;
+        if (chatObj?.id !== undefined && /^-?\d+$/.test(String(chatObj.id))) {
+          numericChatId = BigInt(chatObj.id);
+        } else if (/^-?\d+$/.test(chatTarget)) {
+          numericChatId = BigInt(chatTarget);
+        }
+        createdMessageIds.push({
+          chatId: numericChatId,
+          messageId: BigInt(result.message_id),
+        });
       }
-      logger.warn({ err, lotteryId }, 'Existing channel post could not be edited; recreating fresh message');
-      await prisma.channelPost.delete({ where: { id: existingPost.id } }).catch(() => { });
-      // Fall through to initial post
     }
-  }
+  };
 
-  // Initial post (or fallback if previous message was deleted)
   try {
-    const result = await client.sendMessage(channelId, postText, {
-      reply_markup: replyMarkup,
-    });
-
-    if (result && typeof result.message_id === 'number') {
-      const chatObj = result.chat as { id?: number | string } | undefined;
-      let numericChatId = 0n;
-      if (chatObj?.id) {
-        numericChatId = BigInt(chatObj.id);
-      } else if (/^-?\d+$/.test(channelId)) {
-        numericChatId = BigInt(channelId);
+    try {
+      await sendChunkedAutopost(activeTargetChat);
+    } catch (err: unknown) {
+      // Automatically migrate if a Telegram Basic Group was upgraded to a Supergroup (-100...)
+      if (err instanceof TelegramApiError && err.migrateToChatId) {
+        activeTargetChat = err.migrateToChatId;
+        updatePlatformSettingsState({ telegramChannelId: activeTargetChat });
+        await sendChunkedAutopost(activeTargetChat);
+      } else {
+        throw err;
       }
+    }
 
+    // Track every newly posted message ID with timestamp so 24h cleanup deletes them all cleanly
+    for (const msg of createdMessageIds) {
       await prisma.channelPost.create({
         data: {
           lotteryId,
-          chatId: numericChatId,
-          messageId: BigInt(result.message_id),
+          chatId: msg.chatId,
+          messageId: msg.messageId,
           postType: 'PROGRESS',
           lastPublishedAt: now,
         },
       });
     }
-    return { success: true };
+
+    return {
+      success: true,
+      channelConfigured: true,
+      messagesSent: createdMessageIds.length || chunks.length,
+    };
   } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : '';
-    if (
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const isPermissionOrTargetError =
       errMsg.includes('403') ||
-      errMsg.includes('not a member of the channel') ||
+      errMsg.includes('not a member') ||
       errMsg.includes('bot was kicked') ||
-      errMsg.includes('chat not found')
-    ) {
-      logger.warn(
-        { lotteryId, channelId },
-        'Telegram bot is not a member/admin of the channel. Please add your bot to the Telegram channel as an Administrator with message posting permissions.',
-      );
-      return { success: false, channelConfigured: false };
+      errMsg.includes('chat not found') ||
+      errMsg.includes('not enough rights') ||
+      errMsg.includes('CHAT_WRITE_FORBIDDEN') ||
+      errMsg.includes('need administrator rights') ||
+      errMsg.includes('Unauthorized') ||
+      errMsg.includes('401');
+
+    if (isPermissionOrTargetError) {
+      let friendlyError = `Telegram could not post to "${activeTargetChat}": ${errMsg}`;
+      if (errMsg.includes('not enough rights') || errMsg.includes('CHAT_WRITE_FORBIDDEN') || errMsg.includes('need administrator')) {
+        friendlyError = `Bot does not have permission to send messages in "${activeTargetChat}". Grant Administrator rights with "Send/Post Messages" enabled.`;
+      } else if (errMsg.includes('chat not found')) {
+        friendlyError = `Telegram group/channel "${activeTargetChat}" was not found. Make sure the bot is added to the group as Admin and double-check the @username or numeric ID (-100...).`;
+      } else if (errMsg.includes('403') || errMsg.includes('not a member') || errMsg.includes('bot was kicked')) {
+        friendlyError = `Bot is not a member of "${activeTargetChat}". Add the bot to the Telegram group/channel as Administrator.`;
+      }
+      logger.warn({ lotteryId, channelId: activeTargetChat, errMsg }, friendlyError);
+      return { success: false, channelConfigured: true, error: friendlyError };
     }
-    logger.error({ err, lotteryId }, 'Failed to create channel progress message');
+
+    logger.error({ err, lotteryId, channelId: activeTargetChat }, 'Failed to post Telegram group/channel progress message');
     throw err;
   }
 }
