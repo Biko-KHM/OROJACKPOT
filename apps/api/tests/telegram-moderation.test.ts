@@ -792,7 +792,7 @@ describe('Telegram Group Moderation & Instant Settings Toggles', () => {
     expect(getCleanMiniAppUrl('?lottery=test')).toBe('https://orojackpot.vercel.app/?lottery=test');
 
     (config as { CORS_ORIGIN: string }).CORS_ORIGIN =
-      'https://hiree-lottery-web.vercel.app,https://mini-tg-app.vercel.app';
+      'https://hiree-lottery-web.vercel.app,https://mini-tg-app.vercel.app,https://oro-jackpot.vercel.app';
     expect(getCleanMiniAppUrl()).toBe('https://orojackpot.vercel.app');
 
     (config as { CORS_ORIGIN: string }).CORS_ORIGIN = 'http://localhost:5173,https://web.telegram.org';

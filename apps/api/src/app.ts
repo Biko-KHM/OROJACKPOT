@@ -51,8 +51,13 @@ app.use(
               scriptSrc: ["'self'"],
               styleSrc: ["'self'", "'unsafe-inline'"],
               imgSrc: ["'self'", 'data:', 'blob:', 'https://*.supabase.co'],
-              connectSrc: ["'self'", 'https://*.supabase.co', ...config.CORS_ORIGIN.split(',').map((o) => o.trim())],
-              frameAncestors: ["'self'", 'https://web.telegram.org', 'https://*.telegram.org'],
+              connectSrc: [
+                "'self'",
+                'https://*.supabase.co',
+                'https://orojackpot.vercel.app',
+                ...config.CORS_ORIGIN.split(',').map((o) => o.trim()),
+              ],
+              frameAncestors: ["'self'", 'https://web.telegram.org', 'https://*.telegram.org', 'https://t.me'],
             },
           }
         : false,

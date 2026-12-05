@@ -297,14 +297,66 @@ async function deleteMessageReliably(
   return { ok: false, attempts: delaysMs.length, lastError };
 }
 
+const DEFAULT_MINI_APP_URL = 'https://orojackpot.vercel.app';
+const runtimeDeadMiniAppOrigins = new Set<string>();
+
 function isStaleOrPreviewMiniAppUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  return (
+  const lower = url.toLowerCase().replace(/\/+$/, '');
+  if (
     lower.includes('mini-tg-app.vercel.app') ||
     lower.includes('hiree-lottery-web.vercel.app') ||
+    lower.includes('oro-jackpot.vercel.app') ||
     lower.includes('-git-') ||
     /^https:\/\/[a-z0-9-]+-[a-z0-9]{8,}-[a-z0-9-]+\.vercel\.app(\/|$)/i.test(lower)
-  );
+  ) {
+    return true;
+  }
+  try {
+    const parsedOrigin = new URL(lower).origin;
+    if (runtimeDeadMiniAppOrigins.has(parsedOrigin)) {
+      return true;
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+  return false;
+}
+
+/**
+ * Probes candidate Mini App URLs in production and blacklists any origin returning
+ * Vercel DEPLOYMENT_NOT_FOUND / 404 so bot inline buttons never send broken links.
+ */
+async function verifyCandidateMiniAppUrls(): Promise<void> {
+  if (config.NODE_ENV === 'test') return;
+  const rawList = [
+    process.env.MINI_APP_URL,
+    process.env.TELEGRAM_MINI_APP_URL,
+    ...(config.CORS_ORIGIN ? config.CORS_ORIGIN.split(',') : []),
+  ]
+    .map((s) => (s || '').trim())
+    .filter((s) => s.startsWith('https://') && !isTelegramDomainOrWildcard(s));
+
+  for (const candidate of rawList) {
+    if (isStaleOrPreviewMiniAppUrl(candidate)) continue;
+    try {
+      const origin = new URL(candidate).origin;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(origin, { method: 'HEAD', signal: controller.signal }).finally(() =>
+        clearTimeout(timer),
+      );
+      const vercelErr = res.headers.get('x-vercel-error');
+      if (res.status === 404 || vercelErr === 'DEPLOYMENT_NOT_FOUND') {
+        runtimeDeadMiniAppOrigins.add(origin);
+        logger.warn(
+          { origin, status: res.status, vercelErr },
+          '[Telegram] Ignoring Mini App candidate URL returning 404/DEPLOYMENT_NOT_FOUND',
+        );
+      }
+    } catch {
+      // Transient network error on boot — keep candidate intact
+    }
+  }
 }
 
 /**
@@ -320,6 +372,7 @@ export async function ensureTelegramMenuButton(): Promise<void> {
     return;
   }
   try {
+    await verifyCandidateMiniAppUrls();
     const targetUrl = getCleanMiniAppUrl();
     const current = await client.getChatMenuButton();
     const currentUrl = current?.web_app?.url?.replace(/\/+$/, '') || '';
@@ -433,10 +486,10 @@ function isTelegramDomainOrWildcard(url: string): boolean {
  * Vercel preview deployment URLs when a canonical production alias exists.
  */
 export function getCleanMiniAppUrl(path = ''): string {
-  const customUrl = process.env.MINI_APP_URL || process.env.TELEGRAM_MINI_APP_URL;
-  let base = 'https://orojackpot.vercel.app';
-  if (customUrl && customUrl.startsWith('http')) {
-    base = customUrl.trim();
+  const customUrl = (process.env.MINI_APP_URL || process.env.TELEGRAM_MINI_APP_URL || '').trim();
+  let base = DEFAULT_MINI_APP_URL;
+  if (customUrl && customUrl.startsWith('http') && !isStaleOrPreviewMiniAppUrl(customUrl)) {
+    base = customUrl;
   } else if (config.CORS_ORIGIN) {
     const candidates = config.CORS_ORIGIN.split(',')
       .map((s) => s.trim())

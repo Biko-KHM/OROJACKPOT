@@ -41,7 +41,7 @@ const server = app.listen(config.PORT, () => {
 const publicHost = process.env.RENDER_EXTERNAL_HOSTNAME || process.env.RENDER_EXTERNAL_URL || process.env.SELF_PING_URL;
 const rawPublicUrl = publicHost
   ? (publicHost.startsWith('http') ? publicHost : `https://${publicHost}`)
-  : (config.NODE_ENV === 'production' ? 'https://mini-tg-app.onrender.com' : null);
+  : (config.NODE_ENV === 'production' ? 'https://orojackpot.onrender.com' : null);
 
 let pingInterval: NodeJS.Timeout | null = null;
 
