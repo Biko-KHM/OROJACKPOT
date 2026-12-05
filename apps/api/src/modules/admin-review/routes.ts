@@ -1561,8 +1561,9 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
     return;
   }
 
-  await ensurePlatformSettingsLoaded();
+  await refreshPlatformSettingsFromStore();
   const updatedSettings = updatePlatformSettingsState(req.body);
+  const explicitChannelUpdate = Boolean(req.body?.explicitChannelUpdate);
 
   await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(updatedSettings), 60);
 
@@ -1572,7 +1573,12 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
       action: 'PLATFORM_SETTINGS_UPDATED',
       entityType: 'SETTINGS',
       entityId: currentAdmin.id,
-      details: JSON.parse(JSON.stringify(updatedSettings)),
+      details: JSON.parse(
+        JSON.stringify({
+          ...updatedSettings,
+          ...(explicitChannelUpdate ? { explicitChannelUpdate: true } : {}),
+        }),
+      ),
       requestId,
     },
   });
@@ -1721,7 +1727,10 @@ adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, r
     if (req.admin?.role === UserRole.SUPERADMIN && canPost) {
       try {
         const persistedTarget = chat.username ? `@${chat.username}` : targetChannel;
-        const savedState = updatePlatformSettingsState({ telegramChannelId: persistedTarget });
+        const savedState = updatePlatformSettingsState({
+          telegramChannelId: persistedTarget,
+          explicitChannelUpdate: true,
+        });
         await cache.set(CACHE_KEYS.PLATFORM_SETTINGS, JSON.stringify(savedState), 60);
         await prisma.auditLog.create({
           data: {
@@ -1729,7 +1738,7 @@ adminReviewRouter.post('/settings/test-telegram-channel', async (req: Request, r
             action: 'PLATFORM_SETTINGS_UPDATED',
             entityType: 'SETTINGS',
             entityId: req.admin.id,
-            details: JSON.parse(JSON.stringify(savedState)),
+            details: JSON.parse(JSON.stringify({ ...savedState, explicitChannelUpdate: true })),
             requestId,
           },
         });

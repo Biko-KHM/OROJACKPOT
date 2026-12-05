@@ -1417,7 +1417,9 @@ export const api = {
     );
   },
 
-  async updateAdminSettings(payload: Partial<PlatformSettings>): Promise<PlatformSettings> {
+  async updateAdminSettings(
+    payload: Partial<PlatformSettings> & { explicitChannelUpdate?: boolean },
+  ): Promise<PlatformSettings> {
     const res = await request<PlatformSettings>('/admin/settings', {
       method: 'PATCH',
       body: JSON.stringify(payload),

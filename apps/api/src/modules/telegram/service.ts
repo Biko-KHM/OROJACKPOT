@@ -1255,26 +1255,27 @@ function escapeTelegramHtml(raw: string): string {
 
 function buildChannelPostChunks(
   headerText: string,
-  buyerLines: string[],
+  numberLines: string[],
   footerText: string,
   maxLength = 3850,
 ): string[] {
-  if (buyerLines.length === 0) {
-    return [`${headerText}\n\n📋 <b>Sold Tickets & Phone Numbers:</b>\n<i>No confirmed tickets yet.</i>${footerText}`];
+  if (numberLines.length === 0) {
+    return [`${headerText}\n\n📋 <b>All Ticket Numbers:</b>\n<i>No numbers configured.</i>${footerText}`];
   }
 
-  const sectionHeader = '\n\n📋 <b>Sold Tickets & Phone Numbers:</b>\n';
+  const sectionHeader = '\n\n📋 <b>All Ticket Numbers:</b>\n';
+  const contHeader = '📋 <b>Ticket Numbers (continued):</b>\n';
   const chunks: string[] = [];
   let current = `${headerText}${sectionHeader}`;
   let isFirstChunk = true;
 
-  for (const line of buyerLines) {
+  for (const line of numberLines) {
     const candidate = current.endsWith('\n') ? `${current}${line}` : `${current}\n${line}`;
     const tailReserve = isFirstChunk ? footerText.length : 0;
-    if (candidate.length + tailReserve > maxLength && current !== `${headerText}${sectionHeader}` && current !== '📋 <b>Sold Tickets (continued):</b>\n') {
+    if (candidate.length + tailReserve > maxLength && current !== `${headerText}${sectionHeader}` && current !== contHeader) {
       chunks.push(isFirstChunk ? `${current}${footerText}` : current);
       isFirstChunk = false;
-      current = `📋 <b>Sold Tickets (continued):</b>\n${line}`;
+      current = `${contHeader}${line}`;
     } else {
       current = candidate;
     }
@@ -1440,13 +1441,29 @@ export async function updateChannelProgressPost(
     },
   });
 
-  const buyerLines = confirmedItems.map((item) => {
+  const confirmedByNumber = new Map<number, string>();
+  for (const item of confirmedItems) {
     const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
-    const holderContact =
-      contact.phoneNumber || contact.telegramContact || contact.fullName || 'Verified Buyer';
-    return `• <b>#${item.numberValueSnapshot}</b> — <code>${escapeTelegramHtml(holderContact)}</code>`;
-  });
+    const phone = (contact.phoneNumber || '').trim();
+    const nameOrUsername =
+      (contact.fullName && contact.fullName !== 'Verified Buyer' ? contact.fullName : '') ||
+      contact.telegramContact ||
+      contact.fullName ||
+      'Taken';
+    // Assign phone if available; use name/username only when phone number is not available
+    confirmedByNumber.set(item.numberValueSnapshot, phone || nameOrUsername);
+  }
+
+  const allNumberLines: string[] = [];
+  for (let num = lottery.numberStart; num <= lottery.numberEnd; num++) {
+    const assigned = confirmedByNumber.get(num);
+    if (assigned) {
+      allNumberLines.push(`<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`);
+    } else {
+      allNumberLines.push(`<b>${num}</b> - Hinqabamne`);
+    }
+  }
 
   let statusLabel = `🟢 Active & Open for Sales`;
   if (lottery.status === 'PAUSED') {
@@ -1475,7 +1492,7 @@ export async function updateChannelProgressPost(
   const footerText =
     `\n\n⚡ Tap below to pick your lucky numbers in the Mini App before they sell out!\n<i>⏳ This autopost deletes automatically after 24 hours.</i>`;
 
-  const chunks = buildChannelPostChunks(headerText, buyerLines, footerText);
+  const chunks = buildChannelPostChunks(headerText, allNumberLines, footerText);
   const client = getTelegramClient();
   const miniAppUrl = getCleanMiniAppUrl(`?lottery=${lottery.slug}`);
   const replyMarkup = {
@@ -1495,6 +1512,9 @@ export async function updateChannelProgressPost(
   const sendChunkedAutopost = async (chatTarget: string) => {
     createdMessageIds.length = 0;
     for (let i = 0; i < chunks.length; i++) {
+      if (i > 0 && chunks.length > 3) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
       const chunkText = chunks[i]!;
       const result = await client.sendMessage(
         chatTarget,

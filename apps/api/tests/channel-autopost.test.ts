@@ -116,7 +116,10 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(normalizeTelegramChannelTarget('https://t.me/+SecretInviteHash').isInviteLink).toBe(true);
   });
 
-  it('loads configured Telegram group from DB, autoposts remaining/sold/percent and ticket numbers with buyer phones, and tracks 24h post', async () => {
+  it('loads configured Telegram group from DB, autoposts all numbers (taken with phone or fallback name/username, untaken as Hinqabamne, no #), and tracks 24h post', async () => {
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@abera_ekub_group', explicitChannelUpdate: true } },
+    ]);
     mocks.lotteryFindUnique.mockResolvedValue({
       id: 'lot-1',
       slug: '9pm-perfume',
@@ -124,25 +127,32 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       prizeDescription: 'One Dozen perfume',
       ticketPriceMinor: 10000n,
       numberStart: 1,
-      numberEnd: 100,
+      numberEnd: 5,
       status: 'OPEN',
     });
     mocks.lotteryNumberCount
-      .mockResolvedValueOnce(2) // RESERVED
-      .mockResolvedValueOnce(1); // HELD
+      .mockResolvedValueOnce(3) // RESERVED
+      .mockResolvedValueOnce(0); // HELD
 
     mocks.reservationItemFindMany.mockResolvedValue([
       {
-        numberValueSnapshot: 7,
+        numberValueSnapshot: 2,
         reservation: {
-          user: { telegramUserId: 11111n, username: null, firstName: 'Abebe', lastName: null },
+          user: { telegramUserId: 11111n, username: 'abebe_u', firstName: 'Abebe', lastName: null },
           paymentSubmissions: [{ paymentReference: 'Name: Abebe • Phone: 0912345678' }],
         },
       },
       {
-        numberValueSnapshot: 42,
+        numberValueSnapshot: 4,
         reservation: {
-          user: { telegramUserId: 22222n, username: 'chaltu_u', firstName: '0911223344', lastName: null },
+          user: { telegramUserId: 22222n, username: 'chaltu_u', firstName: 'Chaltu', lastName: null },
+          paymentSubmissions: [],
+        },
+      },
+      {
+        numberValueSnapshot: 5,
+        reservation: {
+          user: { telegramUserId: 33333n, username: 'biko_u', firstName: null, lastName: null },
           paymentSubmissions: [],
         },
       },
@@ -153,8 +163,6 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       chat: { id: -1001987654321 },
     });
 
-    // Even with empty local in-memory state, it should sync configured group and post!
-    updatePlatformSettingsState({ telegramChannelId: '-1001987654321' });
     const res = await updateChannelProgressPost('lot-1', { force: true });
 
     expect(res.success).toBe(true);
@@ -164,14 +172,19 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     const [chatId, messageHtml] = mocks.sendMessage.mock.calls[0]!;
     expect(chatId).toBe('@abera_ekub_group');
     expect(messageHtml).toContain('Remaining Tickets:');
-    expect(messageHtml).toContain('98');
-    expect(messageHtml).toContain('Sold Tickets:');
     expect(messageHtml).toContain('2');
-    expect(messageHtml).toContain('2%');
-    expect(messageHtml).toContain('#7');
-    expect(messageHtml).toContain('0912345678');
-    expect(messageHtml).toContain('#42');
-    expect(messageHtml).toContain('0911223344');
+    expect(messageHtml).toContain('Sold Tickets:');
+    expect(messageHtml).toContain('3');
+    expect(messageHtml).toContain('60%');
+
+    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne; phone preferred over name; name/username fallback only when no phone
+    expect(messageHtml).not.toContain('<b>#');
+    expect(messageHtml).toContain('<b>1</b> - Hinqabamne');
+    expect(messageHtml).toContain('<b>2</b> - <code>0912345678</code>');
+    expect(messageHtml).not.toContain('<b>2</b> - <code>Abebe</code>');
+    expect(messageHtml).toContain('<b>3</b> - Hinqabamne');
+    expect(messageHtml).toContain('<b>4</b> - <code>Chaltu</code>');
+    expect(messageHtml).toContain('<b>5</b> - <code>@biko_u</code>');
     expect(messageHtml).toContain('24 hours');
 
     expect(mocks.channelPostCreate).toHaveBeenCalledWith(
@@ -184,6 +197,24 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
         }),
       }),
     );
+  });
+
+  it('never drops saved telegramChannelId on non-explicit partial settings updates unless explicitly cleared', () => {
+    updatePlatformSettingsState({ telegramChannelId: '@bikoandlami', explicitChannelUpdate: true });
+    // Partial update (like toggling moderation) omits telegramChannelId -> must preserve @bikoandlami
+    const afterToggle = updatePlatformSettingsState({ autoDeleteLinks: false });
+    expect(afterToggle.telegramChannelId).toBe('@bikoandlami');
+
+    // Non-explicit empty telegramChannelId must also preserve @bikoandlami
+    const afterNonExplicitEmpty = updatePlatformSettingsState({ telegramChannelId: '' });
+    expect(afterNonExplicitEmpty.telegramChannelId).toBe('@bikoandlami');
+
+    // Explicit clear by Superadmin updates/clears it cleanly
+    const afterExplicitClear = updatePlatformSettingsState({
+      telegramChannelId: '',
+      explicitChannelUpdate: true,
+    });
+    expect(afterExplicitClear.telegramChannelId).toBe('');
   });
 
   it('auto-migrates chat ID when Telegram reports group upgraded to supergroup', async () => {
@@ -239,8 +270,11 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
   });
 
   it('reads configured @username from DB on Sync Channel, verifies bot Admin role, and blocks non-admin cleanly', async () => {
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '@abera_group_live', explicitChannelUpdate: true },
+    });
     mocks.auditLogFindMany.mockResolvedValue([
-      { details: { telegramChannelId: '@abera_group_live' } },
+      { details: { telegramChannelId: '@abera_group_live', explicitChannelUpdate: true } },
     ]);
     mocks.lotteryFindUnique.mockResolvedValue({
       id: 'lot-admin-check',

@@ -71,17 +71,31 @@ export function normalizeTelegramChannelTarget(raw?: string | null): {
   };
 }
 
-function applySettingsSnapshot(snapshot: Partial<PlatformSettingsState>): void {
+function applySettingsSnapshot(
+  snapshot: Partial<PlatformSettingsState> & { explicitChannelUpdate?: boolean },
+): void {
+  const prevChannel = platformSettings.telegramChannelId || '';
+  const hasChannelField = Object.prototype.hasOwnProperty.call(snapshot, 'telegramChannelId');
+
   platformSettings = {
     ...platformSettings,
     ...snapshot,
   };
-  if (typeof platformSettings.telegramChannelId === 'string') {
-    const { target } = normalizeTelegramChannelTarget(platformSettings.telegramChannelId);
-    platformSettings.telegramChannelId = target;
-    if (platformSettings.telegramChannelId) {
-      (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
+
+  if (hasChannelField && typeof snapshot.telegramChannelId === 'string') {
+    const { target } = normalizeTelegramChannelTarget(snapshot.telegramChannelId);
+    if (!target && prevChannel && !snapshot.explicitChannelUpdate) {
+      // Never silently clear an already-saved group/channel unless Superadmin explicitly cleared it
+      platformSettings.telegramChannelId = prevChannel;
+    } else {
+      platformSettings.telegramChannelId = target;
     }
+  } else if (prevChannel && !platformSettings.telegramChannelId) {
+    platformSettings.telegramChannelId = prevChannel;
+  }
+
+  if (platformSettings.telegramChannelId) {
+    (config as { TELEGRAM_CHANNEL_ID?: string }).TELEGRAM_CHANNEL_ID = platformSettings.telegramChannelId;
   }
 }
 
@@ -98,7 +112,9 @@ export function getPlatformSettings(): PlatformSettingsState {
   return { ...platformSettings };
 }
 
-export function updatePlatformSettingsState(patch: Partial<PlatformSettingsState>): PlatformSettingsState {
+export function updatePlatformSettingsState(
+  patch: Partial<PlatformSettingsState> & { explicitChannelUpdate?: boolean },
+): PlatformSettingsState {
   settingsMutationVersion += 1;
   hasLoadedFromBackingStore = true;
   lastStoreSyncAt = Date.now();
@@ -138,21 +154,47 @@ async function syncSettingsFromBackingStore(): Promise<void> {
   const startVersion = settingsMutationVersion;
   try {
     // Postgres auditLog is the durable source of truth so stale Redis keys never win
-    const recentAudits = await prisma.auditLog.findMany({
+    const latestAudit = await prisma.auditLog.findFirst({
       where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
       orderBy: { createdAt: 'desc' },
-      take: 20,
     });
     if (settingsMutationVersion !== startVersion) return;
 
-    const latestAudit =
-      recentAudits.find((row) => {
-        const d = row.details as Partial<PlatformSettingsState> | null;
-        return d && (config.NODE_ENV === 'test' || d.telegramChannelId !== '-1001234567890');
-      }) || recentAudits[0];
-
     if (latestAudit && latestAudit.details && typeof latestAudit.details === 'object') {
-      applySettingsSnapshot(latestAudit.details as Partial<PlatformSettingsState>);
+      const latestDetails = latestAudit.details as Partial<PlatformSettingsState> & {
+        explicitChannelUpdate?: boolean;
+      };
+      const isDummyOrNonExplicitEmpty =
+        (config.NODE_ENV !== 'test' && latestDetails.telegramChannelId === '-1001234567890') ||
+        (!latestDetails.telegramChannelId && !latestDetails.explicitChannelUpdate);
+
+      let recoveredChannel: string | undefined;
+      if (isDummyOrNonExplicitEmpty && typeof prisma.auditLog.findMany === 'function') {
+        const recentAudits = await prisma.auditLog.findMany({
+          where: { action: 'PLATFORM_SETTINGS_UPDATED', entityType: 'SETTINGS' },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        });
+        if (settingsMutationVersion !== startVersion) return;
+        for (const row of recentAudits) {
+          const d = row.details as (Partial<PlatformSettingsState> & { explicitChannelUpdate?: boolean }) | null;
+          if (!d) continue;
+          if (d.explicitChannelUpdate && !d.telegramChannelId) {
+            recoveredChannel = '';
+            break;
+          }
+          const { target } = normalizeTelegramChannelTarget(d.telegramChannelId);
+          if (target) {
+            recoveredChannel = target;
+            break;
+          }
+        }
+      }
+
+      applySettingsSnapshot({
+        ...latestDetails,
+        ...(recoveredChannel !== undefined ? { telegramChannelId: recoveredChannel, explicitChannelUpdate: true } : {}),
+      });
       hasLoadedFromBackingStore = true;
       lastStoreSyncAt = Date.now();
       await cache.set(
@@ -203,10 +245,7 @@ export function initPlatformSettings(): Promise<void> {
 }
 
 export async function refreshPlatformSettingsFromStore(): Promise<PlatformSettingsState> {
-  await Promise.race([
-    syncSettingsFromBackingStore(),
-    new Promise<void>((resolve) => setTimeout(resolve, 1500)),
-  ]);
+  await syncSettingsFromBackingStore();
   return getPlatformSettings();
 }
 

@@ -152,7 +152,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSuperadmin) return;
+    if (!isSuperadmin || !isDataLoaded) return;
 
     setIsSavingSettings(true);
     setActionSuccess(null);
@@ -160,6 +160,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       const updated = await api.updateAdminSettings({
         customerSupportTelegram: settings.customerSupportTelegram,
         telegramChannelId: settings.telegramChannelId,
+        explicitChannelUpdate: true,
         autoDeleteJoinLeave: settings.autoDeleteJoinLeave,
         autoDeleteLinks: settings.autoDeleteLinks,
         dualApprovalRequired: settings.dualApprovalRequired,
@@ -780,7 +781,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
           {isSuperadmin && (
             <button
               type="submit"
-              disabled={isSavingSettings}
+              disabled={isSavingSettings || !isDataLoaded}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all disabled:opacity-50 active:scale-95"
             >
               {isSavingSettings && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
