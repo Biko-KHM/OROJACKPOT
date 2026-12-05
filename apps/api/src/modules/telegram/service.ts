@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
-import { getTelegramClient, TelegramApiError } from './client.js';
+import { getTelegramClient, TelegramApiError, TelegramRateLimitError } from './client.js';
 import {
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
@@ -1253,7 +1253,7 @@ function escapeTelegramHtml(raw: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function buildChannelPostChunks(
+export function buildChannelPostChunks(
   headerText: string,
   numberLines: string[],
   footerText: string,
@@ -1266,23 +1266,32 @@ function buildChannelPostChunks(
   const sectionHeader = '\n\n📋 <b>All Ticket Numbers:</b>\n';
   const contHeader = '📋 <b>Ticket Numbers (continued):</b>\n';
   const chunks: string[] = [];
-  let current = `${headerText}${sectionHeader}`;
-  let isFirstChunk = true;
+  let currentPrefix = `${headerText}${sectionHeader}`;
+  let currentNumberLines: string[] = [];
 
   for (const line of numberLines) {
-    const candidate = current.endsWith('\n') ? `${current}${line}` : `${current}\n${line}`;
-    const tailReserve = isFirstChunk ? footerText.length : 0;
-    if (candidate.length + tailReserve > maxLength && current !== `${headerText}${sectionHeader}` && current !== contHeader) {
-      chunks.push(isFirstChunk ? `${current}${footerText}` : current);
-      isFirstChunk = false;
-      current = `${contHeader}${line}`;
+    const candidate =
+      currentNumberLines.length === 0
+        ? `${currentPrefix}${line}`
+        : `${currentPrefix}${currentNumberLines.join('\n')}\n${line}`;
+    if (candidate.length > maxLength && currentNumberLines.length > 0) {
+      chunks.push(`${currentPrefix}${currentNumberLines.join('\n')}`);
+      currentPrefix = contHeader;
+      currentNumberLines = [line];
     } else {
-      current = candidate;
+      currentNumberLines.push(line);
     }
   }
 
-  if (current) {
-    chunks.push(isFirstChunk ? `${current}${footerText}` : current);
+  if (currentNumberLines.length > 0) {
+    const finalBody = `${currentPrefix}${currentNumberLines.join('\n')}`;
+    if (finalBody.length + footerText.length <= maxLength || currentNumberLines.length === 1) {
+      chunks.push(`${finalBody}${footerText}`);
+    } else {
+      const lastLine = currentNumberLines.pop()!;
+      chunks.push(`${currentPrefix}${currentNumberLines.join('\n')}`);
+      chunks.push(`${contHeader}${lastLine}${footerText}`);
+    }
   }
 
   return chunks;
@@ -1328,29 +1337,64 @@ export async function cleanupExpiredChannelPosts(ttlMs = CHANNEL_POST_TTL_MS): P
   return { checkedCount: expiredPosts.length, deletedCount };
 }
 
-/**
- * Publishes or updates a lottery campaign's progress autopost in the configured Telegram Group or Channel.
- * Includes remaining tickets, sold tickets, progress percentage, and each confirmed ticket alongside buyer phone.
- * Posts are automatically deleted after 24 hours by cleanupExpiredChannelPosts().
- */
-export async function updateChannelProgressPost(
-  lotteryId: string,
-  options?: { force?: boolean },
-): Promise<{
+type ChannelProgressResult = {
   success: boolean;
   throttled?: boolean;
   nextAllowedAt?: Date;
   channelConfigured?: boolean;
   error?: string;
   messagesSent?: number;
-}> {
-  // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache;
-  // force-sync reads directly from Postgres so saved Settings take effect immediately across all workers/instances
-  if (options?.force) {
-    await refreshPlatformSettingsFromStore();
-  } else {
-    await ensurePlatformSettingsLoaded();
+  deduplicated?: boolean;
+};
+
+const inFlightChannelProgressSyncs = new Map<string, Promise<ChannelProgressResult>>();
+
+/**
+ * Publishes or updates a lottery campaign's progress autopost in the configured Telegram Group or Channel.
+ * Includes remaining tickets, sold tickets, progress percentage, and each confirmed ticket alongside buyer contact.
+ * Posts are automatically deleted after 24 hours by cleanupExpiredChannelPosts().
+ */
+export async function updateChannelProgressPost(
+  lotteryId: string,
+  options?: { force?: boolean },
+): Promise<ChannelProgressResult> {
+  const existing = inFlightChannelProgressSyncs.get(lotteryId);
+  if (existing) {
+    return existing;
   }
+
+  const syncPromise = executeChannelProgressPost(lotteryId, options).finally(() => {
+    inFlightChannelProgressSyncs.delete(lotteryId);
+  });
+  inFlightChannelProgressSyncs.set(lotteryId, syncPromise);
+  return syncPromise;
+}
+
+async function executeChannelProgressPost(
+  lotteryId: string,
+  options?: { force?: boolean },
+): Promise<ChannelProgressResult> {
+  const syncLockKey = `channel_sync:inflight:${lotteryId}`;
+  const lockAcquired = await cache.setNx(syncLockKey, String(Date.now()), 60).catch(() => true);
+  if (!lockAcquired) {
+    logger.debug({ lotteryId }, 'Channel progress sync already in progress; skipping duplicate trigger');
+    return {
+      success: true,
+      throttled: true,
+      deduplicated: true,
+      channelConfigured: true,
+      messagesSent: 0,
+    };
+  }
+
+  try {
+    // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache;
+    // force-sync reads directly from Postgres so saved Settings take effect immediately across all workers/instances
+    if (options?.force) {
+      await refreshPlatformSettingsFromStore();
+    } else {
+      await ensurePlatformSettingsLoaded();
+    }
 
   const rawConfigured = getPlatformTelegramChannelId();
   const { target: normalizedChannelId, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
@@ -1461,7 +1505,7 @@ export async function updateChannelProgressPost(
     if (assigned) {
       allNumberLines.push(`<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`);
     } else {
-      allNumberLines.push(`<b>${num}</b> - Hinqabamne`);
+      allNumberLines.push(`<b>${num}</b> - Hinqabamne / አልተያዘም`);
     }
   }
 
@@ -1511,16 +1555,36 @@ export async function updateChannelProgressPost(
 
   const sendChunkedAutopost = async (chatTarget: string) => {
     createdMessageIds.length = 0;
+    const interChunkDelayMs = chunks.length > 3 ? 120 : 0;
+
     for (let i = 0; i < chunks.length; i++) {
-      if (i > 0 && chunks.length > 3) {
-        await new Promise((resolve) => setTimeout(resolve, 150));
+      if (i > 0 && interChunkDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, interChunkDelayMs));
       }
       const chunkText = chunks[i]!;
-      const result = await client.sendMessage(
-        chatTarget,
-        chunkText,
-        i === 0 ? { reply_markup: replyMarkup } : undefined,
-      );
+      const isLastChunk = i === chunks.length - 1;
+      const sendOptions = isLastChunk ? { reply_markup: replyMarkup } : undefined;
+
+      let result: Record<string, unknown> | undefined;
+      let chunkSent = false;
+      for (let attempt = 0; attempt < 3 && !chunkSent; attempt++) {
+        try {
+          result = await client.sendMessage(chatTarget, chunkText, sendOptions);
+          chunkSent = true;
+        } catch (sendErr: unknown) {
+          if (sendErr instanceof TelegramRateLimitError && attempt < 2) {
+            const waitMs = Math.min(Math.max(1, sendErr.retryAfter || 3) * 1000 + 250, 15_000);
+            logger.warn(
+              { lotteryId, chatTarget, chunkIndex: i, totalChunks: chunks.length, waitMs },
+              'Telegram 429 during multi-chunk autopost; waiting to resume on same chunk',
+            );
+            await new Promise((resolve) => setTimeout(resolve, waitMs));
+            continue;
+          }
+          throw sendErr;
+        }
+      }
+
       if (result && typeof result.message_id === 'number') {
         const chatObj = result.chat as { id?: number | string } | undefined;
         let numericChatId = 0n;
@@ -1563,7 +1627,7 @@ export async function updateChannelProgressPost(
       await sendChunkedAutopost(activeTargetChat);
     } catch (err: unknown) {
       // Automatically migrate if a Telegram Basic Group was upgraded to a Supergroup (-100...)
-      if (err instanceof TelegramApiError && err.migrateToChatId) {
+      if (err instanceof TelegramApiError && err.migrateToChatId && createdMessageIds.length === 0) {
         activeTargetChat = err.migrateToChatId;
         updatePlatformSettingsState({ telegramChannelId: activeTargetChat });
         await sendChunkedAutopost(activeTargetChat);
@@ -1572,25 +1636,23 @@ export async function updateChannelProgressPost(
       }
     }
 
-    // Track every newly posted message ID with timestamp so 24h cleanup deletes them all cleanly
-    for (const msg of createdMessageIds) {
-      await prisma.channelPost.create({
-        data: {
-          lotteryId,
-          chatId: msg.chatId,
-          messageId: msg.messageId,
-          postType: 'PROGRESS',
-          lastPublishedAt: now,
-        },
-      });
-    }
-
     return {
       success: true,
       channelConfigured: true,
       messagesSent: createdMessageIds.length || chunks.length,
     };
   } catch (err: unknown) {
+    if (err instanceof TelegramRateLimitError) {
+      const waitSeconds = err.retryAfter || 5;
+      return {
+        success: false,
+        throttled: true,
+        channelConfigured: true,
+        messagesSent: createdMessageIds.length,
+        error: `Telegram rate limit reached after sending ${createdMessageIds.length} message(s). Please wait ~${waitSeconds}s before syncing again.`,
+      };
+    }
+
     const errMsg = err instanceof Error ? err.message : String(err);
     const isPermissionOrTargetError =
       errMsg.includes('403') ||
@@ -1618,5 +1680,28 @@ export async function updateChannelProgressPost(
 
     logger.error({ err, lotteryId, channelId: activeTargetChat }, 'Failed to post Telegram group/channel progress message');
     throw err;
+  } finally {
+    // Track every newly posted message ID with timestamp (even if a later chunk failed) so 24h cleanup deletes them all cleanly
+    for (const msg of createdMessageIds) {
+      await prisma.channelPost
+        .create({
+          data: {
+            lotteryId,
+            chatId: msg.chatId,
+            messageId: msg.messageId,
+            postType: 'PROGRESS',
+            lastPublishedAt: now,
+          },
+        })
+        .catch((persistErr) => {
+          logger.warn(
+            { persistErr, lotteryId, messageId: String(msg.messageId) },
+            'Failed to track ChannelPost for 24h cleanup',
+          );
+        });
+    }
+  }
+  } finally {
+    await cache.del(syncLockKey).catch(() => undefined);
   }
 }

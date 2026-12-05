@@ -56,6 +56,7 @@ import {
   resetTelegramClient,
   ITelegramClient,
   TelegramApiError,
+  TelegramRateLimitError,
 } from '../src/modules/telegram/client.js';
 import {
   updateChannelProgressPost,
@@ -177,12 +178,12 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(messageHtml).toContain('3');
     expect(messageHtml).toContain('60%');
 
-    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne; phone preferred over name; name/username fallback only when no phone
+    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne / አልተያዘም; phone preferred over name; name/username fallback only when no phone
     expect(messageHtml).not.toContain('<b>#');
-    expect(messageHtml).toContain('<b>1</b> - Hinqabamne');
+    expect(messageHtml).toContain('<b>1</b> - Hinqabamne / አልተያዘም');
     expect(messageHtml).toContain('<b>2</b> - <code>0912345678</code>');
     expect(messageHtml).not.toContain('<b>2</b> - <code>Abebe</code>');
-    expect(messageHtml).toContain('<b>3</b> - Hinqabamne');
+    expect(messageHtml).toContain('<b>3</b> - Hinqabamne / አልተያዘም');
     expect(messageHtml).toContain('<b>4</b> - <code>Chaltu</code>');
     expect(messageHtml).toContain('<b>5</b> - <code>@biko_u</code>');
     expect(messageHtml).toContain('24 hours');
@@ -303,5 +304,110 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     const adminRes = await updateChannelProgressPost('lot-admin-check', { force: true });
     expect(adminRes.success).toBe(true);
     expect(mocks.sendMessage).toHaveBeenCalledWith('@abera_group_live', expect.any(String), expect.any(Object));
+  });
+
+  it('places Pick Lucky Numbers CTA & footer ONLY on the final chunk after all numbers are listed, and never double-posts chunk 0', async () => {
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true },
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true } },
+    ]);
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-multichunk',
+      slug: 'mega-round',
+      title: 'Mega Round',
+      prizeDescription: 'Mega Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 260,
+      status: 'OPEN',
+    });
+    mocks.lotteryNumberCount.mockResolvedValue(0);
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+
+    let seq = 1000;
+    mocks.sendMessage.mockImplementation(async () => ({
+      message_id: seq++,
+      chat: { id: -100999888777 },
+    }));
+
+    const res = await updateChannelProgressPost('lot-multichunk', { force: true });
+    expect(res.success).toBe(true);
+
+    const calls = mocks.sendMessage.mock.calls;
+    expect(calls.length).toBeGreaterThan(1);
+
+    // First and intermediate chunks: NO reply_markup and NO footer text; also verify number 1 appears exactly once overall
+    let chunk0CountWithNumber1 = 0;
+    for (let i = 0; i < calls.length; i++) {
+      const [_target, text, options] = calls[i]!;
+      if (String(text).includes('<b>1</b> - Hinqabamne / አልተያዘም')) {
+        chunk0CountWithNumber1++;
+      }
+      if (i < calls.length - 1) {
+        expect(options).toBeUndefined();
+        expect(String(text)).not.toContain('Tap below to pick your lucky numbers');
+      } else {
+        expect(options).toEqual(
+          expect.objectContaining({
+            reply_markup: expect.objectContaining({
+              inline_keyboard: [[expect.objectContaining({ text: '🎟 Pick Lucky Numbers' })]],
+            }),
+          }),
+        );
+        expect(String(text)).toContain('<b>260</b> - Hinqabamne / አልተያዘም');
+        expect(String(text)).toContain('Tap below to pick your lucky numbers');
+      }
+    }
+    expect(chunk0CountWithNumber1).toBe(1);
+  });
+
+  it('deduplicates concurrent sync triggers and retries 429 on failing chunk without resending chunk 0', async () => {
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true },
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true } },
+    ]);
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-concurrent-sync',
+      slug: 'conc-round',
+      title: 'Concurrent Round',
+      prizeDescription: 'Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 260,
+      status: 'OPEN',
+    });
+    mocks.lotteryNumberCount.mockResolvedValue(0);
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+
+    let callIdx = 0;
+    mocks.sendMessage.mockImplementation(async () => {
+      callIdx++;
+      // Fail once with 429 on chunk 2 (callIdx === 2) to ensure only chunk 2 is retried, never chunk 0
+      if (callIdx === 2) {
+        throw new TelegramRateLimitError(1, 'Too Many Requests: retry after 1');
+      }
+      return {
+        message_id: 2000 + callIdx,
+        chat: { id: -100111222333 },
+      };
+    });
+
+    const [r1, r2] = await Promise.all([
+      updateChannelProgressPost('lot-concurrent-sync', { force: true }),
+      updateChannelProgressPost('lot-concurrent-sync', { force: true }),
+    ]);
+
+    expect(r1.success).toBe(true);
+    expect(r2.success).toBe(true);
+
+    // Number 1 (chunk 0) was only sent ONCE even across two parallel sync invocations + a 429 on chunk 2!
+    const number1Calls = mocks.sendMessage.mock.calls.filter(([, text]) =>
+      String(text).includes('<b>1</b> - Hinqabamne / አልተያዘም'),
+    );
+    expect(number1Calls).toHaveLength(1);
   });
 });
