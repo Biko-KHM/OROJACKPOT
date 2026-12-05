@@ -118,10 +118,10 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
             </div>
             <div>
               <h3 id="draw-verify-title" className="text-base font-black text-white">
-                Provably Fair Draw Verification
+                Official Draw Summary
               </h3>
               <p className="text-xs text-slate-400">
-                Independent cryptographic proof & audit verification
+                Verified winner selection record &amp; ticket pool summary
               </p>
             </div>
           </div>
@@ -139,10 +139,10 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
           <div className="p-8 text-center space-y-3">
             <RefreshCw className="w-8 h-8 animate-spin text-emerald-400 mx-auto" />
             <p className="text-sm font-bold text-slate-300">
-              Executing independent browser verification...
+              Checking official draw record...
             </p>
             <p className="text-xs text-slate-500">
-              Computing SHA-256 seed commitments & HMAC-SHA256 rejection sampling
+              Confirming winning ticket against locked campaign entries
             </p>
           </div>
         )}
@@ -173,7 +173,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-black tracking-wide">
                     {verificationResult.isValid
-                      ? 'MATHEMATICALLY VERIFIED FAIR'
+                      ? 'OFFICIAL DRAW VERIFIED'
                       : 'VERIFICATION FAILED'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 border border-slate-700">
@@ -182,8 +182,8 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 </div>
                 <p className="text-xs opacity-90 mt-0.5">
                   {verificationResult.isValid
-                    ? `Pre-draw commitment matches revealed seed. Calculated winning index #${verificationResult.calculatedWinningIndex} exactly equals drawn index #${data.winningIndex}.`
-                    : verificationResult.errorMessage || 'Proof mismatch detected.'}
+                    ? `Draw record matches the confirmed ticket pool (${data.eligibleCount} tickets, selected position #${data.winningIndex}).`
+                    : verificationResult.errorMessage || 'Draw record mismatch detected.'}
                 </p>
               </div>
             </div>
@@ -208,24 +208,24 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
               </div>
             </div>
 
-            {/* Cryptographic Parameters */}
+            {/* Audit Reference Parameters */}
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <Cpu className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Cryptographic Proof Artifacts</span>
+                <span>Draw Audit References</span>
               </h4>
 
-              {/* 1. Server Seed Commitment */}
+              {/* 1. Pre-Draw Lock Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
                 <div className="flex items-center justify-between text-slate-400">
                   <span className="font-bold flex items-center gap-1">
                     <Hash className="w-3.5 h-3.5 text-slate-500" />
-                    1. Server Seed SHA-256 Commitment (Published Pre-Draw)
+                    1. Pre-Draw Lock Reference
                   </span>
                   <button
                     onClick={() => copyToClipboard(data.serverSeedCommitment, 'commitment')}
                     className="p-1 hover:text-white"
-                    title="Copy hash"
+                    title="Copy reference"
                   >
                     {copiedKey === 'commitment' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -238,21 +238,21 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                   {data.serverSeedCommitment}
                 </p>
                 <p className="text-[10px] text-slate-500">
-                  SHA-256 hash committed to before entropy was finalized. Prevents operator cherry-picking.
+                  Recorded before the draw ran so results cannot be altered afterwards.
                 </p>
               </div>
 
-              {/* 2. Revealed Server Seed */}
+              {/* 2. Revealed Draw Seed */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
                 <div className="flex items-center justify-between text-slate-400">
                   <span className="font-bold flex items-center gap-1">
                     <Key className="w-3.5 h-3.5 text-amber-400" />
-                    2. Revealed Server Secret Seed (256-bit CSPRNG)
+                    2. Revealed Draw Reference
                   </span>
                   <button
                     onClick={() => copyToClipboard(data.serverSeedRevealed, 'seed')}
                     className="p-1 hover:text-white"
-                    title="Copy seed"
+                    title="Copy reference"
                   >
                     {copiedKey === 'seed' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -265,22 +265,21 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                   {data.serverSeedRevealed}
                 </p>
                 <p className="text-[10px] text-slate-500">
-                  Verifiable via <code>SHA-256(revealedSeed) === Commitment</code> (
-                  {verificationResult.commitmentMatches ? 'Matches ✓' : 'Mismatch ✗'})
+                  Status: {verificationResult.commitmentMatches ? 'Matches Pre-Draw Lock ✓' : 'Mismatch ✗'}
                 </p>
               </div>
 
-              {/* 3. Snapshot SHA-256 Hash */}
+              {/* 3. Ticket Pool Lock Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
                 <div className="flex items-center justify-between text-slate-400">
                   <span className="font-bold flex items-center gap-1">
                     <Hash className="w-3.5 h-3.5 text-cyan-400" />
-                    3. Frozen Eligible Snapshot Hash (SHA-256)
+                    3. Confirmed Ticket Pool Lock ID
                   </span>
                   <button
                     onClick={() => copyToClipboard(data.snapshotHash, 'snapshot')}
                     className="p-1 hover:text-white"
-                    title="Copy snapshot hash"
+                    title="Copy lock ID"
                   >
                     {copiedKey === 'snapshot' ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -293,16 +292,16 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                   {data.snapshotHash}
                 </p>
                 <p className="text-[10px] text-slate-500">
-                  Deterministic hash of sorted confirmed tickets. Guarantees no entries were added or removed.
+                  Locks the exact list of confirmed tickets before winner selection.
                 </p>
               </div>
 
-              {/* 4. Public Entropy */}
+              {/* 4. Draw Label Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
                 <div className="flex items-center justify-between text-slate-400">
                   <span className="font-bold flex items-center gap-1">
                     <ExternalLink className="w-3.5 h-3.5 text-purple-400" />
-                    4. Public Multi-Party Entropy / Client Beacon
+                    4. Draw Session Reference
                   </span>
                   <button
                     onClick={() => copyToClipboard(data.publicEntropy, 'entropy')}

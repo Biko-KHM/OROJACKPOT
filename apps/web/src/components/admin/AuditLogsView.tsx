@@ -84,7 +84,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
       });
       setLogs(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch cryptographic audit trail');
+      setError(err instanceof Error ? err.message : 'Failed to fetch audit trail');
     } finally {
       setIsLoading(false);
     }
@@ -256,7 +256,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-800">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-white tracking-tight">Cryptographic Audit Trail</h2>
+            <h2 className="text-xl font-black text-white tracking-tight">System Audit Trail</h2>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               TAMPER-PROOF APPEND-ONLY
             </span>
@@ -782,7 +782,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                       <button
                         onClick={() => setInspectLog(log)}
                         className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-                        title="Inspect Cryptographic Proof & JSON Payload"
+                        title="Inspect Audit Event & JSON Payload"
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
@@ -807,7 +807,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white tracking-tight flex items-center gap-2">
-                    <span>Cryptographic Event Inspection</span>
+                    <span>Audit Event Inspection</span>
                     <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                       {inspectLog.action}
                     </span>
@@ -870,7 +870,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                 <div className="flex items-center justify-between pb-1.5">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                     <Database className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Audit Payload & Cryptographic Proof Data</span>
+                    <span>Audit Payload Details</span>
                   </span>
                   <button
                     onClick={() => handleCopy(JSON.stringify(inspectLog, null, 2), 'raw-log')}
@@ -895,7 +895,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  This record is append-only and cryptographically committed in PostgreSQL. Modification is blocked by trigger constraints.
+                  This record is append-only in PostgreSQL. Modification is blocked by database constraints.
                 </span>
               </div>
             </div>

@@ -20,19 +20,17 @@ export const AboutView: React.FC = () => {
         </div>
 
         <p className="text-xs sm:text-sm text-fulus-muted leading-relaxed">
-          {t('appTitle')} is an official, cryptographically verifiable lottery platform built
-          specifically for Telegram. Players can select transparent lottery numbers, hold tickets
-          securely, pay via Ethiopian banks (CBE, Telebirr, or Awash Bank), and verify draws using
-          verifiable SHA-256 cryptographic hashes.
+          {t('appTitle')} is an official digital equb platform built specifically for Telegram.
+          Players can pick lucky numbers from the live board, hold tickets securely, and pay easily
+          via Ethiopian banks (CBE, Telebirr, or Awash Bank).
         </p>
 
         <div className="pt-2 border-t border-fulus-border space-y-3">
           <h3 className="text-sm font-extrabold text-white">How it works</h3>
           <p className="text-xs text-fulus-muted leading-relaxed">
-            Choose an active lottery campaign, pick your lucky ticket numbers from the virtualized
-            transparent pool, and submit your payment proof. Once confirmed by our administrative
-            team, your ticket numbers are locked into the automated, provably fair cryptographic
-            draw engine.
+            Choose an active equb campaign, pick your lucky ticket numbers from the transparent
+            board, and submit your payment receipt. Once confirmed by our administrative team, your
+            ticket numbers are automatically entered into the official prize draw.
           </p>
         </div>
 
@@ -41,15 +39,15 @@ export const AboutView: React.FC = () => {
           <div className="fulus-card-nested p-3.5 flex items-center gap-3">
             <CheckCircle2 className="w-4 h-4 text-fulus-green shrink-0" />
             <div className="text-xs">
-              <span className="font-bold text-white block">Provably Fair</span>
-              <span className="text-fulus-muted text-[11px]">SHA-256 seed commit verification</span>
+              <span className="font-bold text-white block">Fair &amp; Transparent</span>
+              <span className="text-fulus-muted text-[11px]">Equal chance for every confirmed ticket</span>
             </div>
           </div>
           <div className="fulus-card-nested p-3.5 flex items-center gap-3">
             <ShieldCheck className="w-4 h-4 text-fulus-green shrink-0" />
             <div className="text-xs">
               <span className="font-bold text-white block">Instant Verification</span>
-              <span className="text-fulus-muted text-[11px]">Telebirr & CBE manual review</span>
+              <span className="text-fulus-muted text-[11px]">Telebirr &amp; CBE manual review</span>
             </div>
           </div>
         </div>
@@ -86,7 +84,7 @@ export const AboutView: React.FC = () => {
         <ul className="text-xs text-fulus-muted space-y-2 list-disc list-inside">
           <li>Hold windows reserve your tickets exclusively for 10 minutes.</li>
           <li>If a lottery fails to sell out by deadline, full refunds are issued.</li>
-          <li>Winners are drawn automatically using PostgreSQL crypto-random seed generators.</li>
+          <li>Winners are drawn automatically with equal chance for all confirmed tickets.</li>
         </ul>
       </div>
     </div>

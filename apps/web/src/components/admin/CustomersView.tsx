@@ -846,7 +846,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
                   <div className="space-y-3">
                     <div className="flex items-center justify-between pb-1">
                       <span className="text-xs text-slate-400">
-                        Cryptographic tamper-evident activity logged for this user
+                        Tamper-evident activity logged for this user
                       </span>
                       {onNavigateToAudit && (
                         <button

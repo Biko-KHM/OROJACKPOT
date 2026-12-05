@@ -483,7 +483,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 relative z-10">
                   <span className="text-[10.5px] text-fulus-muted flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span>Cryptographic Snapshot Locked</span>
+                    <span>Ticket Pool Locked</span>
                   </span>
 
                   <div className="flex items-center gap-2">

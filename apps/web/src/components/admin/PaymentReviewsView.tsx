@@ -1042,7 +1042,7 @@ export const PaymentReviewsView: React.FC = () => {
                   </div>
 
                   <div className="text-[11px] text-slate-500 space-y-0.5">
-                    <div>SHA-256: <span className="font-mono text-slate-400">{activeReviewItem.fileSha256.substring(0, 16)}...</span></div>
+                    <div>Receipt ID: <span className="font-mono text-slate-400">{activeReviewItem.fileSha256.substring(0, 16)}...</span></div>
                     <div>Private storage key: <span className="font-mono text-slate-400">{activeReviewItem.id}</span></div>
                   </div>
                 </div>

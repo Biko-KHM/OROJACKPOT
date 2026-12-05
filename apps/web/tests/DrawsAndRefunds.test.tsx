@@ -88,7 +88,7 @@ describe('Step 11: Draws and Refunds Frontend UI', () => {
     vi.spyOn(window, 'confirm').mockImplementation(() => true);
   });
 
-  it('1. DrawsView: renders CLOSED campaign, executes cryptographic draw, and displays winning ticket card with SHA-256', async () => {
+  it('1. DrawsView: renders CLOSED campaign, executes prize draw, and displays winning ticket card', async () => {
     global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
       const urlStr = url.toString();
 
@@ -135,10 +135,10 @@ describe('Step 11: Draws and Refunds Frontend UI', () => {
     });
 
     expect(screen.getByText('CLOSED')).toBeInTheDocument();
-    expect(screen.getByText('Execute Prize Draw')).toBeInTheDocument();
+    expect(screen.getAllByText('Execute Prize Draw').length).toBeGreaterThanOrEqual(1);
 
     // Fill prize label and submit draw
-    const drawBtn = screen.getByRole('button', { name: /Execute Cryptographic Draw/i });
+    const drawBtn = screen.getByRole('button', { name: /Execute Prize Draw/i });
     expect(drawBtn).toBeInTheDocument();
     fireEvent.click(drawBtn);
 
@@ -183,7 +183,7 @@ describe('Step 11: Draws and Refunds Frontend UI', () => {
     });
 
     expect(screen.getByText('SUPERADMIN Only')).toBeInTheDocument();
-    const drawBtn = screen.getByRole('button', { name: /Execute Cryptographic Draw/i });
+    const drawBtn = screen.getByRole('button', { name: /Execute Prize Draw/i });
     expect(drawBtn).toBeDisabled();
   });
 

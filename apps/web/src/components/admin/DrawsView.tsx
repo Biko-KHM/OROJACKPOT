@@ -114,10 +114,10 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
         customPublicEntropy.trim() || undefined,
       );
       setSuccessMessage(
-        `Pre-draw commitment created! Server Seed SHA-256: ${commitment.serverSeedCommitment.substring(
+        `Pre-draw lock created (${commitment.serverSeedCommitment.substring(
           0,
           16,
-        )}... Snapshot frozen with ${commitment.eligibleCount} tickets.`,
+        )}...). Ticket pool locked with ${commitment.eligibleCount} tickets.`,
       );
       await fetchDrawsAndCommitments(selectedLotteryId);
       await fetchCampaigns();
@@ -167,7 +167,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
     if (
       !window.confirm(
-        `Are you sure you want to execute the cryptographic draw for "${prizeLabel}"? This action cannot be undone.`,
+        `Are you sure you want to execute the prize draw for "${prizeLabel}"? This action cannot be undone.`,
       )
     ) {
       return;
@@ -226,11 +226,11 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-black text-white flex items-center gap-2">
               <Trophy className="w-5 h-5 text-amber-400" />
-              <span>Cryptographic Draws & Winner Selection</span>
+              <span>Prize Draws &amp; Winner Selection</span>
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Enterprise-grade SHA-256 commitment-reveal protocol, multi-party entropy, and unbiased rejection sampling.
+            Official automated draw system with locked ticket pools and fair winner selection.
           </p>
         </div>
 
@@ -286,8 +286,8 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
       {loading && lotteries.length === 0 ? (
         <CustomLoader
           fullScreen={false}
-          message="Loading cryptographic draws"
-          subtitle="Verifying campaigns and candidate draw pools"
+          message="Loading official draws"
+          subtitle="Checking campaigns and candidate draw pools"
         />
       ) : null}
 
@@ -433,13 +433,13 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 space-y-1.5">
             <div className="flex items-center gap-2 text-amber-300 font-bold">
               <ShieldCheck className="w-4 h-4" />
-              <span>Provably Fair Commitment Guarantees</span>
+              <span>Official Fair Draw Guarantees</span>
             </div>
             <ul className="list-disc list-inside space-y-1 text-slate-400 text-[11px] pl-1">
-              <li>Deterministic ticket snapshot frozen and hashed (SHA-256) prior to draw.</li>
-              <li>Server commits to a secret 256-bit seed (SHA-256) BEFORE entropy is known.</li>
-              <li>Unbiased rejection sampling eliminates modulo bias across the ticket pool.</li>
-              <li>Every participant can independently verify the published proof in browser or terminal.</li>
+              <li>Confirmed ticket pool is locked prior to winner selection.</li>
+              <li>Draw lock is recorded automatically before the winning number is picked.</li>
+              <li>Unbiased random selection gives every confirmed ticket an equal chance.</li>
+              <li>Every completed draw generates a permanent audit record.</li>
             </ul>
           </div>
 
@@ -475,7 +475,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               ) : (
                 <>
                   <Trophy className="w-4 h-4" />
-                  <span>Execute Cryptographic Draw</span>
+                  <span>Execute Prize Draw</span>
                 </>
               )}
             </button>
@@ -586,7 +586,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                           type="button"
                           onClick={() => copyToClipboard(d.snapshotHash || d.eligibleSetSha256)}
                           className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
-                          title="Copy Snapshot SHA-256 Hash"
+                          title="Copy Draw Reference"
                         >
                           {copiedHash === (d.snapshotHash || d.eligibleSetSha256) ? (
                             <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -606,10 +606,10 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                         type="button"
                         onClick={() => setActiveModalDrawId(d.id)}
                         className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all shrink-0 cursor-pointer"
-                        title="Open Provably Fair Verification Modal"
+                        title="Open Draw Summary"
                       >
                         <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                        <span>Verify Proof</span>
+                        <span>View Summary</span>
                       </button>
 
                       {isSuperadmin && (

@@ -442,7 +442,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = ({
                   ) : (
                     <div
                       className="px-2.5 py-1 rounded-lg bg-[#0c251b] border border-[#123c2a] text-[#00d26a] text-xs font-bold flex items-center gap-1 shadow-sm select-none cursor-default"
-                      title="100% Trusted Cryptographic Draw"
+                      title="100% Trusted Official Draw"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a]" />
                       <span>100% Trusted</span>

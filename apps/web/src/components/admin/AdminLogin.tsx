@@ -436,7 +436,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
         <div className="mt-6 pt-5 border-t border-[#1a2230] text-center">
           <p className="text-[11px] text-[#64748b]">
-            Sessions auto-expire after 30 minutes of inactivity. All actions are immutably logged to the cryptographic audit trail.
+            Sessions auto-expire after 30 minutes of inactivity. All actions are logged to the immutable audit trail.
           </p>
         </div>
       </div>

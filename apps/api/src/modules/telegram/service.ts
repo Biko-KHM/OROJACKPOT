@@ -515,7 +515,7 @@ export async function handleStartCommand(chatId: number | string | bigint): Prom
     `• Select as many lucky numbers as you like\n` +
     `• Complete payment safely via Telebirr or CBE\n` +
     `• Upload receipt and receive instant confirmation\n` +
-    `• Transparent, verifiable cryptographic prize draws\n\n` +
+    `• Fair, transparent prize draws\n\n` +
     `Tap <b>Open App</b> below to begin!`;
 
   await client.sendMessage(chatId, welcomeText, {
@@ -713,7 +713,7 @@ export async function handleHelpCommand(chatId: number | string | bigint): Promi
     `2️⃣ <b>Hold & Transfer:</b> Once held, you have 10 minutes to transfer the exact amount via Telebirr or Commercial Bank of Ethiopia (CBE).\n` +
     `3️⃣ <b>Upload Evidence:</b> Submit your transfer screenshot directly in the app or send the receipt here in chat.\n` +
     `4️⃣ <b>Admin Verification:</b> Our team verifies your transaction against official bank records.\n` +
-    `5️⃣ <b>Cryptographic Draw:</b> Winning numbers are generated with transparent SHA-256 commit-reveal entropy.\n\n` +
+    `5️⃣ <b>Fair Draw:</b> Winning numbers are selected transparently once the campaign closes.\n\n` +
     `💬 <i>Need assistance?</i> Contact official support: @orojackpotsupport`;
 
   await client.sendMessage(chatId, helpText, {
