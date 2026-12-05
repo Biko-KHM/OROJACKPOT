@@ -1234,5 +1234,49 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(await screen.findByText(/Winner: #42 — Abebe Kebede/i)).toBeInTheDocument();
     expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
   });
+
+  it('15. CampaignsView renders bold-black bordered campaign cards with uniform 2x2 buttons and larger featured bottom CTA', async () => {
+    const camp = {
+      id: 'camp-card-ui',
+      title: 'Luxury Villa Round',
+      prizeDescription: 'Furnished Villa',
+      ticketPriceMinor: '10000',
+      numberStart: 1,
+      numberEnd: 5000,
+      holdMinutes: 10,
+      status: 'CLOSED',
+      createdAt: new Date().toISOString(),
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: RequestInfo | URL) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/lotteries') && !urlStr.includes('/admin/lotteries/')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [camp] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+
+    const titleEl = await screen.findByText('Luxury Villa Round');
+    const cardEl = titleEl.closest('.rounded-3xl');
+    expect(cardEl).not.toBeNull();
+    expect(cardEl?.className).toContain('bg-[#070b10]');
+    expect(cardEl?.className).toContain('border-2');
+    expect(cardEl?.className).toContain('border-[#020408]');
+
+    const inspectBtn = screen.getByRole('button', { name: /Inspect Inventory/i });
+    const exportBtn = screen.getByRole('button', { name: /Export Excel/i });
+    const editBtn = screen.getByRole('button', { name: /Edit Prize & Details/i });
+    const syncBtn = screen.getByRole('button', { name: /Sync Channel/i });
+    const drawBtn = screen.getByRole('button', { name: /Manual Draw & Finish/i });
+
+    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn]) {
+      expect(btn.className).toContain('h-10');
+      expect(btn.className).toContain('w-full');
+    }
+    expect(drawBtn.className).toContain('col-span-2');
+    expect(drawBtn.className).toContain('h-11');
+  });
 });
 

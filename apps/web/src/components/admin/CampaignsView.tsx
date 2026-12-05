@@ -1075,19 +1075,39 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
           No campaigns found matching filter.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1 gap-5">
           {filteredCampaigns.map((camp) => {
             const ticketPriceFormatted = (Number(camp.ticketPriceMinor || 0) / 100).toFixed(2);
             const totalNumbers = camp.numberEnd - camp.numberStart + 1;
             const isBusy = actionLoadingId === camp.id;
+            const statusAccentBar =
+              camp.status === 'OPEN'
+                ? 'from-emerald-400 via-[#00d26a] to-emerald-600'
+                : camp.status === 'PAUSED'
+                  ? 'from-amber-400 via-orange-400 to-amber-500'
+                  : camp.status === 'CLOSED'
+                    ? 'from-sky-400 via-blue-500 to-indigo-500'
+                    : camp.status === 'COMPLETED'
+                      ? 'from-amber-300 via-yellow-400 to-emerald-400'
+                      : camp.status === 'CANCELLED'
+                        ? 'from-rose-500 via-red-500 to-rose-700'
+                        : 'from-slate-500 via-slate-600 to-slate-700';
+
+            const gridActionClass =
+              'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
+            const featuredActionClass =
+              'col-span-2 h-11 w-full inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all shadow-md active:scale-[0.99] disabled:opacity-50 whitespace-nowrap';
+            const lifecycleActionClass =
+              'h-9 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
 
             return (
               <div
                 key={camp.id}
-                className="p-4 sm:p-5 rounded-3xl bg-slate-900/65 border border-slate-800 hover:border-slate-700 transition-all space-y-3.5 shadow-lg shadow-black/20"
+                className="relative overflow-hidden p-4 sm:p-5 rounded-3xl bg-[#070b10] border-2 border-[#020408] ring-2 ring-slate-700/80 hover:ring-emerald-500/50 transition-all space-y-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)]"
               >
+                <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${statusAccentBar} opacity-90`} />
                 {/* Header: Thumbnail + Title/Status/Prize on left, Compact Price Chip on right */}
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-3 pt-0.5">
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     {camp.imageUrl ? (
                       <img
@@ -1154,7 +1174,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     </div>
                   </div>
 
-                  <div className="px-2.5 py-1.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-right shrink-0">
+                  <div className="px-2.5 py-1.5 rounded-xl bg-[#030508] border border-black ring-1 ring-slate-700/75 text-right shrink-0 shadow-inner">
                     <div className="text-xs sm:text-sm font-black text-white font-mono whitespace-nowrap">
                       {ticketPriceFormatted} ETB
                     </div>
@@ -1164,7 +1184,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
                 {/* Compact 2-Column Info Strip (Ticket Range + Hold Timeout) */}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="bg-[#131923] border border-[#1a2230] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="bg-[#030508] border border-black ring-1 ring-slate-800/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
                         <Ticket className="w-3 h-3 text-[#00d26a] shrink-0" />
@@ -1179,7 +1199,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     </span>
                   </div>
 
-                  <div className="bg-[#131923] border border-[#1a2230] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="bg-[#030508] border border-black ring-1 ring-slate-800/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
                         <Clock className="w-3 h-3 text-amber-400 shrink-0" />
@@ -1195,15 +1215,15 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   </div>
                 </div>
 
-                {/* Structured Action Section: Management Tools + Lifecycle Controls */}
-                <div className="pt-3 border-t border-slate-800/80 space-y-2">
-                  {/* Primary Tools Row */}
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
+                {/* Structured Action Section: 2x2 Uniform Grid (2 left, 2 right) + 1 Bigger Primary CTA Below */}
+                <div className="pt-3 border-t border-slate-800/90 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    {/* Top Row: Inspect Inventory (Left) + Export Excel (Right) */}
                     <button
                       onClick={() => onInspectInventory(camp.id, camp.title)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 text-xs font-bold transition-colors"
+                      className={`${gridActionClass} bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-300 border border-indigo-500/35`}
                     >
-                      <Grid className="w-3.5 h-3.5 shrink-0" />
+                      <Grid className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
                       <span>Inspect Inventory</span>
                     </button>
 
@@ -1211,7 +1231,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       type="button"
                       onClick={() => void handleExportExcel(camp)}
                       disabled={exportingLotteryId === camp.id}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-colors disabled:opacity-50 active:scale-95"
+                      className={`${gridActionClass} bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/35`}
                       title="Download approved members as Excel (.xlsx)"
                     >
                       {exportingLotteryId === camp.id ? (
@@ -1222,180 +1242,239 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <span>Export Excel</span>
                     </button>
 
-                    {camp.status !== 'ARCHIVED' && camp.status !== 'COMPLETED' && (
+                    {/* Second Row for OPEN / PAUSED / CLOSED: Edit Prize & Details (Left) + Sync Channel (Right), then Manual Draw & Finish big below */}
+                    {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
+                      <>
+                        <button
+                          onClick={() => handleOpenEdit(camp)}
+                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>Edit Prize &amp; Details</span>
+                        </button>
+
+                        <button
+                          onClick={() => void handleSyncChannel(camp.id)}
+                          disabled={isBusy}
+                          title="Broadcast / sync remaining numbers and status to Telegram Channel"
+                          className={`${gridActionClass} bg-sky-600/15 hover:bg-sky-600/25 text-sky-300 border border-sky-500/35`}
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                          )}
+                          <span>Sync Channel</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleOpenManualDraw(camp)}
+                          disabled={isBusy}
+                          className={`${featuredActionClass} bg-gradient-to-r from-amber-500/25 via-amber-500/20 to-emerald-500/25 hover:from-amber-500/35 hover:to-emerald-500/35 text-amber-200 border border-amber-400/50`}
+                          title="Enter offline manual draw winning number and attach draw video"
+                        >
+                          <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span>Manual Draw &amp; Finish</span>
+                        </button>
+                      </>
+                    )}
+
+                    {/* Second Row for DRAFT: Edit Prize & Details (Left) + Archive (Right), then Publish big below */}
+                    {camp.status === 'DRAFT' && (
+                      <>
+                        <button
+                          onClick={() => handleOpenEdit(camp)}
+                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>Edit Prize &amp; Details</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleArchive(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                        >
+                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <span>Archive</span>
+                        </button>
+
+                        <button
+                          onClick={() => handlePublish(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`${featuredActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40`}
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          ) : (
+                            <Play className="w-4 h-4 shrink-0" />
+                          )}
+                          <span>Publish</span>
+                        </button>
+                      </>
+                    )}
+
+                    {/* Second Row for COMPLETED: Edit Winners (Left) + Upload/Replace Video (Right), then Watch Draw Video / Archive big below */}
+                    {camp.status === 'COMPLETED' && (
+                      <>
+                        <button
+                          onClick={() => handleOpenEditWinners(camp)}
+                          disabled={isBusy}
+                          className={`${gridActionClass} bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40`}
+                          title="Add or edit draw winners displayed on this card"
+                        >
+                          <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>{camp.latestDraw?.winnerName ? 'Edit Winners' : 'Add Winner(s)'}</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleOpenUploadVideo(camp)}
+                          disabled={isBusy}
+                          className={`${gridActionClass} bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40`}
+                          title="Upload or replace manual draw video (stored on Telegram Bot CDN)"
+                        >
+                          <Video className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                          <span>{camp.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}</span>
+                        </button>
+
+                        {camp.drawVideoUrl ? (
+                          <button
+                            onClick={() =>
+                              setPreviewVideoModal({
+                                url: api.getDrawVideoPlaybackUrl(camp.id),
+                                title: camp.title,
+                              })
+                            }
+                            className={`${featuredActionClass} bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/45`}
+                            title="Preview draw video streaming from Telegram Bot CDN"
+                          >
+                            <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <span>Watch Draw Video</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleArchive(camp.id, camp.title)}
+                            disabled={isBusy}
+                            className={`${featuredActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                          >
+                            <Archive className="w-4 h-4 shrink-0" />
+                            <span>Archive</span>
+                          </button>
+                        )}
+                      </>
+                    )}
+
+                    {/* Second Row for CANCELLED: Edit Prize & Details (Left) + Archive (Right) */}
+                    {camp.status === 'CANCELLED' && (
+                      <>
+                        <button
+                          onClick={() => handleOpenEdit(camp)}
+                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>Edit Prize &amp; Details</span>
+                        </button>
+
+                        <button
+                          onClick={() => handleArchive(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                        >
+                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <span>Archive</span>
+                        </button>
+                      </>
+                    )}
+
+                    {/* Below for ARCHIVED: Permanent Delete full-width CTA */}
+                    {camp.status === 'ARCHIVED' && (
                       <button
-                        onClick={() => handleOpenEdit(camp)}
-                        className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600/10 hover:bg-amber-600/20 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors active:scale-95"
+                        onClick={() => handleDeleteCampaign(camp.id, camp.title)}
+                        disabled={isBusy}
+                        className={`${featuredActionClass} bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/45`}
+                        title="Permanently erase this archived campaign and all its database records"
                       >
-                        <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>Edit Prize &amp; Details</span>
+                        <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                        <span>Delete Campaign</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Lifecycle, Channel Sync & Draw Actions Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-800/50">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* OPEN, PAUSED, CLOSED -> Sync Channel & Manual Draw */}
-                      {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
-                        <>
-                          <button
-                            onClick={() => void handleSyncChannel(camp.id)}
-                            disabled={isBusy}
-                            title="Broadcast / sync remaining numbers and status to Telegram Channel"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-600/15 hover:bg-sky-600/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition-colors disabled:opacity-50"
-                          >
-                            {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                            <span>Sync Channel</span>
-                          </button>
-
-                          <button
-                            onClick={() => handleOpenManualDraw(camp)}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-emerald-500/20 hover:from-amber-500/30 hover:to-emerald-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-                            title="Enter offline manual draw winning number and attach draw video"
-                          >
-                            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                            <span>Manual Draw &amp; Finish</span>
-                          </button>
-                        </>
-                      )}
-
-                      {/* COMPLETED -> Edit Winners & Upload / Watch Draw Video */}
-                      {camp.status === 'COMPLETED' && (
-                        <>
-                          <button
-                            onClick={() => handleOpenEditWinners(camp)}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-                            title="Add or edit draw winners displayed on this card"
-                          >
-                            <User className="w-3.5 h-3.5 text-amber-400" />
-                            <span>{camp.latestDraw?.winnerName ? 'Edit Winners' : 'Add Winner(s)'}</span>
-                          </button>
-                          <button
-                            onClick={() => handleOpenUploadVideo(camp)}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-                            title="Upload or replace manual draw video (stored on Telegram Bot CDN)"
-                          >
-                            <Video className="w-3.5 h-3.5 text-purple-400" />
-                            <span>{camp.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}</span>
-                          </button>
-                          {camp.drawVideoUrl && (
-                            <button
-                              onClick={() =>
-                                setPreviewVideoModal({
-                                  url: api.getDrawVideoPlaybackUrl(camp.id),
-                                  title: camp.title,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-                              title="Preview draw video streaming from Telegram Bot CDN"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Watch Draw Video</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {/* DRAFT -> Publish */}
-                      {camp.status === 'DRAFT' && (
-                        <button
-                          onClick={() => handlePublish(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50"
-                        >
-                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                          <span>Publish</span>
-                        </button>
-                      )}
-
-                      {/* OPEN -> Pause, Close Sales */}
+                  {/* Uniform Lifecycle Controls Bar */}
+                  {(camp.status === 'OPEN' ||
+                    camp.status === 'PAUSED' ||
+                    camp.status === 'CLOSED' ||
+                    (camp.status === 'COMPLETED' && Boolean(camp.drawVideoUrl))) && (
+                    <div
+                      className={`grid gap-2 pt-2 border-t border-slate-800/70 ${
+                        camp.status === 'OPEN' || camp.status === 'PAUSED' ? 'grid-cols-3' : 'grid-cols-1'
+                      }`}
+                    >
                       {camp.status === 'OPEN' && (
                         <>
                           <button
                             onClick={() => handlePause(camp.id, camp.title)}
                             disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors"
+                            className={`${lifecycleActionClass} bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/35`}
                           >
-                            <Pause className="w-3.5 h-3.5" />
+                            <Pause className="w-3.5 h-3.5 shrink-0" />
                             <span>Pause</span>
                           </button>
                           <button
                             onClick={() => handleClose(camp.id, camp.title)}
                             disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold transition-colors"
+                            className={`${lifecycleActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
                           >
-                            <StopCircle className="w-3.5 h-3.5" />
+                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
                             <span>Close Sales</span>
                           </button>
                         </>
                       )}
 
-                      {/* PAUSED -> Resume, Close Sales */}
                       {camp.status === 'PAUSED' && (
                         <>
                           <button
                             onClick={() => handleResume(camp.id, camp.title)}
                             disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+                            className={`${lifecycleActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/40`}
                           >
-                            <Play className="w-3.5 h-3.5" />
+                            <Play className="w-3.5 h-3.5 shrink-0" />
                             <span>Resume</span>
                           </button>
                           <button
                             onClick={() => handleClose(camp.id, camp.title)}
                             disabled={isBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold transition-colors"
+                            className={`${lifecycleActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
                           >
-                            <StopCircle className="w-3.5 h-3.5" />
+                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
                             <span>Close Sales</span>
                           </button>
                         </>
                       )}
 
-                      {/* OPEN, PAUSED, CLOSED -> Cancel */}
                       {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
                         <button
                           onClick={() => handleCancel(camp.id, camp.title)}
                           disabled={isBusy}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 text-xs font-bold transition-colors"
+                          className={`${lifecycleActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
                         >
-                          <Ban className="w-3.5 h-3.5" />
+                          <Ban className="w-3.5 h-3.5 shrink-0" />
                           <span>Cancel</span>
                         </button>
                       )}
 
-                      {/* DRAFT, COMPLETED, CANCELLED -> Archive */}
-                      {['DRAFT', 'COMPLETED', 'CANCELLED'].includes(camp.status) && (
+                      {camp.status === 'COMPLETED' && camp.drawVideoUrl && (
                         <button
                           onClick={() => handleArchive(camp.id, camp.title)}
                           disabled={isBusy}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
+                          className={`${lifecycleActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700`}
                         >
-                          <Archive className="w-3.5 h-3.5" />
+                          <Archive className="w-3.5 h-3.5 shrink-0" />
                           <span>Archive</span>
                         </button>
                       )}
-
-                      {/* ARCHIVED -> Permanent Delete (Final Act) */}
-                      {camp.status === 'ARCHIVED' && (
-                        <button
-                          onClick={() => handleDeleteCampaign(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-                          title="Permanently erase this archived campaign and all its database records"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                          <span>Delete Campaign</span>
-                        </button>
-                      )}
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             );
