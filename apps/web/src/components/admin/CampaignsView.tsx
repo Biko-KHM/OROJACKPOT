@@ -1083,10 +1083,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
             const gridActionClass =
               'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
-            const featuredActionClass =
-              'col-span-2 h-11 w-full inline-flex items-center justify-center gap-2 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all shadow-md active:scale-[0.99] disabled:opacity-50 whitespace-nowrap';
-            const lifecycleActionClass =
-              'h-9 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
 
             return (
               <div
@@ -1202,10 +1198,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   </div>
                 </div>
 
-                {/* Structured Action Section: 2x2 Uniform Grid (2 left, 2 right) + 1 Bigger Primary CTA Below */}
+                {/* Structured Action Section: Symmetrical 2-Column Uniform Grid (3 Left + 3 Right) */}
                 <div className="pt-3 border-t border-slate-800/90 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Top Row: Inspect Inventory (Left) + Export Excel (Right) */}
+                    {/* Row 1: Inspect Inventory (Left) + Export Excel (Right) */}
                     <button
                       onClick={() => onInspectInventory(camp.id, camp.title)}
                       className={`${gridActionClass} bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-300 border border-indigo-500/35`}
@@ -1229,7 +1225,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <span>Export Excel</span>
                     </button>
 
-                    {/* Second Row for OPEN / PAUSED / CLOSED: Edit Prize & Details (Left) + Sync Channel (Right), then Manual Draw & Finish big below */}
+                    {/* OPEN / PAUSED / CLOSED: 3 Left + 3 Right uniform grid (+ Pause/Resume & Cancel row for OPEN/PAUSED) */}
                     {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
                       <>
                         <button
@@ -1257,16 +1253,36 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handleOpenManualDraw(camp)}
                           disabled={isBusy}
-                          className={`${featuredActionClass} bg-gradient-to-r from-amber-500/25 via-amber-500/20 to-emerald-500/25 hover:from-amber-500/35 hover:to-emerald-500/35 text-amber-200 border border-amber-400/50`}
+                          className={`${gridActionClass} bg-gradient-to-r from-amber-500/25 to-emerald-500/25 hover:from-amber-500/35 hover:to-emerald-500/35 text-amber-200 border border-amber-400/50`}
                           title="Enter offline manual draw winning number and attach draw video"
                         >
-                          <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+                          <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                           <span>Manual Draw &amp; Finish</span>
                         </button>
+
+                        {camp.status === 'CLOSED' ? (
+                          <button
+                            onClick={() => handleCancel(camp.id, camp.title)}
+                            disabled={isBusy}
+                            className={`${gridActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
+                          >
+                            <Ban className="w-3.5 h-3.5 shrink-0" />
+                            <span>Cancel</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleClose(camp.id, camp.title)}
+                            disabled={isBusy}
+                            className={`${gridActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
+                          >
+                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>Close Sales</span>
+                          </button>
+                        )}
                       </>
                     )}
 
-                    {/* Second Row for DRAFT: Edit Prize & Details (Left) + Archive (Right), then Publish big below */}
+                    {/* DRAFT */}
                     {camp.status === 'DRAFT' && (
                       <>
                         <button
@@ -1289,19 +1305,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handlePublish(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${featuredActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40`}
+                          className={`col-span-2 ${gridActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40`}
                         >
                           {isBusy ? (
-                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                           ) : (
-                            <Play className="w-4 h-4 shrink-0" />
+                            <Play className="w-3.5 h-3.5 shrink-0" />
                           )}
                           <span>Publish</span>
                         </button>
                       </>
                     )}
 
-                    {/* Second Row for COMPLETED: Edit Winners (Left) + Upload/Replace Video (Right), then Watch Draw Video / Archive big below */}
+                    {/* COMPLETED: 3 Left + 3 Right when video attached */}
                     {camp.status === 'COMPLETED' && (
                       <>
                         <button
@@ -1324,7 +1340,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           <span>{camp.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}</span>
                         </button>
 
-                        {camp.drawVideoUrl ? (
+                        {camp.drawVideoUrl && (
                           <button
                             onClick={() =>
                               setPreviewVideoModal({
@@ -1332,26 +1348,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                                 title: camp.title,
                               })
                             }
-                            className={`${featuredActionClass} bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/45`}
+                            className={`${gridActionClass} bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/45`}
                             title="Preview draw video streaming from Telegram Bot CDN"
                           >
-                            <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <Eye className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                             <span>Watch Draw Video</span>
                           </button>
-                        ) : (
-                          <button
-                            onClick={() => handleArchive(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={`${featuredActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
-                          >
-                            <Archive className="w-4 h-4 shrink-0" />
-                            <span>Archive</span>
-                          </button>
                         )}
+
+                        <button
+                          onClick={() => handleArchive(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`${camp.drawVideoUrl ? '' : 'col-span-2'} ${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                        >
+                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <span>Archive</span>
+                        </button>
                       </>
                     )}
 
-                    {/* Second Row for CANCELLED: Edit Prize & Details (Left) + Archive (Right) */}
+                    {/* CANCELLED */}
                     {camp.status === 'CANCELLED' && (
                       <>
                         <button
@@ -1373,93 +1389,51 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       </>
                     )}
 
-                    {/* Below for ARCHIVED: Permanent Delete full-width CTA */}
+                    {/* ARCHIVED */}
                     {camp.status === 'ARCHIVED' && (
                       <button
                         onClick={() => handleDeleteCampaign(camp.id, camp.title)}
                         disabled={isBusy}
-                        className={`${featuredActionClass} bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/45`}
+                        className={`col-span-2 ${gridActionClass} bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/45`}
                         title="Permanently erase this archived campaign and all its database records"
                       >
-                        <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                        <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                         <span>Delete Campaign</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Uniform Lifecycle Controls Bar */}
-                  {(camp.status === 'OPEN' ||
-                    camp.status === 'PAUSED' ||
-                    camp.status === 'CLOSED' ||
-                    (camp.status === 'COMPLETED' && Boolean(camp.drawVideoUrl))) && (
-                    <div
-                      className={`grid gap-2 pt-2 border-t border-slate-800/70 ${
-                        camp.status === 'OPEN' || camp.status === 'PAUSED' ? 'grid-cols-3' : 'grid-cols-1'
-                      }`}
-                    >
-                      {camp.status === 'OPEN' && (
-                        <>
-                          <button
-                            onClick={() => handlePause(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={`${lifecycleActionClass} bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/35`}
-                          >
-                            <Pause className="w-3.5 h-3.5 shrink-0" />
-                            <span>Pause</span>
-                          </button>
-                          <button
-                            onClick={() => handleClose(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={`${lifecycleActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
-                          >
-                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>Close Sales</span>
-                          </button>
-                        </>
-                      )}
-
-                      {camp.status === 'PAUSED' && (
-                        <>
-                          <button
-                            onClick={() => handleResume(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={`${lifecycleActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/40`}
-                          >
-                            <Play className="w-3.5 h-3.5 shrink-0" />
-                            <span>Resume</span>
-                          </button>
-                          <button
-                            onClick={() => handleClose(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={`${lifecycleActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
-                          >
-                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>Close Sales</span>
-                          </button>
-                        </>
-                      )}
-
-                      {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
+                  {/* Balanced 2-Column Lifecycle Bar for OPEN / PAUSED */}
+                  {(camp.status === 'OPEN' || camp.status === 'PAUSED') && (
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/70">
+                      {camp.status === 'OPEN' ? (
                         <button
-                          onClick={() => handleCancel(camp.id, camp.title)}
+                          onClick={() => handlePause(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${lifecycleActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
+                          className={`${gridActionClass} bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/35`}
                         >
-                          <Ban className="w-3.5 h-3.5 shrink-0" />
-                          <span>Cancel</span>
+                          <Pause className="w-3.5 h-3.5 shrink-0" />
+                          <span>Pause</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleResume(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`${gridActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/40`}
+                        >
+                          <Play className="w-3.5 h-3.5 shrink-0" />
+                          <span>Resume</span>
                         </button>
                       )}
 
-                      {camp.status === 'COMPLETED' && camp.drawVideoUrl && (
-                        <button
-                          onClick={() => handleArchive(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className={`${lifecycleActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700`}
-                        >
-                          <Archive className="w-3.5 h-3.5 shrink-0" />
-                          <span>Archive</span>
-                        </button>
-                      )}
+                      <button
+                        onClick={() => handleCancel(camp.id, camp.title)}
+                        disabled={isBusy}
+                        className={`${gridActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
+                      >
+                        <Ban className="w-3.5 h-3.5 shrink-0" />
+                        <span>Cancel</span>
+                      </button>
                     </div>
                   )}
                 </div>

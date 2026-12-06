@@ -1241,7 +1241,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
   });
 
-  it('15. CampaignsView renders bold-black bordered campaign cards with uniform 2x2 buttons and larger featured bottom CTA', async () => {
+  it('15. CampaignsView renders bold-black bordered campaign cards with uniform 3-left/3-right button grid', async () => {
     const camp = {
       id: 'camp-card-ui',
       title: 'Luxury Villa Round',
@@ -1276,13 +1276,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     const editBtn = screen.getByRole('button', { name: /Edit Prize & Details/i });
     const syncBtn = screen.getByRole('button', { name: /Sync Channel/i });
     const drawBtn = screen.getByRole('button', { name: /Manual Draw & Finish/i });
+    const cancelBtn = screen.getByRole('button', { name: /^Cancel$/i });
 
-    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn]) {
+    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn, drawBtn, cancelBtn]) {
       expect(btn.className).toContain('h-10');
       expect(btn.className).toContain('w-full');
     }
-    expect(drawBtn.className).toContain('col-span-2');
-    expect(drawBtn.className).toContain('h-11');
+    expect(inspectBtn.closest('.grid-cols-2')).toBe(cancelBtn.closest('.grid-cols-2'));
   });
 });
 
