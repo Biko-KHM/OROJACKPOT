@@ -691,9 +691,11 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     const mobileNav = screen.getByRole('navigation', { name: /Admin Mobile Navigation/i });
     expect(mobileNav).toBeInTheDocument();
 
-    // Verify quick action buttons exist on mobile header
+    // Verify quick action buttons exist on mobile header with informative labels (only App + Logout)
     const customerViewBtn = screen.getByRole('button', { name: /Customer View/i });
-    expect(customerViewBtn).toBeInTheDocument();
+    const logoutBtn = screen.getByRole('button', { name: /Logout/i });
+    expect(customerViewBtn).toHaveTextContent('App');
+    expect(logoutBtn).toHaveTextContent('Logout');
     fireEvent.click(customerViewBtn);
     expect(onSwitchMock).toHaveBeenCalled();
 

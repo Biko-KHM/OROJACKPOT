@@ -9,7 +9,7 @@ import {
   LogOut,
   ExternalLink,
   Search,
-  Sparkles,
+  Smartphone,
   AlertTriangle,
 } from 'lucide-react';
 import { AdminUser } from '../../types/index.js';
@@ -350,7 +350,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               title="Open Customer Mini App View"
             >
               <span className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
+                <Smartphone className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
                 <span>Customer View</span>
               </span>
               <ExternalLink className="w-3 h-3 text-[#64748b] shrink-0" />
@@ -408,29 +408,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               />
             </div>
 
-            {/* Mobile-Only Quick Access: Customer Mini App View */}
+            {/* Mobile-Only Quick Access: Two informative buttons (App + Logout) */}
             {!isDesktop && (
-              <button
-                onClick={onSwitchToMiniApp}
-                className="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#131923] border border-[#1a2230] text-[#94a3b8] hover:text-white text-[11px] font-semibold transition-all active:scale-95"
-                title="Customer Mini App View"
-                aria-label="Customer View"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#00d26a]" />
-                <span className="hidden sm:inline">Mini App</span>
-              </button>
-            )}
+              <>
+                <button
+                  onClick={onSwitchToMiniApp}
+                  className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#131923] border border-[#1a2230] text-slate-200 hover:text-white hover:border-emerald-500/40 text-[11px] font-bold transition-all active:scale-95"
+                  title="Open Customer Mini App View"
+                  aria-label="Customer View"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
+                  <span>App</span>
+                </button>
 
-            {/* Mobile-Only Quick Access: Logout */}
-            {!isDesktop && (
-              <button
-                onClick={() => void handleLogout()}
-                className="lg:hidden flex items-center p-2 rounded-xl bg-[#131923] border border-[#1a2230] text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 transition-colors active:scale-95"
-                title="Logout"
-                aria-label="Logout"
-              >
-                <LogOut className="w-4 h-4 text-[#94a3b8] transform -rotate-180" />
-              </button>
+                <button
+                  onClick={() => void handleLogout()}
+                  className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#131923] border border-[#1a2230] text-slate-200 hover:text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/10 text-[11px] font-bold transition-all active:scale-95"
+                  title="Logout"
+                  aria-label="Logout"
+                >
+                  <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span>Logout</span>
+                </button>
+              </>
             )}
 
             {/* Live Indicator on Desktop */}
@@ -439,9 +439,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span className="font-semibold text-[#00d26a]">Live</span>
             </div>
 
-            {/* User Avatar Initials */}
+            {/* User Avatar Initials (Desktop) */}
             <div
-              className="w-8 h-8 rounded-full bg-[#0c251b] border border-[#123c2a] text-[#00d26a] font-black text-xs flex items-center justify-center shadow-md shadow-[#00d26a]/15"
+              className="hidden lg:flex w-8 h-8 rounded-full bg-[#0c251b] border border-[#123c2a] text-[#00d26a] font-black text-xs items-center justify-center shadow-md shadow-[#00d26a]/15"
               title={admin.email}
             >
               {admin.email.substring(0, 2).toUpperCase()}
