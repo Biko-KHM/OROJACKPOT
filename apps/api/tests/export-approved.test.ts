@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   lotteryFindUnique: vi.fn(),
+  lotteryNumberFindMany: vi.fn().mockResolvedValue([]),
   reservationItemFindMany: vi.fn(),
   userFindUnique: vi.fn(),
   sendDocument: vi.fn().mockResolvedValue({ file_id: 'tg-file-1', message_id: 99 }),
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/db/index.js', () => ({
   prisma: {
     lottery: { findUnique: mocks.lotteryFindUnique },
+    lotteryNumber: { findMany: mocks.lotteryNumberFindMany },
     reservationItem: { findMany: mocks.reservationItemFindMany },
     user: { findUnique: mocks.userFindUnique },
   },
@@ -185,5 +187,56 @@ describe('Campaign Approved Members Excel Export Service', () => {
       expect.stringContaining('Approved Members Export'),
       { parse_mode: 'HTML' },
     );
+  });
+
+  it('exports full campaign number range with Taken (Reserved), Held, Pending Review, and Not Taken (Hinqabamne / አልተያዘም) rows', async () => {
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: LOTTERY_ID,
+      title: 'House Round',
+      slug: 'house-round',
+      numberStart: 1,
+      numberEnd: 5,
+    });
+    mocks.lotteryNumberFindMany.mockResolvedValue([
+      { numberValue: 1, status: 'AVAILABLE' },
+      { numberValue: 2, status: 'RESERVED' },
+      { numberValue: 3, status: 'HELD' },
+      { numberValue: 4, status: 'PENDING_REVIEW' },
+      { numberValue: 5, status: 'AVAILABLE' },
+    ]);
+    mocks.reservationItemFindMany.mockResolvedValue([
+      {
+        numberValueSnapshot: 2,
+        reservation: {
+          publicReference: 'RES-2',
+          user: { telegramUserId: 111n, username: 'abebe', firstName: 'Abebe', lastName: 'K' },
+          paymentSubmissions: [{ paymentReference: 'Name: Abebe K • Phone: 0912345678' }],
+        },
+      },
+    ]);
+
+    const result = await exportApprovedCampaignMembers(LOTTERY_ID);
+    expect(result.totalApproved).toBe(1);
+    expect(result.totalUntaken).toBe(2);
+    expect(result.totalNumbers).toBe(5);
+    expect(result.rows).toHaveLength(5);
+    expect(result.rows[0]).toMatchObject({
+      ticketNumber: 1,
+      status: 'Not Taken (Hinqabamne / አልተያዘም)',
+      fullName: '',
+      phoneNumber: '',
+    });
+    expect(result.rows[1]).toMatchObject({
+      ticketNumber: 2,
+      status: 'Taken (Reserved)',
+      fullName: 'Abebe K',
+      phoneNumber: '0912345678',
+    });
+    expect(result.rows[2]).toMatchObject({ ticketNumber: 3, status: 'Held' });
+    expect(result.rows[3]).toMatchObject({ ticketNumber: 4, status: 'Pending Review' });
+    expect(result.rows[4]).toMatchObject({
+      ticketNumber: 5,
+      status: 'Not Taken (Hinqabamne / አልተያዘም)',
+    });
   });
 });

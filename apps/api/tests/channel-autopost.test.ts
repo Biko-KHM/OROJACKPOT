@@ -62,6 +62,7 @@ import {
   updateChannelProgressPost,
   cleanupExpiredChannelPosts,
 } from '../src/modules/telegram/service.js';
+import { processOutboxEvent } from '../src/worker/outboxProcessor.js';
 import {
   updatePlatformSettingsState,
   normalizeTelegramChannelTarget,
@@ -170,15 +171,16 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(res.channelConfigured).toBe(true);
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
 
-    const [chatId, messageHtml] = mocks.sendMessage.mock.calls[0]!;
+    const [chatId, messageHtml, sendOptions] = mocks.sendMessage.mock.calls[0]!;
     expect(chatId).toBe('@abera_ekub_group');
-    expect(messageHtml).toContain('Remaining Tickets:');
-    expect(messageHtml).toContain('2');
-    expect(messageHtml).toContain('Sold Tickets:');
-    expect(messageHtml).toContain('3');
-    expect(messageHtml).toContain('60%');
+    // Minimal autopost: omits extra details (Remaining, Sold, Progress, Prize, Price, Status)
+    expect(messageHtml).not.toContain('Remaining Tickets:');
+    expect(messageHtml).not.toContain('Sold Tickets:');
+    expect(messageHtml).not.toContain('Grand Prize:');
+    expect(messageHtml).not.toContain('Ticket Price:');
+    expect(messageHtml).not.toContain('Progress:');
 
-    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne / አልተያዘም; phone preferred over name; name/username fallback only when no phone
+    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne / አልተያዘም; phone preferred; fullName fallback only when no phone
     expect(messageHtml).not.toContain('<b>#');
     expect(messageHtml).toContain('<b>1</b> - Hinqabamne / አልተያዘም');
     expect(messageHtml).toContain('<b>2</b> - <code>0912345678</code>');
@@ -186,7 +188,13 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(messageHtml).toContain('<b>3</b> - Hinqabamne / አልተያዘም');
     expect(messageHtml).toContain('<b>4</b> - <code>Chaltu</code>');
     expect(messageHtml).toContain('<b>5</b> - <code>@biko_u</code>');
-    expect(messageHtml).toContain('24 hours');
+    expect(sendOptions).toEqual(
+      expect.objectContaining({
+        reply_markup: expect.objectContaining({
+          inline_keyboard: [[expect.objectContaining({ text: '🎟 Pick Lucky Numbers' })]],
+        }),
+      }),
+    );
 
     expect(mocks.channelPostCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -347,7 +355,6 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       }
       if (i < calls.length - 1) {
         expect(options).toBeUndefined();
-        expect(String(text)).not.toContain('Tap below to pick your lucky numbers');
       } else {
         expect(options).toEqual(
           expect.objectContaining({
@@ -357,7 +364,6 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
           }),
         );
         expect(String(text)).toContain('<b>260</b> - Hinqabamne / አልተያዘም');
-        expect(String(text)).toContain('Tap below to pick your lucky numbers');
       }
     }
     expect(chunk0CountWithNumber1).toBe(1);
@@ -409,5 +415,47 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       String(text).includes('<b>1</b> - Hinqabamne / አልተያዘም'),
     );
     expect(number1Calls).toHaveLength(1);
+  });
+
+  it('never posts New Payment Submission for Review to the Telegram group and removes SHA-256 from DRAW_ANNOUNCEMENT', async () => {
+    updatePlatformSettingsState({ telegramChannelId: '@bikoandlami', explicitChannelUpdate: true });
+
+    await processOutboxEvent({
+      id: 'evt-pay-1',
+      eventType: 'ADMIN_NOTIFICATION',
+      payload: {
+        type: 'PAYMENT_SUBMISSION_RECEIVED',
+        lotteryId: 'lot-1',
+        submissionId: 'sub-999',
+        ticketCount: 2,
+        totalAmountMinor: '20000',
+      },
+    });
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    await processOutboxEvent({
+      id: 'evt-draw-1',
+      eventType: 'DRAW_ANNOUNCEMENT',
+      payload: {
+        lotteryTitle: '9pm perfume',
+        prizeDescription: 'One Dozen perfume',
+        winningNumber: 42,
+        winnerName: 'Abebe Kebede',
+        winners: [{ ticketNumber: 42, winnerName: 'Abebe Kebede', prizeLabel: '1st Prize' }],
+        drawLiveUrl: 'https://t.me/bikoandlami/live',
+        drawVideoUrl: 'tg:video-file-123',
+        eligibleSetSha256: 'deadbeef123456',
+      },
+    });
+
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    const [targetChat, drawMsg] = mocks.sendMessage.mock.calls[0]!;
+    expect(targetChat).toBe('@bikoandlami');
+    expect(drawMsg).toContain('Abebe Kebede');
+    expect(drawMsg).toContain('#42');
+    expect(drawMsg).toContain('https://t.me/bikoandlami/live');
+    expect(drawMsg).toContain('Draw verification video attached');
+    expect(drawMsg).not.toContain('SHA-256');
+    expect(drawMsg).not.toContain('deadbeef123456');
   });
 });

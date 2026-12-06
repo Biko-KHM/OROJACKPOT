@@ -1070,11 +1070,20 @@ export async function completeManualDraw({
               )
               .join('\n')
           : `🎟 Lucky Winning Number: <b>#${winningNumber}</b>`;
+      const trimmedLiveUrl = updatedLottery.drawLiveUrl?.trim() || '';
+      const trimmedVideoUrl = updatedLottery.drawVideoUrl?.trim() || '';
+      const linkLine = trimmedLiveUrl ? `\n🔗 <b>Draw Link:</b> ${trimmedLiveUrl}` : '';
+      const videoLine =
+        trimmedVideoUrl.startsWith('http://') || trimmedVideoUrl.startsWith('https://')
+          ? `\n🎬 <b>Draw Video:</b> ${trimmedVideoUrl}`
+          : trimmedVideoUrl
+            ? `\n🎬 <i>Draw verification video attached</i>`
+            : '';
       const text =
         `🎉 <b>LOTTERY WINNER ANNOUNCED!</b> 🎉\n\n` +
         `🏆 Campaign: <b>${lottery.title}</b>\n` +
         `🎁 Prize: <b>${label}</b>\n` +
-        `${winnersLines}\n\n` +
+        `${winnersLines}${linkLine}${videoLine}\n\n` +
         `Congratulations to the lucky ticket holder!\nOpen the Mini App to verify your tickets.`;
       await client.sendMessage(channelId, text);
     }
@@ -1605,6 +1614,7 @@ export async function manualReleaseNumber(
 export interface ApprovedMemberExportRow {
   ticketNumber: number;
   ticketLabel: string;
+  status?: string;
   fullName: string;
   phoneNumber: string;
   telegramContact: string;
@@ -1737,7 +1747,7 @@ export function verifyExportDownloadToken(token: string, expectedLotteryId: stri
 export async function exportApprovedCampaignMembers(lotteryId: string, adminUserId = 'admin') {
   const lottery = await prisma.lottery.findUnique({
     where: { id: lotteryId },
-    select: { id: true, title: true, slug: true },
+    select: { id: true, title: true, slug: true, numberStart: true, numberEnd: true },
   });
 
   if (!lottery) {
@@ -1773,7 +1783,7 @@ export async function exportApprovedCampaignMembers(lotteryId: string, adminUser
     },
   });
 
-  const rows: ApprovedMemberExportRow[] = items.map((item) => {
+  const confirmedRows: ApprovedMemberExportRow[] = items.map((item) => {
     const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
     return {
@@ -1786,6 +1796,91 @@ export async function exportApprovedCampaignMembers(lotteryId: string, adminUser
     };
   });
 
+  const hasRange = typeof lottery.numberStart === 'number' && typeof lottery.numberEnd === 'number';
+  let rows: ApprovedMemberExportRow[] = confirmedRows;
+  let totalUntaken: number | undefined;
+  let totalNumbers: number | undefined;
+
+  if (hasRange) {
+    const confirmedByNumber = new Map<number, ApprovedMemberExportRow>();
+    for (const r of confirmedRows) {
+      confirmedByNumber.set(r.ticketNumber, r);
+    }
+
+    const statusByNumber = new Map<number, string>();
+    if (typeof (prisma as unknown as { lotteryNumber?: { findMany?: unknown } }).lotteryNumber?.findMany === 'function') {
+      const numRows = await prisma.lotteryNumber.findMany({
+        where: { lotteryId },
+        select: { numberValue: true, status: true },
+      });
+      for (const nr of numRows) {
+        statusByNumber.set(nr.numberValue, nr.status);
+      }
+    }
+
+    const fullRangeRows: ApprovedMemberExportRow[] = [];
+    let untakenCount = 0;
+    for (let num = lottery.numberStart!; num <= lottery.numberEnd!; num++) {
+      const ticketLabel = `#${String(num).padStart(4, '0')}`;
+      const taken = confirmedByNumber.get(num);
+      if (taken) {
+        fullRangeRows.push({
+          ...taken,
+          status: 'Taken (Reserved)',
+        });
+        continue;
+      }
+
+      const rawStatus = statusByNumber.get(num);
+      if (rawStatus === 'RESERVED') {
+        fullRangeRows.push({
+          ticketNumber: num,
+          ticketLabel,
+          status: 'Taken (Reserved)',
+          fullName: '',
+          phoneNumber: '',
+          telegramContact: '',
+          reservationReference: '',
+        });
+      } else if (rawStatus === 'PENDING_REVIEW') {
+        fullRangeRows.push({
+          ticketNumber: num,
+          ticketLabel,
+          status: 'Pending Review',
+          fullName: '',
+          phoneNumber: '',
+          telegramContact: '',
+          reservationReference: '',
+        });
+      } else if (rawStatus === 'HELD') {
+        fullRangeRows.push({
+          ticketNumber: num,
+          ticketLabel,
+          status: 'Held',
+          fullName: '',
+          phoneNumber: '',
+          telegramContact: '',
+          reservationReference: '',
+        });
+      } else {
+        untakenCount++;
+        fullRangeRows.push({
+          ticketNumber: num,
+          ticketLabel,
+          status: 'Not Taken (Hinqabamne / አልተያዘም)',
+          fullName: '',
+          phoneNumber: '',
+          telegramContact: '',
+          reservationReference: '',
+        });
+      }
+    }
+
+    rows = fullRangeRows;
+    totalUntaken = untakenCount;
+    totalNumbers = fullRangeRows.length;
+  }
+
   const filename = buildApprovedMembersExportFilename(lottery.slug, lottery.title);
   const token = createExportDownloadToken(lottery.id, adminUserId);
 
@@ -1794,7 +1889,9 @@ export async function exportApprovedCampaignMembers(lotteryId: string, adminUser
     lotteryTitle: lottery.title,
     lotterySlug: lottery.slug,
     exportedAt: new Date().toISOString(),
-    totalApproved: rows.length,
+    totalApproved: confirmedRows.length,
+    ...(totalUntaken !== undefined ? { totalUntaken } : {}),
+    ...(totalNumbers !== undefined ? { totalNumbers } : {}),
     filename,
     downloadPath: `/lotteries/${lottery.id}/export-approved.xlsx?token=${encodeURIComponent(token)}`,
     rows,
@@ -1857,10 +1954,14 @@ export async function sendApprovedMembersExcelToTelegram(
 
   try {
     const client = getTelegramClient();
+    const untakenLine =
+      payload.totalUntaken !== undefined
+        ? `\n⚪ Untaken (Hinqabamne / አልተያዘም): <b>${payload.totalUntaken}</b>`
+        : '';
     const caption =
       `📊 <b>Approved Members Export</b>\n` +
       `🏆 Campaign: <b>${payload.lotteryTitle}</b>\n` +
-      `🎟 Total Approved Tickets: <b>${payload.totalApproved}</b>`;
+      `🎟 Total Approved (Taken) Tickets: <b>${payload.totalApproved}</b>${untakenLine}`;
     await client.sendDocument(targetChatId, buffer, filename, caption, { parse_mode: 'HTML' });
     return {
       sent: true,

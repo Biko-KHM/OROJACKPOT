@@ -102,6 +102,9 @@ export async function downloadApprovedMembersExcel(
     buildApprovedMembersExportFilename(payload.lotterySlug, payload.lotteryTitle);
   const inTelegramMiniApp = isTelegramMiniAppEnvironment();
 
+  const untakenSummary =
+    payload.totalUntaken !== undefined ? ` (${payload.totalUntaken} untaken included)` : '';
+
   if (!inTelegramMiniApp) {
     triggerBrowserBlobDownload(payload, filename);
     return {
@@ -110,7 +113,7 @@ export async function downloadApprovedMembersExcel(
       lotteryTitle: payload.lotteryTitle,
       method: 'blob',
       sentToTelegram: false,
-      statusMessage: `Exported ${payload.totalApproved} approved ticket(s) for "${payload.lotteryTitle}" to Excel (${filename}).`,
+      statusMessage: `Exported ${payload.totalApproved} approved ticket(s) for "${payload.lotteryTitle}" to Excel (${filename}).${untakenSummary}`,
     };
   }
 

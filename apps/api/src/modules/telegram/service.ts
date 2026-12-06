@@ -1260,11 +1260,11 @@ export function buildChannelPostChunks(
   maxLength = 3850,
 ): string[] {
   if (numberLines.length === 0) {
-    return [`${headerText}\n\n📋 <b>All Ticket Numbers:</b>\n<i>No numbers configured.</i>${footerText}`];
+    return [`${headerText}\n\n<i>No numbers configured.</i>${footerText}`];
   }
 
-  const sectionHeader = '\n\n📋 <b>All Ticket Numbers:</b>\n';
-  const contHeader = '📋 <b>Ticket Numbers (continued):</b>\n';
+  const sectionHeader = '\n\n';
+  const contHeader = '';
   const chunks: string[] = [];
   let currentPrefix = `${headerText}${sectionHeader}`;
   let currentNumberLines: string[] = [];
@@ -1285,7 +1285,7 @@ export function buildChannelPostChunks(
 
   if (currentNumberLines.length > 0) {
     const finalBody = `${currentPrefix}${currentNumberLines.join('\n')}`;
-    if (finalBody.length + footerText.length <= maxLength || currentNumberLines.length === 1) {
+    if (!footerText || finalBody.length + footerText.length <= maxLength || currentNumberLines.length === 1) {
       chunks.push(`${finalBody}${footerText}`);
     } else {
       const lastLine = currentNumberLines.pop()!;
@@ -1445,18 +1445,6 @@ async function executeChannelProgressPost(
     }
   }
 
-  const totalNumbers = lottery.numberEnd - lottery.numberStart + 1;
-  const reservedCount = await prisma.lotteryNumber.count({
-    where: { lotteryId, status: NumberStatus.RESERVED },
-  });
-  const heldCount = await prisma.lotteryNumber.count({
-    where: { lotteryId, status: NumberStatus.HELD },
-  });
-  const remainingNumbers = Math.max(0, totalNumbers - reservedCount);
-  const percentage = totalNumbers > 0 ? Math.min(100, Math.round((reservedCount / totalNumbers) * 100)) : 0;
-  const progressBar = buildProgressBar(percentage, 10);
-  const priceEtb = (Number(lottery.ticketPriceMinor) / 100).toFixed(2);
-
   const confirmedItems = await prisma.reservationItem.findMany({
     where: {
       lotteryId,
@@ -1490,13 +1478,13 @@ async function executeChannelProgressPost(
     const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
     const phone = (contact.phoneNumber || '').trim();
-    const nameOrUsername =
-      (contact.fullName && contact.fullName !== 'Verified Buyer' ? contact.fullName : '') ||
-      contact.telegramContact ||
-      contact.fullName ||
-      'Taken';
-    // Assign phone if available; use name/username only when phone number is not available
-    confirmedByNumber.set(item.numberValueSnapshot, phone || nameOrUsername);
+    const fullNameFallback =
+      contact.fullName && contact.fullName !== 'Verified Buyer' ? contact.fullName.trim() : '';
+    // Use phone number first; fall back to buyer's full name (or Telegram handle) only when phone number is unavailable
+    confirmedByNumber.set(
+      item.numberValueSnapshot,
+      phone || fullNameFallback || contact.telegramContact || 'Reserved',
+    );
   }
 
   const allNumberLines: string[] = [];
@@ -1509,32 +1497,8 @@ async function executeChannelProgressPost(
     }
   }
 
-  let statusLabel = `🟢 Active & Open for Sales`;
-  if (lottery.status === 'PAUSED') {
-    statusLabel = `⏸ Paused`;
-  } else if (lottery.status === 'CLOSED') {
-    statusLabel = `🏁 Closed (Draw Upcoming)`;
-  } else if (lottery.status === 'COMPLETED') {
-    statusLabel = `🏆 Draw Completed`;
-  } else if (lottery.status === 'DRAFT') {
-    statusLabel = `📝 Draft`;
-  } else if (lottery.status === 'ARCHIVED') {
-    statusLabel = `📁 Archived`;
-  }
-
-  const headerText =
-    `🎟 <b>${escapeTelegramHtml(lottery.title)}</b>\n\n` +
-    `🏆 <b>Grand Prize:</b> ${escapeTelegramHtml(lottery.prizeDescription)}\n` +
-    `💵 <b>Ticket Price:</b> ${priceEtb} ETB\n` +
-    `⚡ <b>Status:</b> ${statusLabel}\n\n` +
-    `🔢 <b>Remaining Tickets:</b> <b>${remainingNumbers}</b> / ${totalNumbers}\n` +
-    `✅ <b>Sold Tickets:</b> <b>${reservedCount}</b>` +
-    (heldCount > 0 ? ` (<i>${heldCount} held</i>)` : '') + `\n` +
-    `📊 <b>Progress:</b> ${reservedCount} / ${totalNumbers} (<b>${percentage}%</b>)\n` +
-    `${progressBar}`;
-
-  const footerText =
-    `\n\n⚡ Tap below to pick your lucky numbers in the Mini App before they sell out!\n<i>⏳ This autopost deletes automatically after 24 hours.</i>`;
+  const headerText = `🎟 <b>${escapeTelegramHtml(lottery.title)}</b>`;
+  const footerText = '';
 
   const chunks = buildChannelPostChunks(headerText, allNumberLines, footerText);
   const client = getTelegramClient();

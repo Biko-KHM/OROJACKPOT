@@ -550,6 +550,7 @@ export interface AdminRefundItem {
 export interface ApprovedMemberExportRow {
   ticketNumber: number;
   ticketLabel: string;
+  status?: string;
   fullName: string;
   phoneNumber: string;
   telegramContact: string;
@@ -562,6 +563,8 @@ export interface ApprovedMembersExportPayload {
   lotterySlug: string;
   exportedAt: string;
   totalApproved: number;
+  totalUntaken?: number;
+  totalNumbers?: number;
   filename?: string;
   downloadPath?: string;
   rows: ApprovedMemberExportRow[];

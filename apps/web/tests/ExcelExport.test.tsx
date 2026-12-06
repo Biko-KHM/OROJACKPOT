@@ -54,19 +54,30 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
     clearClientCache();
   });
 
-  it('builds a valid OOXML .xlsx ZIP workbook with the 4 required columns, UTF-8 names, and preserved leading-zero phones', () => {
+  it('builds a valid OOXML .xlsx ZIP workbook with the Status column, taken buyers, untaken Hinqabamne / አልተያዘም rows, UTF-8 names, and leading-zero phones', () => {
     const xlsxBytes = buildApprovedMembersXlsx('House Equb Round 1', [
       {
         ticketNumber: 7,
         ticketLabel: '#0007',
+        status: 'Taken (Reserved)',
         fullName: 'Abebe Kebede & Sons',
         phoneNumber: '0912345678',
         telegramContact: '@abebe_k',
         reservationReference: 'RES-007',
       },
       {
+        ticketNumber: 8,
+        ticketLabel: '#0008',
+        status: 'Not Taken (Hinqabamne / አልተያዘም)',
+        fullName: '',
+        phoneNumber: '',
+        telegramContact: '',
+        reservationReference: '',
+      },
+      {
         ticketNumber: 12,
         ticketLabel: '#0012',
+        status: 'Taken (Reserved)',
         fullName: 'አበበ ከበደ',
         phoneNumber: '0911223344',
         telegramContact: '98234812',
@@ -89,13 +100,17 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
 
     const sheetXml = entries.get('xl/worksheets/sheet1.xml')!;
     expect(sheetXml).toContain('Ticket Number');
+    expect(sheetXml).toContain('Status');
     expect(sheetXml).toContain('Full Name');
     expect(sheetXml).toContain('Phone Number');
     expect(sheetXml).toContain('Telegram Username / ID');
     expect(sheetXml).toContain('#0007');
+    expect(sheetXml).toContain('Taken (Reserved)');
     expect(sheetXml).toContain('Abebe Kebede &amp; Sons');
     expect(sheetXml).toContain('0912345678');
     expect(sheetXml).toContain('@abebe_k');
+    expect(sheetXml).toContain('#0008');
+    expect(sheetXml).toContain('Not Taken (Hinqabamne / አልተያዘም)');
     expect(sheetXml).toContain('#0012');
     expect(sheetXml).toContain('አበበ ከበደ');
     expect(sheetXml).toContain('0911223344');

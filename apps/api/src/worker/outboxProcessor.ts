@@ -49,45 +49,11 @@ export async function processOutboxEvent(event: {
 
   switch (eventType) {
     case 'ADMIN_NOTIFICATION': {
-      await ensurePlatformSettingsLoaded();
-      const channelId = getPlatformTelegramChannelId();
-      if (!channelId) {
-        logger.debug('No channel configured in Superadmin Settings for ADMIN_NOTIFICATION; skipping message');
-        return;
-      }
-
-      if (payload.type === 'PAYMENT_SUBMISSION_RECEIVED') {
-        const lottery = await prisma.lottery.findUnique({
-          where: { id: payload.lotteryId },
-        });
-
-        const amountEtb = payload.totalAmountMinor
-          ? (Number(payload.totalAmountMinor) / 100).toFixed(2)
-          : '0.00';
-
-        const duplicateWarning = payload.isDuplicateHash
-          ? '\n\n⚠️ <b>ALERT: Potential duplicate receipt detected!</b>'
-          : '';
-
-        const msgText =
-          `📋 <b>New Payment Submission for Review</b>\n\n` +
-          `<b>Campaign:</b> ${lottery?.title || 'Unknown'}\n` +
-          `<b>Tickets:</b> ${payload.ticketCount}\n` +
-          `<b>Amount:</b> ${amountEtb} ETB` +
-          duplicateWarning +
-          `\n\nReview ID: <code>${payload.submissionId}</code>`;
-
-        const replyMarkup = {
-          inline_keyboard: [
-            [
-              { text: '✅ Approve', callback_data: `rev:app:${payload.submissionId}` },
-              { text: '❌ Reject', callback_data: `rev:rej:${payload.submissionId}` },
-            ],
-          ],
-        };
-
-        await client.sendMessage(channelId, msgText, { reply_markup: replyMarkup });
-      }
+      // Do not post payment review submissions or pending-review cards to the public Telegram group
+      logger.debug(
+        { type: payload.type, submissionId: payload.submissionId },
+        'Skipping public group notification for admin payment review event',
+      );
       break;
     }
 
@@ -165,12 +131,42 @@ export async function processOutboxEvent(event: {
       const channelId = getPlatformTelegramChannelId();
       if (channelId && payload.lotteryTitle && payload.winningNumber !== undefined) {
         try {
+          const winnersList = Array.isArray(payload.winners)
+            ? (payload.winners as Array<{ ticketNumber?: number; winnerName?: string; prizeLabel?: string }>)
+            : [];
+          const winnerDisplay =
+            winnersList.length > 0
+              ? winnersList
+                  .map(
+                    (w) =>
+                      `🎟 <b>#${w.ticketNumber ?? payload.winningNumber}</b>${w.winnerName ? ` — <b>${w.winnerName}</b>` : ''}${w.prizeLabel ? ` (${w.prizeLabel})` : ''}`,
+                  )
+                  .join('\n')
+              : `🎯 <b>Winning Number:</b> <code>#${payload.winningNumber}</code>` +
+                (payload.winnerName
+                  ? ` — <b>${String(payload.winnerName)}</b>`
+                  : payload.winnerUsername
+                    ? ` — @${String(payload.winnerUsername).replace(/^@/, '')}`
+                    : '');
+
+          const drawLinkLine =
+            typeof payload.drawLiveUrl === 'string' && payload.drawLiveUrl.trim()
+              ? `\n🔗 <b>Draw Link:</b> ${payload.drawLiveUrl.trim()}`
+              : '';
+          const drawVideoUrl =
+            typeof payload.drawVideoUrl === 'string' ? payload.drawVideoUrl.trim() : '';
+          const drawVideoLine =
+            drawVideoUrl.startsWith('http://') || drawVideoUrl.startsWith('https://')
+              ? `\n🎬 <b>Draw Video:</b> ${drawVideoUrl}`
+              : drawVideoUrl
+                ? `\n🎬 <i>Draw verification video attached</i>`
+                : '';
+
           const drawMsg =
             `🏆 <b>PRIZE DRAW WINNER ANNOUNCEMENT!</b>\n\n` +
             `Campaign: <b>${payload.lotteryTitle}</b>\n` +
             `Prize: <b>${payload.prizeDescription || 'Grand Prize'}</b>\n\n` +
-            `🎯 <b>Winning Number:</b> <code>${payload.winningNumber}</code>\n\n` +
-            `Verification Hash (SHA-256): <code>${payload.eligibleSetSha256 || 'N/A'}</code>\n\n` +
+            `${winnerDisplay}${drawLinkLine}${drawVideoLine}\n\n` +
             `Congratulations to the winner!`;
 
           await client.sendMessage(channelId, drawMsg);

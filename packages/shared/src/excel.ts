@@ -1,6 +1,7 @@
 export interface ApprovedMemberExportRow {
   ticketNumber: number;
   ticketLabel: string;
+  status?: string;
   fullName: string;
   phoneNumber: string;
   telegramContact: string;
@@ -13,6 +14,8 @@ export interface ApprovedMembersExportPayload {
   lotterySlug: string;
   exportedAt: string;
   totalApproved: number;
+  totalUntaken?: number;
+  totalNumbers?: number;
   filename?: string;
   downloadPath?: string;
   rows: ApprovedMemberExportRow[];
@@ -64,7 +67,7 @@ function columnLetter(colIndex: number): string {
 }
 
 function buildWorksheetXml(rows: ApprovedMemberExportRow[]): string {
-  const headers = ['Ticket Number', 'Full Name', 'Phone Number', 'Telegram Username / ID'];
+  const headers = ['Ticket Number', 'Status', 'Full Name', 'Phone Number', 'Telegram Username / ID'];
   const lastRowNum = Math.max(1, rows.length + 1);
 
   const buildRowXml = (rowIdx1: number, cells: string[], styles: number[], height = 22) => {
@@ -78,31 +81,40 @@ function buildWorksheetXml(rows: ApprovedMemberExportRow[]): string {
     return `<row r="${rowIdx1}" ht="${height}" customHeight="1">${cellXml}</row>`;
   };
 
-  const sheetRows: string[] = [buildRowXml(1, headers, [1, 1, 1, 1], 26)];
+  const sheetRows: string[] = [buildRowXml(1, headers, [1, 1, 1, 1, 1], 26)];
 
   rows.forEach((row, idx) => {
     const excelRowNum = idx + 2;
     const ticketCell = row.ticketLabel || `#${String(row.ticketNumber).padStart(4, '0')}`;
-    const nameCell = row.fullName || 'Verified Buyer';
+    const hasHolderInfo = Boolean(
+      row.fullName || row.phoneNumber || row.telegramContact || row.reservationReference,
+    );
+    const statusCell =
+      row.status || (hasHolderInfo ? 'Taken (Reserved)' : 'Not Taken (Hinqabamne / አልተያዘም)');
+    const isTaken = statusCell.startsWith('Taken');
+    const nameCell = row.fullName || (isTaken ? 'Verified Buyer' : '—');
     const phoneCell = row.phoneNumber || '—';
     const telegramCell = row.telegramContact || '—';
-    sheetRows.push(buildRowXml(excelRowNum, [ticketCell, nameCell, phoneCell, telegramCell], [2, 0, 0, 0], 21));
+    sheetRows.push(
+      buildRowXml(excelRowNum, [ticketCell, statusCell, nameCell, phoneCell, telegramCell], [2, 0, 0, 0, 0], 21),
+    );
   });
 
   return [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
-    `<dimension ref="A1:D${lastRowNum}"/>`,
+    `<dimension ref="A1:E${lastRowNum}"/>`,
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>',
     '<sheetFormatPr defaultRowHeight="21"/>',
     '<cols>',
     '<col min="1" max="1" width="16" customWidth="1"/>',
-    '<col min="2" max="2" width="28" customWidth="1"/>',
-    '<col min="3" max="3" width="20" customWidth="1"/>',
-    '<col min="4" max="4" width="28" customWidth="1"/>',
+    '<col min="2" max="2" width="32" customWidth="1"/>',
+    '<col min="3" max="3" width="28" customWidth="1"/>',
+    '<col min="4" max="4" width="20" customWidth="1"/>',
+    '<col min="5" max="5" width="28" customWidth="1"/>',
     '</cols>',
     `<sheetData>${sheetRows.join('')}</sheetData>`,
-    `<autoFilter ref="A1:D${lastRowNum}"/>`,
+    `<autoFilter ref="A1:E${lastRowNum}"/>`,
     '</worksheet>',
   ].join('');
 }
