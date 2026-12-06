@@ -163,6 +163,10 @@ adminReviewRouter.get('/payment-submissions', async (req: Request, res: Response
         include: {
           lottery: { select: { title: true, slug: true } },
           user: { select: { username: true, telegramUserId: true } },
+          items: {
+            orderBy: { numberValueSnapshot: 'asc' },
+            select: { numberValueSnapshot: true },
+          },
         },
       },
       reviews: {
@@ -191,6 +195,7 @@ adminReviewRouter.get('/payment-submissions', async (req: Request, res: Response
       publicReference: sub.reservation.publicReference,
       totalAmountMinor: sub.reservation.totalAmountMinor.toString(),
       ticketCount: sub.reservation.ticketCount,
+      ticketNumbers: sub.reservation.items.map((i) => i.numberValueSnapshot),
       status: sub.reservation.status,
       lotteryId: sub.reservation.lotteryId,
       lotteryTitle: sub.reservation.lottery.title,

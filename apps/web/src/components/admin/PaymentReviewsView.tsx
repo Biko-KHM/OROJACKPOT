@@ -1066,12 +1066,13 @@ export const PaymentReviewsView: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Claimed Amount:</span>
-                        <span className="font-bold text-white font-mono">
-                          {activeReviewItem.claimedAmountMinor
-                            ? formatETB(activeReviewItem.claimedAmountMinor)
-                            : 'Not specified'}
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-slate-400 shrink-0">Reserved Tickets:</span>
+                        <span className="font-bold text-white font-mono text-right break-words">
+                          {activeReviewItem.reservation.ticketNumbers &&
+                          activeReviewItem.reservation.ticketNumbers.length > 0
+                            ? activeReviewItem.reservation.ticketNumbers.join(', ')
+                            : `${activeReviewItem.reservation.ticketCount} ticket(s)`}
                         </span>
                       </div>
 

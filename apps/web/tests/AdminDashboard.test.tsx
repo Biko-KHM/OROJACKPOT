@@ -70,7 +70,8 @@ const mockSubmission: PaymentSubmissionReviewItem = {
     id: 'res-rev-1',
     publicReference: 'RES-ETHIO-984210',
     totalAmountMinor: '25000',
-    ticketCount: 1,
+    ticketCount: 3,
+    ticketNumbers: [1, 6, 8],
     status: 'PENDING_REVIEW',
     lotteryTitle: 'Ethiopian New Year Grand Draw',
     customerUsername: 'abebe123',
@@ -235,6 +236,9 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // Modal opens
     await waitFor(() => {
       expect(screen.getByText(/I confirm I have compared this evidence/i)).toBeInTheDocument();
+      expect(screen.getByText('Reserved Tickets:')).toBeInTheDocument();
+      expect(screen.getByText('1, 6, 8')).toBeInTheDocument();
+      expect(screen.queryByText(/Claimed Amount:/i)).not.toBeInTheDocument();
     });
 
     // Check that "Approve Tickets" is initially disabled

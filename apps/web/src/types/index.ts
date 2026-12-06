@@ -231,6 +231,7 @@ export interface PaymentSubmissionReviewItem {
     publicReference: string;
     totalAmountMinor: string;
     ticketCount: number;
+    ticketNumbers?: number[];
     status: string;
     lotteryId?: string;
     lotteryTitle: string;
