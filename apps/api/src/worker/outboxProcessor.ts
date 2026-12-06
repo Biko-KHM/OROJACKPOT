@@ -4,7 +4,6 @@ import {
   getTelegramClient,
   TelegramRateLimitError,
 } from '../modules/telegram/client.js';
-import { updateChannelProgressPost } from '../modules/telegram/service.js';
 import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../modules/platform/settings.js';
 
 export interface OutboxProcessResult {
@@ -106,23 +105,10 @@ export async function processOutboxEvent(event: {
       break;
     }
 
-    case 'PROGRESS_UPDATE': {
-      if (payload.lotteryId) {
-        const result = await updateChannelProgressPost(payload.lotteryId);
-        if (result.throttled && result.nextAllowedAt) {
-          throw new TelegramRateLimitError(
-            Math.max(1, Math.ceil((result.nextAllowedAt.getTime() - Date.now()) / 1000)),
-            'Throttled progress autopost',
-          );
-        }
-      }
-      break;
-    }
-
+    case 'PROGRESS_UPDATE':
     case 'CAMPAIGN_ANNOUNCEMENT': {
-      if (payload.lotteryId) {
-        await updateChannelProgressPost(payload.lotteryId, { force: true });
-      }
+      // Group ticket status posts are triggered manually via the Sync Channel button only
+      logger.debug({ eventType, lotteryId: payload.lotteryId }, 'Skipping automatic group post; manual Sync Channel only');
       break;
     }
 

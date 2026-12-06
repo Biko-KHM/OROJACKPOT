@@ -308,12 +308,6 @@ export async function approvePaymentSubmission(
 
   clearSummaryCache(result.lotteryId);
 
-  if (process.env.NODE_ENV && process.env.NODE_ENV !== 'test') {
-    void import('../telegram/service.js')
-      .then(({ updateChannelProgressPost }) => updateChannelProgressPost(result.lotteryId))
-      .catch(() => {});
-  }
-
   return {
     decision: result.decision,
     submissionId: result.submissionId,
@@ -507,12 +501,6 @@ export async function rejectPaymentSubmission(
   });
 
   clearSummaryCache(result.lotteryId);
-
-  if (process.env.NODE_ENV && process.env.NODE_ENV !== 'test') {
-    void import('../telegram/service.js')
-      .then(({ updateChannelProgressPost }) => updateChannelProgressPost(result.lotteryId))
-      .catch(() => {});
-  }
 
   return {
     submissionId: result.submissionId,

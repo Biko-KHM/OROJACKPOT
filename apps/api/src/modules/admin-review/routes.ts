@@ -25,7 +25,6 @@ import { cache, CACHE_KEYS } from '../cache/index.js';
 import { clearSummaryCache } from '../lotteries/service.js';
 import { getTelegramClient } from '../telegram/client.js';
 import {
-  updateChannelProgressPost,
   getTelegramModerationDiagnostics,
   ensureTelegramWebhookAllowedUpdates,
   getCleanMiniAppUrl,
@@ -1907,9 +1906,6 @@ adminReviewRouter.post('/payment-submissions/purge-campaign', async (req: Reques
         requestId,
       },
     });
-
-    // 8. Sync updated ticket counts to Telegram channel in background if configured
-    void updateChannelProgressPost(lotteryId, { force: true }).catch(() => { });
 
     res.status(200).json({
       ok: true,

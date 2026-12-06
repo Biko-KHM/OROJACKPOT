@@ -180,15 +180,9 @@ export async function publishLottery(lotteryId: string, adminUserId: string, req
   });
 }
 
-// Helper for production immediate autopost on campaign/sale updates (also runs via outbox worker)
-function triggerAutopostInProduction(lotteryId: string, force = false): void {
-  if (config?.NODE_ENV && config.NODE_ENV !== 'test') {
-    void import('../telegram/service.js')
-      .then(({ updateChannelProgressPost }) => updateChannelProgressPost(lotteryId, force ? { force: true } : undefined))
-      .catch((err) => {
-        logger.debug({ err, lotteryId }, 'Non-blocking channel autopost trigger skipped');
-      });
-  }
+// Channel posting is triggered manually via the Sync Channel button only
+function triggerAutopostInProduction(_lotteryId: string, _force = false): void {
+  // No-op: never auto-post on campaign or sale changes unless Sync Channel is explicitly clicked
 }
 
 // 3. Pause Campaign (OPEN -> PAUSED)

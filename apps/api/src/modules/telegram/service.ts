@@ -1358,6 +1358,18 @@ export async function updateChannelProgressPost(
   lotteryId: string,
   options?: { force?: boolean },
 ): Promise<ChannelProgressResult> {
+  // Only manual Sync Channel clicks pass { force: true }; never let automatic triggers post to the group
+  if (!options?.force) {
+    logger.debug({ lotteryId }, 'Skipping non-manual channel post; Sync Channel button click required');
+    return {
+      success: true,
+      throttled: true,
+      deduplicated: true,
+      channelConfigured: true,
+      messagesSent: 0,
+    };
+  }
+
   const existing = inFlightChannelProgressSyncs.get(lotteryId);
   if (existing) {
     return existing;
@@ -1425,33 +1437,19 @@ async function executeChannelProgressPost(
     return { success: false, channelConfigured: true, error: 'Campaign not found.' };
   }
 
-  const existingPosts = await prisma.channelPost.findMany({
-    where: { lotteryId, postType: 'PROGRESS' },
-    orderBy: { lastPublishedAt: 'desc' },
-  });
-  const latestPost = existingPosts[0];
   const now = new Date();
-
-  // 60-second throttle enforcement for automatic updates (manual Sync Channel uses force: true)
-  if (latestPost && latestPost.lastPublishedAt && !options?.force) {
-    const elapsedMs = now.getTime() - latestPost.lastPublishedAt.getTime();
-    if (elapsedMs < 60_000) {
-      const nextAllowedAt = new Date(latestPost.lastPublishedAt.getTime() + 60_000);
-      logger.debug(
-        { lotteryId, elapsedMs, nextAllowedAt },
-        'Channel progress autopost throttled (max 1 post per 60s)',
-      );
-      return { success: false, throttled: true, nextAllowedAt, channelConfigured: true };
-    }
-  }
 
   const confirmedItems = await prisma.reservationItem.findMany({
     where: {
       lotteryId,
       reservation: { status: ReservationStatus.CONFIRMED },
+      lotteryNumber: { status: NumberStatus.RESERVED },
     },
     orderBy: { numberValueSnapshot: 'asc' },
     include: {
+      lotteryNumber: {
+        select: { status: true },
+      },
       reservation: {
         select: {
           user: {
@@ -1475,6 +1473,10 @@ async function executeChannelProgressPost(
 
   const confirmedByNumber = new Map<number, string>();
   for (const item of confirmedItems) {
+    const numStatus = (item as { lotteryNumber?: { status?: string } }).lotteryNumber?.status;
+    if (numStatus && numStatus !== NumberStatus.RESERVED) {
+      continue;
+    }
     const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
     const phone = (contact.phoneNumber || '').trim();

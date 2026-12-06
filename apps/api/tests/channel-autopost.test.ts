@@ -63,6 +63,7 @@ import {
   cleanupExpiredChannelPosts,
 } from '../src/modules/telegram/service.js';
 import { processOutboxEvent } from '../src/worker/outboxProcessor.js';
+import { reconcileChannelPosts } from '../src/worker/reconcileChannel.js';
 import {
   updatePlatformSettingsState,
   normalizeTelegramChannelTarget,
@@ -457,5 +458,70 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(drawMsg).toContain('Draw verification video attached');
     expect(drawMsg).not.toContain('SHA-256');
     expect(drawMsg).not.toContain('deadbeef123456');
+  });
+
+  it('never posts automatically on background outbox/reconcile/non-forced events; only manual Sync Channel posts reserved+approved phone numbers', async () => {
+    updatePlatformSettingsState({ telegramChannelId: '@bikoandlami', explicitChannelUpdate: true });
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true },
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@bikoandlami', explicitChannelUpdate: true } },
+    ]);
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-manual-only',
+      slug: 'manual-only',
+      title: 'Manual Sync Round',
+      prizeDescription: 'Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 3,
+      status: 'OPEN',
+    });
+
+    // Background triggers must NOT post
+    await processOutboxEvent({
+      id: 'evt-prog-1',
+      eventType: 'PROGRESS_UPDATE',
+      payload: { lotteryId: 'lot-manual-only' },
+    });
+    await processOutboxEvent({
+      id: 'evt-camp-1',
+      eventType: 'CAMPAIGN_ANNOUNCEMENT',
+      payload: { lotteryId: 'lot-manual-only' },
+    });
+    await reconcileChannelPosts();
+    await updateChannelProgressPost('lot-manual-only');
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    // Only manual Sync Channel (force: true) posts, and non-RESERVED numbers show Hinqabamne / አልተያዘም
+    mocks.reservationItemFindMany.mockResolvedValue([
+      {
+        numberValueSnapshot: 1,
+        lotteryNumber: { status: 'RESERVED' },
+        reservation: {
+          user: { telegramUserId: 111n, username: 'u1', firstName: 'Abebe', lastName: null },
+          paymentSubmissions: [{ paymentReference: 'Name: Abebe • Phone: 0911223344' }],
+        },
+      },
+      {
+        numberValueSnapshot: 2,
+        lotteryNumber: { status: 'HELD' },
+        reservation: {
+          user: { telegramUserId: 222n, username: 'u2', firstName: 'Kebede', lastName: null },
+          paymentSubmissions: [{ paymentReference: 'Name: Kebede • Phone: 0922334455' }],
+        },
+      },
+    ]);
+    mocks.sendMessage.mockResolvedValueOnce({ message_id: 3333, chat: { id: -100123 } });
+
+    const manualRes = await updateChannelProgressPost('lot-manual-only', { force: true });
+    expect(manualRes.success).toBe(true);
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    const [, html] = mocks.sendMessage.mock.calls[0]!;
+    expect(html).toContain('<b>1</b> - <code>0911223344</code>');
+    expect(html).toContain('<b>2</b> - Hinqabamne / አልተያዘም');
+    expect(html).toContain('<b>3</b> - Hinqabamne / አልተያዘም');
+    expect(html).not.toContain('0922334455');
   });
 });
