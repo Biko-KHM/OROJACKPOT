@@ -1035,12 +1035,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs">
+        <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5">
           {['ALL', 'OPEN', 'DRAFT', 'PAUSED', 'CLOSED', 'COMPLETED', 'CANCELLED', 'ARCHIVED'].map((st) => (
             <button
               key={st}
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-colors whitespace-nowrap ${
+              className={`px-1 sm:px-2.5 py-1.5 rounded-xl text-[9.5px] sm:text-[11px] font-bold tracking-tight transition-colors whitespace-nowrap text-center ${
                 statusFilter === st
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'

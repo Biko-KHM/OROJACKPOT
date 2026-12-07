@@ -1283,6 +1283,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(btn.className).toContain('w-full');
     }
     expect(inspectBtn.closest('.grid-cols-2')).toBe(cancelBtn.closest('.grid-cols-2'));
+
+    // All 8 filter tabs render visibly in a non-scrolling grid-cols-4 bar with compact text
+    const completedFilterBtn = screen.getByRole('button', { name: 'COMPLETED' });
+    const archivedFilterBtn = screen.getByRole('button', { name: 'ARCHIVED' });
+    expect(completedFilterBtn.parentElement?.className).toContain('grid-cols-4');
+    expect(completedFilterBtn.parentElement?.className).not.toContain('overflow-x-auto');
+    expect(archivedFilterBtn.className).toContain('text-[9.5px]');
   });
 });
 
