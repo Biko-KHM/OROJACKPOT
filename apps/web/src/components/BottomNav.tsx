@@ -9,7 +9,7 @@ interface BottomNavProps {
   onSelectTab: (tab: NavTab) => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) => {
+export const BottomNav: React.FC<BottomNavProps> = React.memo(({ activeTab, onSelectTab }) => {
   const tabs = [
     { id: 'home' as const, label: 'Lotteries', icon: Home },
     { id: 'tickets' as const, label: 'My Tickets', icon: History },
@@ -67,4 +67,4 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
       </nav>
     </div>
   );
-};
+});

@@ -17,6 +17,11 @@ import { clearSummaryCache } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { getTelegramClient } from '../telegram/client.js';
 import { logger } from '../../logger/index.js';
+import {
+  emitLotteryNumbersChanged,
+  emitLotteryUpdated,
+  emitNotificationNew,
+} from '../../realtime/socket.js';
 
 export class PaymentSubmissionError extends Error {
   constructor(
@@ -344,11 +349,32 @@ export async function submitPaymentEvidence(
     return {
       submission,
       lotteryId: reservation.lotteryId,
+      ticketNumbers: reservation.items.map((i) => i.numberValueSnapshot),
+      ticketCount: reservation.ticketCount,
+      lotteryTitle: reservation.lottery?.title || 'Lottery',
     };
   });
 
-  clearSummaryCache(result.lotteryId);
+  await clearSummaryCache(result.lotteryId);
   void cache.del(CACHE_KEYS.ACTIVE_HOLD(userId));
+
+  emitLotteryNumbersChanged({
+    lotteryId: result.lotteryId,
+    numbers: result.ticketNumbers,
+    status: 'PENDING_REVIEW',
+  });
+  emitLotteryUpdated({ lotteryId: result.lotteryId, action: 'PAYMENT_SUBMITTED' });
+  emitNotificationNew(
+    { adminOnly: true },
+    {
+      id: result.submission.id,
+      type: 'PAYMENT_SUBMITTED',
+      title: 'New Payment Evidence Submitted',
+      message: `${result.lotteryTitle} • ${result.ticketCount} ticket(s) waiting for verification.`,
+      lotteryId: result.lotteryId,
+      reservationId,
+    },
+  );
 
   const sub = result.submission;
   return {

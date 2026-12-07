@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React from 'react';
 import {
   TrendingUp,
   Ticket,
@@ -6,47 +6,41 @@ import {
   AlertTriangle,
   Users,
   Layers,
-  RefreshCw,
   ArrowRight,
   Coins,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
 import { AdminOverview } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useAppQuery } from '../../lib/queryClient.js';
+import { queryKeys } from '../../lib/queryKeys.js';
 
 interface AdminOverviewViewProps {
   onNavigateTab: (tab: string) => void;
 }
 
-export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigateTab }) => {
-  const [metrics, setMetrics] = useState<AdminOverview | null>(() => peekCached<AdminOverview>('admin_overview'));
-  const [isLoading, setIsLoading] = useState(() => peekCached<AdminOverview>('admin_overview') === null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({ onNavigateTab }) => {
+  const initialCached = peekCached<AdminOverview>('admin_overview') ?? undefined;
+  const {
+    data: metrics,
+    isLoading: isQueryLoading,
+    error: queryError,
+    refetch,
+  } = useAppQuery<AdminOverview>({
+    queryKey: queryKeys.admin.overview(),
+    queryFn: () => api.getAdminOverview({ forceRefresh: false }),
+    initialData: initialCached,
+    initialDataUpdatedAt: initialCached ? 0 : undefined,
+    staleTime: 25_000,
+  });
 
-  const fetchOverview = useCallback(async (useCache = false) => {
-    if (!useCache && !metrics) {
-      setIsLoading(true);
-    } else if (!useCache) {
-      setIsRefreshing(true);
-    }
-    try {
-      const data = await api.getAdminOverview({ forceRefresh: !useCache });
-      setMetrics(data);
-      setError(null);
-    } catch (err: unknown) {
-      if (!metrics) {
-        setError(err instanceof Error ? err.message : 'Failed to load metrics');
-      }
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [metrics]);
-
-  useEffect(() => {
-    void fetchOverview(true);
-  }, []);
+  const isLoading = isQueryLoading && !metrics;
+  const error =
+    !metrics && queryError
+      ? queryError instanceof Error
+        ? queryError.message
+        : 'Failed to load metrics'
+      : null;
 
   const formatETB = (minor: string | undefined): string => {
     if (!minor) return '0.00 ETB';
@@ -56,22 +50,14 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigate
 
   return (
     <div className="space-y-6">
-      {/* Top Header & Refresh */}
+      {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>
           <h2 className="text-xl font-black text-white tracking-tight">Platform Operations & KPIs</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Real-time aggregate data synchronized from PostgreSQL
+            Real-time aggregate data synchronized automatically
           </p>
         </div>
-        <button
-          onClick={() => void fetchOverview(false)}
-          disabled={isLoading || isRefreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-          <span>Refresh Metrics</span>
-        </button>
       </div>
 
       {isLoading && !metrics ? (
@@ -89,7 +75,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigate
             <span>{error}</span>
           </div>
           <button
-            onClick={() => void fetchOverview()}
+            onClick={() => void refetch()}
             className="font-bold underline ml-2 text-rose-200"
           >
             Retry
@@ -243,4 +229,4 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigate
       </div>
     </div>
   );
-};
+});

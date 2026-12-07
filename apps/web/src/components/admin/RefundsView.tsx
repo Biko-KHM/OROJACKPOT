@@ -4,7 +4,7 @@ import {
   CheckCircle,
   Clock,
   AlertTriangle,
-  RefreshCw,
+  Loader2,
   Search,
   Check,
   X,
@@ -14,6 +14,7 @@ import {
 import { AdminRefundItem } from '../../types/index.js';
 import { api } from '../../api/client.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 export const RefundsView: React.FC = () => {
   const [refunds, setRefunds] = useState<AdminRefundItem[]>([]);
@@ -29,15 +30,17 @@ export const RefundsView: React.FC = () => {
   const [paymentNote, setPaymentNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchRefunds = async () => {
-    setLoading(true);
+  const fetchRefunds = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await api.getRefunds(statusFilter === 'ALL' ? undefined : statusFilter);
       setRefunds(Array.isArray(data?.refunds) ? data.refunds : []);
       setTotal(data?.total || 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch refunds');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch refunds');
+      }
     } finally {
       setLoading(false);
     }
@@ -46,6 +49,10 @@ export const RefundsView: React.FC = () => {
   useEffect(() => {
     void fetchRefunds();
   }, [statusFilter]);
+
+  useRealtimeAdminSync(['lotteries'], () => {
+    void fetchRefunds(true);
+  });
 
   const handleOpenMarkPaid = (refund: AdminRefundItem) => {
     setSelectedRefund(refund);
@@ -109,15 +116,6 @@ export const RefundsView: React.FC = () => {
             Confirmed ticket buyers whose lottery was cancelled. Mark records as PAID after manual CBE / Telebirr transfers.
           </p>
         </div>
-
-        <button
-          onClick={() => void fetchRefunds()}
-          disabled={loading}
-          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center gap-2 transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-400' : ''}`} />
-          <span>Refresh</span>
-        </button>
       </div>
 
       {/* Notifications */}
@@ -370,7 +368,7 @@ export const RefundsView: React.FC = () => {
                 >
                   {submitting ? (
                     <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Recording...</span>
                     </>
                   ) : (

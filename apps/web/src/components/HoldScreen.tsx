@@ -9,7 +9,7 @@ import {
   CreditCard,
   Phone,
   ShieldCheck,
-  RefreshCw,
+  Loader2,
   XCircle,
   Eye,
   Trash2,
@@ -756,7 +756,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
         >
           {isSubmitting ? (
             <>
-              <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+              <Loader2 className="w-4 h-4 animate-spin mr-2" />
               <span>{t('submitting')}</span>
             </>
           ) : (
@@ -773,7 +773,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             className="w-full py-3 px-4 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 active:bg-rose-500/25 border border-rose-500/25 hover:border-rose-500/40 text-rose-300 hover:text-rose-200 transition-all text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-98 disabled:opacity-40"
           >
             {isCancelling ? (
-              <RefreshCw className="w-4 h-4 animate-spin text-rose-400" />
+              <Loader2 className="w-4 h-4 animate-spin text-rose-400" />
             ) : (
               <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
             )}
@@ -873,7 +873,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                 disabled={isCancelling}
                 className="py-3 px-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs shadow-lg shadow-rose-500/25 inline-flex items-center justify-center gap-1.5 transition-all active:scale-98 disabled:opacity-60"
               >
-                {isCancelling && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                {isCancelling && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
                 <span>{t('cancelReleaseNow')}</span>
               </button>
             </div>

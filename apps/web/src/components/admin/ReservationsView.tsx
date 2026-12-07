@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
-  RefreshCw,
   AlertCircle,
   Copy,
   Check,
@@ -19,6 +18,7 @@ import {
 import { api } from '../../api/client.js';
 import { AdminReservationItem } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 export const ReservationsView: React.FC = () => {
   const [reservations, setReservations] = useState<AdminReservationItem[]>([]);
@@ -35,15 +35,17 @@ export const ReservationsView: React.FC = () => {
   // Detail Inspector Modal with Next / Back Reservation Stepper
   const [inspectIndex, setInspectIndex] = useState<number | null>(null);
 
-  const fetchReservations = useCallback(async () => {
-    setIsLoading(true);
+  const fetchReservations = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const statusVal = statusFilter !== 'ALL' ? statusFilter : undefined;
       const data = await api.getAdminReservations(statusVal, searchQuery.trim() || undefined);
       setReservations(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch reservations');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch reservations');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -55,6 +57,10 @@ export const ReservationsView: React.FC = () => {
     }, 250);
     return () => clearTimeout(timer);
   }, [fetchReservations]);
+
+  useRealtimeAdminSync(['reservations'], () => {
+    void fetchReservations(true);
+  });
 
   // Reset page when search or filter changes
   useEffect(() => {
@@ -189,16 +195,6 @@ export const ReservationsView: React.FC = () => {
           <p className="text-xs text-slate-400 mt-0.5">
             Real-time status tracking for customer ticket holds, payments, and settlements
           </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={() => void fetchReservations()}
-            disabled={isLoading}
-            className="p-2 rounded-xl bg-[#0e131b] hover:bg-[#131923] border border-[#1a2230] text-slate-300 hover:text-emerald-400 transition-colors"
-            title="Refresh reservations"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
-          </button>
         </div>
       </div>
 

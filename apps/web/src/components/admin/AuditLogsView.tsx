@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  RefreshCw,
+  Loader2,
   AlertCircle,
   Lock,
   Search,
@@ -27,6 +27,7 @@ import {
 import { api } from '../../api/client.js';
 import { AuditLogItem } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 interface AuditLogsViewProps {
   initialActorUserId?: string;
@@ -70,8 +71,8 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
     }
   }, [initialActorUserId, initialActorName]);
 
-  const fetchLogs = useCallback(async () => {
-    setIsLoading(true);
+  const fetchLogs = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const data = await api.getAuditLogs({
@@ -84,11 +85,17 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
       });
       setLogs(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch audit trail');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch audit trail');
+      }
     } finally {
       setIsLoading(false);
     }
   }, [entityFilter, selectedUserFilter, searchQuery, categoryFilter, timeframeFilter]);
+
+  useRealtimeAdminSync(['auditLogs'], () => {
+    void fetchLogs(true);
+  });
 
   const handlePurgeExpired = async () => {
     setIsPurging(true);
@@ -265,16 +272,6 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             Zero-trust immutable audit logs with real player and operator actor resolution
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={() => void fetchLogs()}
-            disabled={isLoading}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-750 transition-colors text-xs font-semibold shadow-sm"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
-            <span>Refresh Trail</span>
-          </button>
-        </div>
       </div>
 
       {error && (
@@ -382,7 +379,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                 disabled={isPurging}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-xs font-black transition-all shadow-md shadow-amber-500/20 active:scale-95 disabled:opacity-50"
               >
-                {isPurging ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                {isPurging ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                 <span>Confirm Purge</span>
               </button>
             </div>

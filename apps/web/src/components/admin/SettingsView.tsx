@@ -30,7 +30,6 @@ import {
   MessageCircle,
   Megaphone,
   Activity,
-  RefreshCw,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
 import {
@@ -1022,8 +1021,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
                   onClick={() => void loadModerationDiagnostics(true)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-bold text-emerald-400 disabled:opacity-50 transition-colors"
                 >
-                  <RefreshCw className={`w-3 h-3 ${isLoadingDiagnostics ? 'animate-spin' : ''}`} />
-                  <span>{isLoadingDiagnostics ? 'Checking...' : 'Sync Webhook & Refresh'}</span>
+                  <Activity className={`w-3 h-3 ${isLoadingDiagnostics ? 'animate-pulse' : ''}`} />
+                  <span>{isLoadingDiagnostics ? 'Checking...' : 'Verify Webhook'}</span>
                 </button>
               )}
             </div>

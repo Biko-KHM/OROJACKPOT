@@ -267,8 +267,15 @@ adminReviewRouter.get('/reservations', async (req: Request, res: Response) => {
   res.status(200).json(serialized);
 });
 
-// GET /admin/overview (KPI Metrics from database)
+// GET /admin/overview (KPI Metrics from database, micro-cached 10s & invalidated on mutations)
 adminReviewRouter.get('/overview', async (_req: Request, res: Response) => {
+  const overviewCacheKey = CACHE_KEYS.ADMIN_OVERVIEW || 'cache:admin:overview';
+  const cached = await cache.get<Record<string, unknown>>(overviewCacheKey).catch(() => null);
+  if (cached) {
+    res.status(200).json(cached);
+    return;
+  }
+
   const [
     activeCampaignsCount,
     confirmedReservations,
@@ -297,15 +304,17 @@ adminReviewRouter.get('/overview', async (_req: Request, res: Response) => {
   ]);
 
   const totalRevenueMinor = (confirmedReservations._sum.totalAmountMinor || 0n).toString();
-
-  res.status(200).json({
+  const payload = {
     activeCampaignsCount,
     totalTicketsSold: confirmedClaimsCount,
     totalRevenueMinor,
     pendingReviewsCount,
     failedOutboxCount,
     totalCustomersCount,
-  });
+  };
+
+  await cache.set(overviewCacheKey, payload, 10).catch(() => {});
+  res.status(200).json(payload);
 });
 
 // GET /admin/audit-logs (Immutable Audit Trail with Real User Actor Resolution & History Filters)
@@ -742,12 +751,17 @@ adminReviewRouter.get('/customers/:id', async (req: Request, res: Response) => {
     }
   }
 
-  const allDraws = await prisma.draw.findMany({
-    include: {
-      lottery: { select: { id: true, title: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+  const customerLotteryIds = Array.from(confirmedNumbersByLottery.keys());
+  const allDraws =
+    customerLotteryIds.length > 0
+      ? await prisma.draw.findMany({
+          where: { lotteryId: { in: customerLotteryIds } },
+          include: {
+            lottery: { select: { id: true, title: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
 
   const wonDraws = allDraws.filter((d) => {
     const nums = confirmedNumbersByLottery.get(d.lotteryId);

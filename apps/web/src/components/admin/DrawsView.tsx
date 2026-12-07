@@ -8,7 +8,7 @@ import {
   CheckCircle,
   Copy,
   Check,
-  RefreshCw,
+  Loader2,
   Sparkles,
   Lock,
   FileCheck,
@@ -18,6 +18,7 @@ import { api } from '../../api/client.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { DrawVerificationModal } from '../DrawVerificationModal.js';
 import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 interface DrawsViewProps {
   currentAdmin: AdminUser;
@@ -50,8 +51,8 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
   const isSuperadmin = currentAdmin.role === 'SUPERADMIN';
 
   // 1. Fetch campaigns on mount
-  const fetchCampaigns = async () => {
-    setLoading(true);
+  const fetchCampaigns = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const data = await api.getAdminLotteries();
@@ -63,7 +64,9 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
         setSelectedLotteryId(preferred.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load campaigns');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load campaigns');
+      }
     } finally {
       setLoading(false);
     }
@@ -72,6 +75,13 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
   useEffect(() => {
     void fetchCampaigns();
   }, []);
+
+  useRealtimeAdminSync(['draws'], () => {
+    void fetchCampaigns(true);
+    if (selectedLotteryId) {
+      void fetchDrawsAndCommitments(selectedLotteryId);
+    }
+  });
 
   // 2. Fetch draws & commitments when selected campaign changes
   const fetchDrawsAndCommitments = async (lotteryId: string) => {
@@ -262,19 +272,6 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               </option>
             ))}
           </select>
-          <button
-            onClick={() => {
-              void fetchCampaigns();
-              if (selectedLotteryId) void fetchDrawsAndCommitments(selectedLotteryId);
-            }}
-            disabled={loading || drawsLoading}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${loading || drawsLoading ? 'animate-spin text-emerald-400' : ''}`}
-            />
-          </button>
         </div>
       </div>
 
@@ -432,7 +429,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                   disabled={executing || !isSuperadmin}
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50"
                 >
-                  {executing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>Reveal Secret Seed & Execute Winner Selection</span>
                 </button>
               </div>
@@ -463,7 +460,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                 className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
               >
                 {committing ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <FileCheck className="w-3.5 h-3.5 text-amber-400" />
                 )}
@@ -479,7 +476,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
             >
               {executing ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Executing Verifiable Draw...</span>
                 </>
               ) : (
@@ -514,7 +511,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
         {drawsLoading ? (
           <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center gap-3">
-            <RefreshCw className="w-6 h-6 animate-spin text-amber-400" />
+            <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
             <span>Loading draw history...</span>
           </div>
         ) : draws.length === 0 ? (
@@ -631,7 +628,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                           title="Broadcast winner announcement to Telegram channel"
                         >
                           {announcingId === d.id ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <Send className="w-3.5 h-3.5" />
                           )}

@@ -224,10 +224,15 @@ meRouter.get('/tickets', authenticateCustomer, async (req: Request, res: Respons
   res.status(200).json(tickets);
 });
 
-// GET /me/reservations
+// GET /me/reservations (Supports limit & offset pagination)
 meRouter.get('/reservations', authenticateCustomer, async (req: Request, res: Response) => {
   const user = req.user!;
-  const reservations = await getUserReservations(user.id);
+  const limitParam = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+  const offsetParam = req.query.offset ? parseInt(req.query.offset as string, 10) : undefined;
+  const reservations = await getUserReservations(user.id, {
+    limit: limitParam && !isNaN(limitParam) ? limitParam : undefined,
+    offset: offsetParam && !isNaN(offsetParam) ? offsetParam : undefined,
+  });
   res.status(200).json(reservations);
 });
 

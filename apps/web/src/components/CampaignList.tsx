@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
   ChevronRight,
   Sparkles,
   AlertCircle,
-  RefreshCw,
   ShieldCheck,
   Clock,
   X,
@@ -23,6 +22,9 @@ import { CustomLoader } from './CustomLoader.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { ConfettiCanvas } from './ConfettiCanvas.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { useAppQuery } from '../lib/queryClient.js';
+import { queryKeys } from '../lib/queryKeys.js';
+import { useRealtimeConnectionStatus } from '../lib/realtimeSync.js';
 
 const CACHED_CAMPAIGNS_KEY = 'hiree_cached_campaigns';
 
@@ -60,89 +62,80 @@ interface CampaignListProps {
   isActive?: boolean;
 }
 
-export const CampaignList: React.FC<CampaignListProps> = ({
+export const CampaignList: React.FC<CampaignListProps> = React.memo(({
   onSelectCampaign,
   isActive = true,
 }) => {
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const { t } = useLanguage();
-  const initialCached = getInitialCachedCampaigns();
-  const [campaigns, setCampaigns] = useState<CampaignSummary[]>(initialCached);
-  // Zero-wait startup: If cached campaigns exist, render immediately (isLoading = false)!
-  const [isLoading, setIsLoading] = useState<boolean>(initialCached.length === 0);
-  const [error, setError] = useState<string | null>(null);
+  const initialCached = useMemo(() => getInitialCachedCampaigns(), []);
   const [selectedComingSoon, setSelectedComingSoon] = useState<CampaignSummary | null>(null);
   const [confettiBurstKeys, setConfettiBurstKeys] = useState<Record<string, number>>({});
-  const [myWinningNumbers, setMyWinningNumbers] = useState<Set<number>>(new Set());
   const [verifyDrawCampaign, setVerifyDrawCampaign] = useState<CampaignSummary | null>(null);
-  const hasMountedRef = useRef(false);
-  const hasCampaignsRef = useRef(initialCached.length > 0);
+  const isRealtimeConnected = useRealtimeConnectionStatus();
 
-  const fetchCampaigns = useCallback(async (silent = false, forceRefresh = false) => {
-    if (!silent && !hasCampaignsRef.current) {
-      setIsLoading(true);
-    }
-    setError(null);
-    try {
-      const data = await api.getOpenCampaigns({ forceRefresh });
-      hasCampaignsRef.current = data.length > 0;
-      setCampaigns(data);
+  const {
+    data: campaignsData,
+    isLoading: isQueryLoading,
+    error: queryError,
+    refetch: refetchCampaigns,
+  } = useAppQuery<CampaignSummary[]>({
+    queryKey: queryKeys.openLotteries(),
+    queryFn: () => api.getOpenCampaigns({ forceRefresh: false }),
+    initialData: initialCached.length > 0 ? initialCached : undefined,
+    initialDataUpdatedAt: initialCached.length > 0 ? 0 : undefined,
+    staleTime: 25_000,
+    refetchInterval:
+      isActive && !isRealtimeConnected
+        ? () =>
+            typeof document === 'undefined' || document.visibilityState === 'visible'
+              ? 20_000
+              : false
+        : false,
+  });
+
+  const campaigns = campaignsData ?? initialCached;
+
+  useEffect(() => {
+    if (Array.isArray(campaignsData) && campaignsData.length > 0) {
       try {
-        localStorage.setItem(CACHED_CAMPAIGNS_KEY, JSON.stringify(data));
+        localStorage.setItem(CACHED_CAMPAIGNS_KEY, JSON.stringify(campaignsData));
       } catch {
-        // ignore
+        // ignore storage quota errors
       }
-    } catch (err: unknown) {
-      if (!hasCampaignsRef.current) {
-        const msg = err instanceof Error ? err.message : 'Failed to load campaigns';
-        setError(msg);
-      }
-    } finally {
-      setIsLoading(false);
     }
-  }, []);
+  }, [campaignsData]);
 
-  useEffect(() => {
-    // Always fetch live counts from API on initial mount (silent if cache populated)
-    void fetchCampaigns(initialCached.length > 0, true);
+  const hasDrawnCampaign = useMemo(
+    () => campaigns.some((c) => c.status === 'COMPLETED' || Boolean(c.latestDraw)),
+    [campaigns],
+  );
 
-    // Defer checking winning ticket numbers by 1200ms so initial campaign rendering is 100% unimpeded
-    const timer = setTimeout(() => {
-      void api
-        .getMyConfirmedTickets()
-        .then((reservations) => {
-          const numbers = new Set<number>();
-          reservations.forEach((r) => {
-            r.items.forEach((item) => numbers.add(item.numberValueSnapshot));
-          });
-          setMyWinningNumbers(numbers);
-        })
-        .catch(() => {
-          // Guest / unauthenticated fallback
-        });
-    }, 1200);
+  const { data: myReservationsForWinners } = useAppQuery({
+    queryKey: queryKeys.myTickets('winner-highlight'),
+    queryFn: () => api.getMyConfirmedTickets().catch(() => []),
+    enabled: hasDrawnCampaign && isActive,
+    staleTime: 45_000,
+    retry: false,
+  });
 
-    return () => clearTimeout(timer);
-  }, [fetchCampaigns]);
-
-  // Refresh silently whenever user navigates back to the Campaigns screen or while viewing
-  useEffect(() => {
-    if (!isActive) return;
-
-    if (hasMountedRef.current) {
-      void fetchCampaigns(true, true);
-    } else {
-      hasMountedRef.current = true;
+  const myWinningNumbers = useMemo(() => {
+    const numbers = new Set<number>();
+    if (Array.isArray(myReservationsForWinners)) {
+      myReservationsForWinners.forEach((r) => {
+        r.items.forEach((item) => numbers.add(item.numberValueSnapshot));
+      });
     }
+    return numbers;
+  }, [myReservationsForWinners]);
 
-    const interval = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void fetchCampaigns(true, true);
-      }
-    }, 10000);
-
-    return () => clearInterval(interval);
-  }, [isActive, fetchCampaigns]);
+  const isLoading = isQueryLoading && campaigns.length === 0;
+  const error =
+    campaigns.length === 0 && queryError
+      ? queryError instanceof Error
+        ? queryError.message
+        : 'Failed to load campaigns'
+      : null;
 
   const triggerCelebration = (campaignId: string) => {
     triggerHaptic('success');
@@ -159,7 +152,7 @@ export const CampaignList: React.FC<CampaignListProps> = ({
     }
     if (camp.status === 'CLOSED') {
       triggerHaptic('light');
-      void fetchCampaigns();
+      void refetchCampaigns();
       return;
     }
     if (camp.status === 'DRAFT') {
@@ -185,11 +178,11 @@ export const CampaignList: React.FC<CampaignListProps> = ({
           <button
             onClick={() => {
               triggerHaptic('light');
-              void fetchCampaigns();
+              void refetchCampaigns();
             }}
             className="mt-3 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-bold transition-colors active:scale-95"
           >
-            {t('refreshAvailability')}
+            {t('tryAgain')}
           </button>
         </div>
       </div>
@@ -204,15 +197,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({
         </div>
         <h3 className="text-base font-bold text-slate-200">{t('openCampaigns')}</h3>
         <p className="text-xs text-slate-400 mt-1">{t('noActiveCampaigns')}</p>
-        <button
-          onClick={() => {
-            triggerHaptic('light');
-            void fetchCampaigns();
-          }}
-          className="mt-4 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95"
-        >
-          {t('refreshAvailability')}
-        </button>
       </div>
     );
   }
@@ -595,20 +579,6 @@ export const CampaignList: React.FC<CampaignListProps> = ({
                         <span>{t('viewDrawProcess')}</span>
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerHaptic('light');
-                        void fetchCampaigns();
-                      }}
-                      className="py-1.5 px-2.5 rounded-xl bg-black/55 hover:bg-black/75 backdrop-blur-md border border-[#FDCE02]/30 text-amber-100 text-xs font-bold flex items-center gap-1 transition-colors active:scale-95"
-                      title="Check latest results"
-                    >
-                      <RefreshCw className="w-3 h-3 text-[#FDCE02]" />
-                      <span className="hidden sm:inline">Refresh</span>
-                    </button>
                   </div>
                 </div>
               </div>
@@ -1044,4 +1014,4 @@ export const CampaignList: React.FC<CampaignListProps> = ({
       />
     </div>
   );
-};
+});

@@ -9,7 +9,7 @@ import {
   X,
   ExternalLink,
   Download,
-  RefreshCw,
+  Loader2,
   Cpu,
   Award,
 } from 'lucide-react';
@@ -137,7 +137,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
         {/* Loading / Error States */}
         {loading && (
           <div className="p-8 text-center space-y-3">
-            <RefreshCw className="w-8 h-8 animate-spin text-emerald-400 mx-auto" />
+            <Loader2 className="w-8 h-8 animate-spin text-emerald-400 mx-auto" />
             <p className="text-sm font-bold text-slate-300">
               Checking official draw record...
             </p>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users,
   Search,
-  RefreshCw,
+  Loader2,
   AlertCircle,
   ShieldAlert,
   ShieldCheck,
@@ -23,6 +23,7 @@ import {
 import { api, peekCached } from '../../api/client.js';
 import { AdminCustomerItem, CustomerDetail } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 interface CustomersViewProps {
   onNavigateToAudit?: (userId: string, userName?: string) => void;
@@ -34,7 +35,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
   const initialCachedCustomers = peekCached<AdminCustomerItem[]>(DEFAULT_CUSTOMERS_CACHE_KEY) ?? [];
   const [customers, setCustomers] = useState<AdminCustomerItem[]>(initialCachedCustomers);
   const [isLoading, setIsLoading] = useState(initialCachedCustomers.length === 0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BLOCKED' | 'WITH_TICKETS' | 'WITH_HOLDS'>('ALL');
   const [sortBy, setSortBy] = useState<'createdAt' | 'totalSpent' | 'confirmedTickets' | 'totalReservations' | 'activeHolds'>('createdAt');
@@ -59,8 +59,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
   const fetchCustomers = useCallback(async (useCache = false) => {
     if (!useCache && customers.length === 0) {
       setIsLoading(true);
-    } else if (!useCache) {
-      setIsRefreshing(true);
     }
     setError(null);
     try {
@@ -77,7 +75,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
       }
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   }, [searchQuery, statusFilter, sortBy, sortOrder, customers.length]);
 
@@ -91,6 +88,10 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
     }
     void fetchCustomers(true);
   }, [searchQuery, statusFilter, sortBy, sortOrder]);
+
+  useRealtimeAdminSync(['customers'], () => {
+    void fetchCustomers(false);
+  });
 
   // Fetch customer detail when selectedCustomerId changes
   const fetchCustomerDetail = useCallback(async (id: string) => {
@@ -201,16 +202,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
           <p className="text-xs text-slate-400 mt-1">
             Registered Telegram players, live reservations, lifetime ticket spend, and complete player audit trail
           </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-          <button
-            onClick={() => void fetchCustomers(false)}
-            disabled={isLoading || isRefreshing}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors text-xs font-semibold shadow-sm active:scale-95"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading || isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-            <span>Refresh Players</span>
-          </button>
         </div>
       </div>
 
@@ -1008,7 +999,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
                   }`}
               >
                 {isSubmittingBlock ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : blockTarget.isBlocked ? (
                   <ShieldCheck className="w-3.5 h-3.5" />
                 ) : (

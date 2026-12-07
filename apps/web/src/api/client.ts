@@ -138,7 +138,51 @@ export function resolveUrl(endpoint: string): string {
   return `${cleanBase}${cleanEndpoint}`;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+type InternalRequestInit = RequestInit & { _retriedAuth?: boolean };
+
+let refreshCustomerAuthPromise: Promise<string | null> | null = null;
+
+async function attemptTelegramTokenRenewal(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const initData = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram
+    ?.WebApp?.initData;
+  if (!initData || typeof initData !== 'string' || !initData.trim()) {
+    return null;
+  }
+
+  if (refreshCustomerAuthPromise) {
+    return refreshCustomerAuthPromise;
+  }
+
+  refreshCustomerAuthPromise = (async () => {
+    try {
+      const res = await fetch(resolveUrl('/auth/telegram'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ initData }),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { token?: string };
+      if (body?.token) {
+        setStoredToken(body.token);
+        return body.token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshCustomerAuthPromise = null;
+    }
+  })();
+
+  return refreshCustomerAuthPromise;
+}
+
+async function request<T>(endpoint: string, options: InternalRequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
   headers.set('Accept', 'application/json');
 
@@ -199,6 +243,25 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       response = await executeFetch();
     } else {
       throw fetchErr;
+    }
+  }
+
+  // Transparently recover expired Telegram JWTs on mobile WebView resume via single-flight renewal
+  if (
+    response.status === 401 &&
+    !isAdminEndpoint &&
+    endpoint !== '/auth/telegram' &&
+    !options._retriedAuth
+  ) {
+    const renewedToken = await attemptTelegramTokenRenewal();
+    if (renewedToken) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set('Authorization', `Bearer ${renewedToken}`);
+      return request<T>(endpoint, {
+        ...options,
+        _retriedAuth: true,
+        headers: retryHeaders,
+      });
     }
   }
 
@@ -272,21 +335,34 @@ export function setCached<T>(key: string, data: T): void {
   memoryCache.set(key, { data, timestamp: Date.now() });
 }
 
-export function clearClientCache(keyPrefix?: string): void {
+let externalQueryCacheClearer: ((keyPrefix?: string) => void) | null = null;
+
+export function registerQueryCacheClearer(fn: (keyPrefix?: string) => void): void {
+  externalQueryCacheClearer = fn;
+}
+
+export function clearClientCache(
+  keyPrefix?: string,
+  options?: { memoryOnly?: boolean },
+): void {
   if (!keyPrefix) {
     memoryCache.clear();
     inFlightRequests.clear();
-    return;
-  }
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(keyPrefix)) {
-      memoryCache.delete(key);
+  } else {
+    for (const key of memoryCache.keys()) {
+      if (key.startsWith(keyPrefix)) {
+        memoryCache.delete(key);
+      }
+    }
+    for (const key of inFlightRequests.keys()) {
+      if (key.startsWith(keyPrefix)) {
+        inFlightRequests.delete(key);
+      }
     }
   }
-  for (const key of inFlightRequests.keys()) {
-    if (key.startsWith(keyPrefix)) {
-      inFlightRequests.delete(key);
-    }
+
+  if (!options?.memoryOnly && externalQueryCacheClearer) {
+    externalQueryCacheClearer(keyPrefix);
   }
 }
 
@@ -349,16 +425,11 @@ export const api = {
     return data;
   },
 
-  // 2. Open Campaigns (Accelerated with 15s in-memory SWR cache for 0ms transitions)
+  // 2. Open Campaigns (Accelerated with 20s in-memory SWR + in-flight dedup)
   async getOpenCampaigns(options?: { forceRefresh?: boolean }): Promise<CampaignSummary[]> {
-    const cacheKey = 'open_campaigns';
-    if (!options?.forceRefresh) {
-      const cached = getCached<CampaignSummary[]>(cacheKey, 15000);
-      if (cached) return cached;
-    }
-    const data = await request<CampaignSummary[]>('/lotteries');
-    setCached(cacheKey, data);
-    return data;
+    return dedupedCachedFetch('open_campaigns', 20000, options?.forceRefresh, () =>
+      request<CampaignSummary[]>('/lotteries'),
+    );
   },
 
   // 3. Campaign Detail
@@ -366,9 +437,17 @@ export const api = {
     return request<CampaignSummary>(`/lotteries/${id}`);
   },
 
-  // 4. Numbers Summary (short-pollable)
-  async getNumbersSummary(lotteryId: string): Promise<NumbersSummaryResponse> {
-    return request<NumbersSummaryResponse>(`/lotteries/${lotteryId}/numbers-summary`);
+  // 4. Numbers Summary (deduplicated + cached cleanly)
+  async getNumbersSummary(
+    lotteryId: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<NumbersSummaryResponse> {
+    return dedupedCachedFetch(
+      `numbers_summary_${lotteryId}`,
+      10000,
+      options?.forceRefresh,
+      () => request<NumbersSummaryResponse>(`/lotteries/${lotteryId}/numbers-summary`),
+    );
   },
 
   // 5. Create Hold Reservation
@@ -491,13 +570,24 @@ export const api = {
     return request<ReservationDetails[]>(`/me/tickets${qs}`);
   },
 
-  async getMyReservations(): Promise<ReservationDetails[]> {
-    return request<ReservationDetails[]>('/me/reservations');
+  async getMyReservations(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<ReservationDetails[]> {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.offset) query.set('offset', String(params.offset));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return request<ReservationDetails[]>(`/me/reservations${qs}`);
   },
 
   // 11b. Enterprise Session Continuity: Active Ticket Hold Recovery
-  async getActiveHold(): Promise<{ activeHold: ReservationDetails | null }> {
-    return request<{ activeHold: ReservationDetails | null }>('/me/active-hold');
+  async getActiveHold(options?: {
+    forceRefresh?: boolean;
+  }): Promise<{ activeHold: ReservationDetails | null }> {
+    return dedupedCachedFetch('active_hold', 10000, options?.forceRefresh, () =>
+      request<{ activeHold: ReservationDetails | null }>('/me/active-hold'),
+    );
   },
 
   // 12. Admin Authentication

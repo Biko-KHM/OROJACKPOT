@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Trophy,
-  RefreshCw,
   Copy,
   Check,
 } from 'lucide-react';
@@ -15,6 +14,9 @@ import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.js';
 import { CustomLoader } from './CustomLoader.js';
 import { triggerHaptic } from '../utils/haptics.js';
+import { useAppQuery } from '../lib/queryClient.js';
+import { queryKeys } from '../lib/queryKeys.js';
+import { useRealtimeConnectionStatus } from '../lib/realtimeSync.js';
 
 interface ReservationStatusScreenProps {
   reservationId: string;
@@ -28,33 +30,22 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
   onViewMyTickets,
 }) => {
   const { t } = useLanguage();
-  const [reservation, setReservation] = useState<ReservationDetails | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [hasCopiedRef, setHasCopiedRef] = useState<boolean>(false);
+  const isRealtimeConnected = useRealtimeConnectionStatus();
 
-  const fetchStatus = async () => {
-    try {
-      const data = await api.getReservation(reservationId);
-      setReservation(data);
-    } catch (err) {
-      console.error('Failed to poll reservation status:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchStatus();
-
-    // Auto-poll status every 4 seconds while PENDING_REVIEW
-    const interval = setInterval(() => {
-      if (reservation?.status === 'PENDING_REVIEW' || isLoading) {
-        void fetchStatus();
-      }
-    }, 4000);
-
-    return () => clearInterval(interval);
-  }, [reservationId, reservation?.status]);
+  const { data: reservation, isLoading } = useAppQuery<ReservationDetails>({
+    queryKey: queryKeys.reservationDetail(reservationId),
+    queryFn: () => api.getReservation(reservationId),
+    staleTime: 8_000,
+    refetchInterval: (query) => {
+      const st = query.state.data?.status;
+      if (st && st !== 'PENDING_REVIEW') return false;
+      if (isRealtimeConnected) return false;
+      return typeof document === 'undefined' || document.visibilityState === 'visible'
+        ? 12_000
+        : false;
+    },
+  });
 
   const hasTriggeredStatusHaptic = React.useRef(false);
 
@@ -82,7 +73,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
     }
   };
 
-  if (isLoading) {
+  if (isLoading && !reservation) {
     return <CustomLoader fullScreen={false} message="Checking reservation status" />;
   }
 
@@ -225,18 +216,8 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             </div>
           </div>
 
-          <div className="space-y-2">
-            <button
-              onClick={() => {
-                triggerHaptic('light');
-                void fetchStatus();
-              }}
-              className="w-full py-3 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 active:scale-95"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{t('refreshAvailability')}</span>
-            </button>
-            {onViewMyTickets && (
+          {onViewMyTickets && (
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => {
@@ -248,8 +229,8 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
                 <span>View Under Review in My Tickets</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 

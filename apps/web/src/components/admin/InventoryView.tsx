@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Search,
-  RefreshCw,
+  Loader2,
   Clock,
   CheckCircle2,
   Lock,
@@ -23,6 +23,7 @@ import { api, peekCached } from '../../api/client.js';
 import { AdminLottery, NumberInventoryItem, NumberStatus } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 interface InventoryViewProps {
   initialLotteryId?: string;
@@ -125,6 +126,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       void fetchInventory(false);
     }
   }, [selectedLotteryId, fetchInventory]);
+
+  useRealtimeAdminSync(['inventory'], () => {
+    if (selectedLotteryId) {
+      void fetchInventory(true);
+    }
+  });
 
   // Client-side instant filtering (0ms status/search filtering without extra network round-trips)
   const inventory = useMemo(() => {
@@ -335,15 +342,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           >
             <FileSpreadsheet className={`w-3.5 h-3.5 text-emerald-400 ${isExporting ? 'animate-pulse' : ''}`} />
             <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
-          </button>
-
-          <button
-            onClick={() => void fetchInventory(true)}
-            disabled={isLoading || !selectedLotteryId}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
-            <span>Refresh Inventory</span>
           </button>
         </div>
       </div>
@@ -840,7 +838,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               >
                 {isSubmitting ? (
                   <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Reserving...</span>
                   </>
                 ) : (
@@ -909,7 +907,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               >
                 {isReleasing ? (
                   <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Releasing...</span>
                   </>
                 ) : (

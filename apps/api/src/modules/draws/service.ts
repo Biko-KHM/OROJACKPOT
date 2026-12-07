@@ -13,6 +13,12 @@ import {
   selectWinningIndexRejectionSampling,
   verifyDrawProof,
 } from '@tg-lottery/shared';
+import { clearSummaryCache } from '../lotteries/service.js';
+import {
+  emitDrawStarted,
+  emitLotteryUpdated,
+  emitWinnerAnnounced,
+} from '../../realtime/socket.js';
 
 export class DrawError extends Error {
   public readonly code: string;
@@ -92,7 +98,7 @@ export async function prepareDrawCommitment({
     throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can prepare lottery draw commitments.', 403);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const commitmentResult = await prisma.$transaction(async (tx) => {
     // 1. Lock and verify campaign status
     const lottery = await tx.lottery.findUnique({
       where: { id: lotteryId },
@@ -232,6 +238,14 @@ export async function prepareDrawCommitment({
 
     return serializeCommitment(commitment, false);
   });
+
+  emitDrawStarted({
+    lotteryId,
+    prizeLabel,
+    commitmentId: commitmentResult.id,
+  });
+
+  return commitmentResult;
 }
 
 // --------------------------------------------------------------------------
@@ -249,7 +263,7 @@ export async function executeDrawFromCommitment({
     throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can execute lottery draws.', 403);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const executed = await prisma.$transaction(async (tx) => {
     // 1. Lock and verify commitment
     const commitment = await tx.drawCommitment.findUnique({
       where: { id: commitmentId },
@@ -491,6 +505,21 @@ export async function executeDrawFromCommitment({
       verificationProof,
     };
   });
+
+  await clearSummaryCache(executed.lotteryId);
+  emitWinnerAnnounced({
+    lotteryId: executed.lotteryId,
+    winningNumber: executed.winningNumber,
+    prizeLabel: executed.prizeLabel,
+    winnerName: executed.winner?.firstName || executed.winner?.username || null,
+  });
+  emitLotteryUpdated({
+    lotteryId: executed.lotteryId,
+    action: 'DRAW_EXECUTED',
+    status: LotteryStatus.COMPLETED,
+  });
+
+  return executed;
 }
 
 // --------------------------------------------------------------------------

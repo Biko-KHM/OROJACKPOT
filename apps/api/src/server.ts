@@ -1,9 +1,11 @@
+import http from 'node:http';
 import { app } from './app.js';
 import { config } from './config/index.js';
 import { logger } from './logger/index.js';
 import { startWorker } from './worker/index.js';
 import { bootstrapSuperadmin } from './modules/auth/service.js';
 import { ensureTelegramWebhookAllowedUpdates } from './modules/telegram/service.js';
+import { initRealtimeSocket, closeRealtimeSocket } from './realtime/socket.js';
 
 // Polyfill BigInt.prototype.toJSON to prevent uncaught serialization errors across JSON.stringify, pino, & res.json
 if (!(BigInt.prototype as any).toJSON) {
@@ -33,7 +35,10 @@ if (config.NODE_ENV !== 'test') {
   void ensureTelegramWebhookAllowedUpdates();
 }
 
-const server = app.listen(config.PORT, () => {
+const httpServer = http.createServer(app);
+initRealtimeSocket(httpServer);
+
+const server = httpServer.listen(config.PORT, () => {
   logger.info(`Server started on port ${config.PORT} [${config.NODE_ENV}]`);
 });
 
@@ -75,6 +80,7 @@ const gracefulShutdown = (signal: string) => {
   logger.info(`Received ${signal}, shutting down gracefully...`);
   if (pingInterval) clearInterval(pingInterval);
   stopWorker();
+  void closeRealtimeSocket().catch(() => {});
   server.close(() => {
     logger.info('HTTP server closed');
     process.exit(0);

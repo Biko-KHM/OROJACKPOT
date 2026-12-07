@@ -15,6 +15,8 @@ import {
 import { AdminUser } from '../../types/index.js';
 import { api } from '../../api/client.js';
 import { triggerHaptic } from '../../utils/haptics.js';
+import { appQueryClient, useAppQuery } from '../../lib/queryClient.js';
+import { queryKeys } from '../../lib/queryKeys.js';
 import { AdminOverviewView } from './AdminOverviewView.js';
 import { CampaignsView } from './CampaignsView.js';
 import { RefundsView } from './RefundsView.js';
@@ -161,45 +163,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [inspectLotteryId, setInspectLotteryId] = useState<string | undefined>(undefined);
   const [inspectLotteryTitle, setInspectLotteryTitle] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [pendingReviewsCount, setPendingReviewsCount] = useState<number | null>(null);
 
   // Dynamic desktop check: sidebar is rendered exclusively on desktop PC viewports (>= 1024px)
   const isDesktop = useIsDesktop();
 
-  // Periodic overview badge polling & idle background prefetching of other admin tabs
-  useEffect(() => {
-    let isMounted = true;
-    const fetchBadge = (forceRefresh = false) => {
-      api
-        .getAdminOverview({ forceRefresh })
-        .then((data) => {
-          if (isMounted && data && typeof data.pendingReviewsCount === 'number') {
-            setPendingReviewsCount(data.pendingReviewsCount);
-          }
-        })
-        .catch(() => { });
-    };
-    fetchBadge(false);
-    const timer = setInterval(() => fetchBadge(true), 45000);
+  // Shared overview query kept live by Socket.IO admin room events (eliminates blind 45s polling and 6-call startup stampede)
+  const { data: overviewData } = useAppQuery({
+    queryKey: queryKeys.admin.overview(),
+    queryFn: () => api.getAdminOverview(),
+    staleTime: 25_000,
+  });
+  const pendingReviewsCount =
+    typeof overviewData?.pendingReviewsCount === 'number'
+      ? overviewData.pendingReviewsCount
+      : null;
 
-    // Pre-warm remaining Superadmin tabs quietly in the background after initial render
-    const prefetchTimer = setTimeout(() => {
-      if (!isMounted) return;
-      void api.getAdminLotteries().catch(() => { });
-      void api.getAdminSubmissions('SUBMITTED').catch(() => { });
-      void api
-        .getAdminCustomers({ status: 'ALL', sortBy: 'createdAt', sortOrder: 'desc' })
-        .catch(() => { });
-      void api.getAdminSettings().catch(() => { });
-      void api.getAdminUsers().catch(() => { });
-    }, 350);
-
-    return () => {
-      isMounted = false;
-      clearInterval(timer);
-      clearTimeout(prefetchTimer);
-    };
-  }, []);
+  const handlePrefetchTab = (tab: AdminTab) => {
+    if (tab === 'campaigns') {
+      void appQueryClient.prefetchQuery({
+        queryKey: queryKeys.admin.lotteries('ALL'),
+        queryFn: () => api.getAdminLotteries(),
+        staleTime: 30_000,
+      });
+    } else if (tab === 'reviews') {
+      void appQueryClient.prefetchQuery({
+        queryKey: queryKeys.admin.submissions('SUBMITTED', '', 1, 25),
+        queryFn: () => api.getAdminSubmissions('SUBMITTED'),
+        staleTime: 20_000,
+      });
+    }
+  };
 
   const handleInspectInventory = (lotteryId: string, title: string) => {
     setInspectLotteryId(lotteryId);
@@ -303,6 +296,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       key={`desktop-${id}`}
                       onClick={() => handleSelectTab(id)}
+                      onMouseEnter={() => handlePrefetchTab(id)}
                       className={`w-full flex items-center justify-between px-3 py-1.5 xl:py-2 rounded-xl font-semibold text-xs transition-all text-left group ${isActive
                         ? 'bg-[#00d26a] text-white font-bold shadow-md shadow-[#00d26a]/20'
                         : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'

@@ -10,7 +10,7 @@ interface HeaderProps {
   onOpenAdmin?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, onOpenAdmin }) => {
+export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectTab, onOpenAdmin }) => {
   const { language, setLanguage, t } = useLanguage();
   const { user } = useAuth();
 
@@ -156,5 +156,5 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onSelectTab, onOpenA
       </div>
     </header>
   );
-};
+});
 

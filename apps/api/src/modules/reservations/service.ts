@@ -4,6 +4,7 @@ import { LotteryStatus, ReservationStatus, UserRole, Reservation, ReservationIte
 import { clearSummaryCache } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { expireHolds } from '../../worker/expireHolds.js';
+import { emitLotteryNumbersChanged, emitLotteryUpdated } from '../../realtime/socket.js';
 
 type ReservationItemWithNumber = Partial<ReservationItem> & {
   lotteryNumberId?: string;
@@ -468,9 +469,12 @@ export async function createReservation(
   }
 
   // Clear public summary cache so new held status is reflected
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
 
   const serialized = serializeReservation(created);
+
+  emitLotteryNumbersChanged({ lotteryId, numbers: sortedNumbers, status: 'HELD' });
+  emitLotteryUpdated({ lotteryId, action: 'RESERVATION_CREATED' });
 
   // Cache active hold session and persist non-critical telemetry/audit asynchronously after commit
   if (created.holdExpiresAt) {
@@ -616,8 +620,12 @@ export async function cancelReservation(
     return updated;
   });
 
-  clearSummaryCache(result.lotteryId);
+  await clearSummaryCache(result.lotteryId);
   void cache.del(CACHE_KEYS.ACTIVE_HOLD(result.userId));
+
+  const releasedNumbers = (result.items || []).map((i) => i.numberValueSnapshot);
+  emitLotteryNumbersChanged({ lotteryId: result.lotteryId, numbers: releasedNumbers, status: 'AVAILABLE' });
+  emitLotteryUpdated({ lotteryId: result.lotteryId, action: 'RESERVATION_CANCELLED' });
 
   return serializeReservation(result);
 }
@@ -656,7 +664,13 @@ export async function getReservationById(
 /**
  * Retrieves all reservations for a given user.
  */
-export async function getUserReservations(userId: string): Promise<SerializedReservation[]> {
+export async function getUserReservations(
+  userId: string,
+  pagination?: { limit?: number; offset?: number },
+): Promise<SerializedReservation[]> {
+  const limit = pagination?.limit ? Math.min(Math.max(1, pagination.limit), 100) : 30;
+  const offset = pagination?.offset && pagination.offset > 0 ? pagination.offset : undefined;
+
   const reservations = await prisma.reservation.findMany({
     where: { userId },
     include: {
@@ -666,6 +680,8 @@ export async function getUserReservations(userId: string): Promise<SerializedRes
       lottery: true,
     },
     orderBy: { createdAt: 'desc' },
+    take: limit,
+    skip: offset,
   });
 
   return reservations.map(serializeReservation);
@@ -700,11 +716,32 @@ export async function getUserConfirmedTickets(
     include: {
       items: {
         orderBy: { numberValueSnapshot: 'asc' },
+        select: {
+          id: true,
+          lotteryNumberId: true,
+          numberValueSnapshot: true,
+          unitPriceMinor: true,
+        },
       },
       lottery: {
-        include: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          status: true,
+          prizeDescription: true,
+          ticketPriceMinor: true,
+          holdMinutes: true,
+          paymentInstructions: true,
           draws: {
             orderBy: { drawOrder: 'asc' },
+            select: {
+              id: true,
+              winningNumber: true,
+              winningIndex: true,
+              prizeLabel: true,
+              createdAt: true,
+            },
           },
         },
       },
@@ -714,7 +751,7 @@ export async function getUserConfirmedTickets(
     skip: offset,
   });
 
-  return reservations.map(serializeReservation);
+  return reservations.map((res) => serializeReservation(res as unknown as ReservationWithRelations));
 }
 
 /**

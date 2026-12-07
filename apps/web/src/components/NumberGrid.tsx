@@ -7,7 +7,7 @@ import {
   Lock,
   Eye,
   Sparkles,
-  RefreshCw,
+  Loader2,
   AlertTriangle,
   ArrowLeft,
 } from 'lucide-react';
@@ -15,6 +15,12 @@ import { CampaignSummary, NumberStatus } from '../types/index.js';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.js';
 import { triggerHaptic } from '../utils/haptics.js';
+import { useAppQuery } from '../lib/queryClient.js';
+import { queryKeys } from '../lib/queryKeys.js';
+import {
+  useRealtimeConnectionStatus,
+  useRealtimeLotterySubscription,
+} from '../lib/realtimeSync.js';
 
 interface NumberGridProps {
   campaign: CampaignSummary;
@@ -31,7 +37,69 @@ const ITEMS_PER_ROW = 5;
 const ROW_HEIGHT = 64; // px per row (height + gap)
 const BUFFER_ROWS = 4;
 
-export const NumberGrid: React.FC<NumberGridProps> = ({
+interface NumberCellProps {
+  numberValue: number;
+  rowIndex: number;
+  colIndex: number;
+  state: NumberStatus | 'SELECTED';
+  onSelect: (numberValue: number) => void;
+}
+
+const NumberCell = React.memo<NumberCellProps>(
+  ({ numberValue, rowIndex, colIndex, state, onSelect }) => {
+    let buttonStyle =
+      'bg-[#0e131b] border-[#1a2230] text-slate-200 hover:bg-[#131923] hover:border-fulus-green active:scale-90';
+    let badgeIcon = <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green" />;
+
+    if (state === 'SELECTED') {
+      buttonStyle =
+        'bg-fulus-green border-fulus-green text-white font-black shadow-lg shadow-fulus-green/30 scale-95 ring-2 ring-fulus-green active:scale-90';
+      badgeIcon = <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />;
+    } else if (state === 'HELD') {
+      buttonStyle =
+        'bg-amber-950/20 border-amber-500/30 text-amber-400/80 cursor-not-allowed opacity-80';
+      badgeIcon = <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />;
+    } else if (state === 'PENDING_REVIEW') {
+      buttonStyle =
+        'bg-purple-950/20 border-purple-500/30 text-purple-400/80 cursor-not-allowed opacity-80';
+      badgeIcon = <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-purple-400" />;
+    } else if (state === 'RESERVED') {
+      buttonStyle =
+        'bg-[#080b10] border-[#161c26] text-fulus-dim cursor-not-allowed opacity-50 line-through';
+      badgeIcon = <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-dim" />;
+    }
+
+    const top = rowIndex * ROW_HEIGHT;
+    const leftPercent = colIndex * 20;
+
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: `${top}px`,
+          left: `${leftPercent}%`,
+          width: '20%',
+          height: '56px',
+          padding: '2.5px',
+        }}
+      >
+        <button
+          onClick={() => onSelect(numberValue)}
+          disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
+          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center transition-all ${buttonStyle}`}
+          aria-label={`Number ${numberValue}, Status: ${state}`}
+        >
+          <span className="text-xs sm:text-sm font-bold tracking-tight leading-none font-mono">
+            {numberValue}
+          </span>
+          <span className="mt-0.5">{badgeIcon}</span>
+        </button>
+      </div>
+    );
+  },
+);
+
+export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
   campaign,
   selectedNumbers,
   onToggleNumber,
@@ -42,13 +110,12 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
   onClearConflictBanner: _onClearConflictBanner,
 }) => {
   const { t } = useLanguage();
-  const [statusMap, setStatusMap] = useState<Map<number, NumberStatus>>(new Map());
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isRealtimeConnected = useRealtimeConnectionStatus();
+  useRealtimeLotterySubscription(campaign.id);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const rafScrollRef = useRef<number | null>(null);
   const [scrollTop, setScrollTop] = useState<number>(0);
   const [containerHeight, setContainerHeight] = useState<number>(500);
 
@@ -68,53 +135,42 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
     return allNumbers.filter((num) => num.toString().includes(query));
   }, [allNumbers, searchQuery]);
 
-  // Fetch numbers summary from API
-  const fetchSummary = useCallback(
-    async (isBackground = false) => {
-      if (!isBackground) setIsLoading(true);
-      else setIsRefreshing(true);
+  const {
+    data: summaryData,
+    isLoading: isSummaryLoading,
+    error: summaryError,
+    refetch: refetchSummary,
+  } = useAppQuery({
+    queryKey: queryKeys.numbersSummary(campaign.id),
+    queryFn: () => api.getNumbersSummary(campaign.id),
+    staleTime: 10_000,
+    refetchInterval: !isRealtimeConnected
+      ? () =>
+          typeof document === 'undefined' || document.visibilityState === 'visible'
+            ? 12_000
+            : false
+      : false,
+  });
 
-      try {
-        const summary = await api.getNumbersSummary(campaign.id);
-        const map = new Map<number, NumberStatus>();
-
-        // Expand summary ranges into map
-        for (const range of summary.ranges) {
-          for (let n = range.start; n <= range.end; n++) {
-            map.set(n, range.status);
-          }
-        }
-
-        setStatusMap(map);
-        setErrorMessage(null);
-      } catch (err: unknown) {
-        if (!isBackground) {
-          const msg = err instanceof Error ? err.message : 'Failed to fetch inventory';
-          setErrorMessage(msg);
-        }
-      } finally {
-        setIsLoading(false);
-        setIsRefreshing(false);
+  const statusMap = useMemo(() => {
+    const map = new Map<number, NumberStatus>();
+    if (!summaryData?.ranges) return map;
+    for (const range of summaryData.ranges) {
+      for (let n = range.start; n <= range.end; n++) {
+        map.set(n, range.status);
       }
-    },
-    [campaign.id],
-  );
+    }
+    return map;
+  }, [summaryData]);
 
-  // Initial load
-  useEffect(() => {
-    void fetchSummary();
-  }, [fetchSummary]);
-
-  // Short polling every 5 seconds while visible
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        void fetchSummary(true);
-      }
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [fetchSummary]);
+  const selectedSet = useMemo(() => new Set(selectedNumbers), [selectedNumbers]);
+  const isLoading = isSummaryLoading && statusMap.size === 0;
+  const errorMessage =
+    !summaryData && summaryError
+      ? summaryError instanceof Error
+        ? summaryError.message
+        : 'Failed to fetch inventory'
+      : null;
 
   // Measure container height
   useEffect(() => {
@@ -126,13 +182,27 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
     };
     updateSize();
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      if (rafScrollRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafScrollRef.current);
+      }
+    };
   }, []);
 
-  // Track scroll position
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    setScrollTop(e.currentTarget.scrollTop);
-  };
+  // Track scroll position smoothly via requestAnimationFrame
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const nextScrollTop = e.currentTarget.scrollTop;
+    if (typeof requestAnimationFrame !== 'function') {
+      setScrollTop(nextScrollTop);
+      return;
+    }
+    if (rafScrollRef.current !== null) return;
+    rafScrollRef.current = requestAnimationFrame(() => {
+      rafScrollRef.current = null;
+      setScrollTop(nextScrollTop);
+    });
+  }, []);
 
   // Virtualization Calculations
   const totalRows = Math.ceil(filteredNumbers.length / ITEMS_PER_ROW);
@@ -164,20 +234,26 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
   const pricePerTicket = Number(campaign.ticketPriceMinor) / 100;
   const totalPrice = (pricePerTicket * selectedNumbers.length).toFixed(2);
 
-  const getNumberState = (num: number) => {
-    if (selectedNumbers.includes(num)) return 'SELECTED';
-    return statusMap.get(num) || 'AVAILABLE';
-  };
+  const getNumberState = useCallback(
+    (num: number): NumberStatus | 'SELECTED' => {
+      if (selectedSet.has(num)) return 'SELECTED';
+      return statusMap.get(num) || 'AVAILABLE';
+    },
+    [selectedSet, statusMap],
+  );
 
-  const handleNumberClick = (num: number) => {
-    const state = getNumberState(num);
-    if (state === 'AVAILABLE' || state === 'SELECTED') {
-      triggerHaptic('selection');
-      onToggleNumber(num);
-    } else {
-      triggerHaptic('warning');
-    }
-  };
+  const handleNumberClick = useCallback(
+    (num: number) => {
+      const state = selectedSet.has(num) ? 'SELECTED' : statusMap.get(num) || 'AVAILABLE';
+      if (state === 'AVAILABLE' || state === 'SELECTED') {
+        triggerHaptic('selection');
+        onToggleNumber(num);
+      } else {
+        triggerHaptic('warning');
+      }
+    },
+    [selectedSet, statusMap, onToggleNumber],
+  );
 
   const handleClearSelection = () => {
     triggerHaptic('light');
@@ -214,19 +290,6 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
             </span>
           </p>
         </div>
-
-        <button
-          onClick={() => {
-            triggerHaptic('light');
-            void fetchSummary(false);
-          }}
-          className={`p-2 rounded-xl bg-[#131923] text-slate-300 hover:text-fulus-green transition-colors shrink-0 active:scale-95 ${
-            isRefreshing ? 'animate-spin text-fulus-green' : ''
-          }`}
-          title={t('refreshAvailability')}
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Search Input & Selection Counter */}
@@ -300,7 +363,7 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
           <button
             onClick={() => {
               triggerHaptic('light');
-              void fetchSummary(false);
+              void refetchSummary();
             }}
             className="font-bold underline ml-1"
           >
@@ -318,7 +381,7 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
       >
         {isLoading ? (
           <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
-            <RefreshCw className="w-6 h-6 animate-spin text-fulus-green" />
+            <Loader2 className="w-6 h-6 animate-spin text-fulus-green" />
             <p className="text-xs">{t('loading')}</p>
           </div>
         ) : filteredNumbers.length === 0 ? (
@@ -331,61 +394,16 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
               className="w-full relative"
               style={{ height: `${totalGridHeight}px` }}
             >
-              {visibleNumbers.map(({ numberValue, rowIndex, colIndex }) => {
-                const state = getNumberState(numberValue);
-
-                let buttonStyle =
-                  'bg-[#0e131b] border-[#1a2230] text-slate-200 hover:bg-[#131923] hover:border-fulus-green active:scale-90';
-                let badgeIcon = <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green" />;
-
-                if (state === 'SELECTED') {
-                  buttonStyle =
-                    'bg-fulus-green border-fulus-green text-white font-black shadow-lg shadow-fulus-green/30 scale-95 ring-2 ring-fulus-green active:scale-90';
-                  badgeIcon = <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />;
-                } else if (state === 'HELD') {
-                  buttonStyle =
-                    'bg-amber-950/20 border-amber-500/30 text-amber-400/80 cursor-not-allowed opacity-80';
-                  badgeIcon = <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />;
-                } else if (state === 'PENDING_REVIEW') {
-                  buttonStyle =
-                    'bg-purple-950/20 border-purple-500/30 text-purple-400/80 cursor-not-allowed opacity-80';
-                  badgeIcon = <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-purple-400" />;
-                } else if (state === 'RESERVED') {
-                  buttonStyle =
-                    'bg-[#080b10] border-[#161c26] text-fulus-dim cursor-not-allowed opacity-50 line-through';
-                  badgeIcon = <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-dim" />;
-                }
-
-                // Compute absolute positions inside the virtual container
-                const top = rowIndex * ROW_HEIGHT;
-                const leftPercent = colIndex * 20; // 5 columns = 20% each
-
-                return (
-                  <div
-                    key={numberValue}
-                    style={{
-                      position: 'absolute',
-                      top: `${top}px`,
-                      left: `${leftPercent}%`,
-                      width: '20%',
-                      height: '56px',
-                      padding: '2.5px',
-                    }}
-                  >
-                    <button
-                      onClick={() => handleNumberClick(numberValue)}
-                      disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
-                      className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center transition-all ${buttonStyle}`}
-                      aria-label={`Number ${numberValue}, Status: ${state}`}
-                    >
-                      <span className="text-xs sm:text-sm font-bold tracking-tight leading-none font-mono">
-                        {numberValue}
-                      </span>
-                      <span className="mt-0.5">{badgeIcon}</span>
-                    </button>
-                  </div>
-                );
-              })}
+              {visibleNumbers.map(({ numberValue, rowIndex, colIndex }) => (
+                <NumberCell
+                  key={numberValue}
+                  numberValue={numberValue}
+                  rowIndex={rowIndex}
+                  colIndex={colIndex}
+                  state={getNumberState(numberValue)}
+                  onSelect={handleNumberClick}
+                />
+              ))}
             </div>
             {/* Bottom clearance spacer so final row scrolls cleanly above the floating bottom menubar */}
             <div
@@ -427,12 +445,12 @@ export const NumberGrid: React.FC<NumberGridProps> = ({
             disabled={isCheckingOut}
             className="fulus-btn-primary px-5 py-2.5 sm:px-6 sm:py-3 text-xs sm:text-sm font-bold shadow-xl active:scale-95 disabled:opacity-60 flex items-center gap-2"
           >
-            {isCheckingOut && <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />}
+            {isCheckingOut && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
             <span>{isCheckingOut ? t('holdingTickets') : t('holdButton')}</span>
           </button>
         </div>
       )}
     </div>
   );
-};
+});
 

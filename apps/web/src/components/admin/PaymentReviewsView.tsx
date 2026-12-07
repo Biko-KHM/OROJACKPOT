@@ -4,7 +4,6 @@ import {
   XCircle,
   AlertTriangle,
   Eye,
-  RefreshCw,
   ExternalLink,
   FileText,
   Check,
@@ -21,6 +20,7 @@ import {
 import { api, ApiError, resolveUrl, peekCached } from '../../api/client.js';
 import { PaymentSubmissionReviewItem, AdminLottery } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 export const PaymentReviewsView: React.FC = () => {
   const [submissions, setSubmissions] = useState<PaymentSubmissionReviewItem[]>(
@@ -32,7 +32,6 @@ export const PaymentReviewsView: React.FC = () => {
   const [isLoading, setIsLoading] = useState(
     () => (peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?status=SUBMITTED') ?? []).length === 0,
   );
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'SUBMITTED' | 'ALL'>('SUBMITTED');
   const [historySubFilter, setHistorySubFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
   const [selectedCampaign, setSelectedCampaign] = useState<string>('ALL');
@@ -88,8 +87,6 @@ export const PaymentReviewsView: React.FC = () => {
 
     if (!useCache && submissions.length === 0) {
       setIsLoading(true);
-    } else if (!useCache) {
-      setIsRefreshing(true);
     }
     setError(null);
     try {
@@ -107,13 +104,16 @@ export const PaymentReviewsView: React.FC = () => {
       }
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   }, [statusFilter, submissions.length]);
 
   useEffect(() => {
     void fetchSubmissions(true);
   }, [statusFilter]);
+
+  useRealtimeAdminSync(['submissions'], () => {
+    void fetchSubmissions(false);
+  });
 
   // Duplicate Receipt File SHA256 Detection (FR-20)
   const duplicatesMap = useMemo(() => {
@@ -376,16 +376,6 @@ export const PaymentReviewsView: React.FC = () => {
           <p className="text-xs text-slate-400 mt-0.5">
             Audit customer proof, detect duplicate references, and confirm CBE/Telebirr settlements
           </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={() => void fetchSubmissions(false)}
-            disabled={isLoading || isRefreshing}
-            className="p-2.5 rounded-xl bg-[#0e131b] hover:bg-[#131923] border border-[#1a2230] text-slate-300 transition-colors shadow-sm active:scale-95"
-            title="Refresh queue"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading || isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-          </button>
         </div>
       </div>
 
@@ -986,7 +976,7 @@ export const PaymentReviewsView: React.FC = () => {
                   <div className="rounded-2xl border border-[#1a2230] bg-[#080b10] overflow-hidden flex items-center justify-center min-h-[300px] relative p-2">
                     {isLoadingEvidence ? (
                       <div className="flex flex-col items-center justify-center p-8 text-slate-400 space-y-2">
-                        <RefreshCw className="w-6 h-6 animate-spin text-emerald-400" />
+                        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
                         <span className="text-xs">Generating secure signed preview URL...</span>
                       </div>
                     ) : evidenceUrl ? (

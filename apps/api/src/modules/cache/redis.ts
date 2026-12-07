@@ -261,6 +261,7 @@ export const cache = new CacheService();
 export const CACHE_KEYS = {
   OPEN_LOTTERIES: 'cache:lotteries:open',
   ALL_LOTTERIES: 'cache:lotteries:all',
+  ADMIN_OVERVIEW: 'cache:admin:overview',
   LOTTERY: (id: string) => `cache:lottery:${id}`,
   NUMBERS_SUMMARY: (id: string) => `cache:lottery:${id}:numbers-summary`,
   USER_PROFILE: (id: string) => `cache:user:${id}`,

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, AlertCircle, CheckCircle2, RotateCw, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, RotateCw, Loader2 } from 'lucide-react';
 import { api } from '../../api/client.js';
 import { FailedOutboxItem } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 export const OutboxView: React.FC = () => {
   const [events, setEvents] = useState<FailedOutboxItem[]>([]);
@@ -11,8 +12,8 @@ export const OutboxView: React.FC = () => {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFailed = useCallback(async () => {
-    setIsLoading(true);
+  const fetchFailed = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const data = await api.getFailedOutbox(50, 0);
@@ -23,8 +24,10 @@ export const OutboxView: React.FC = () => {
         : [];
       setEvents(list);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch failed outbox events');
-      setEvents([]);
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch failed outbox events');
+        setEvents([]);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -34,13 +37,17 @@ export const OutboxView: React.FC = () => {
     void fetchFailed();
   }, [fetchFailed]);
 
+  useRealtimeAdminSync(['outbox'], () => {
+    void fetchFailed(true);
+  });
+
   const handleRetry = async (id: string) => {
     setRetryingId(id);
     setActionSuccess(null);
     try {
       await api.retryFailedOutbox(id);
       setActionSuccess('Outbox event reset to PENDING and queued for immediate delivery.');
-      await fetchFailed();
+      await fetchFailed(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Retry failed');
     } finally {
@@ -60,13 +67,6 @@ export const OutboxView: React.FC = () => {
             Monitor undelivered Telegram notifications and channel updates with dead-letter retry
           </p>
         </div>
-        <button
-          onClick={() => void fetchFailed()}
-          disabled={isLoading}
-          className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
-        </button>
       </div>
 
       {actionSuccess && (

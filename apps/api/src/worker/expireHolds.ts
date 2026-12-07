@@ -1,6 +1,7 @@
 import { prisma } from '../db/index.js';
 import { ReservationStatus, ClaimStatus } from '@prisma/client';
 import { clearSummaryCache } from '../modules/lotteries/service.js';
+import { emitLotteryNumbersChanged, emitLotteryUpdated } from '../realtime/socket.js';
 
 export interface ExpireHoldsResult {
   expiredCount: number;
@@ -66,9 +67,15 @@ export async function expireHolds(batchSize = 100): Promise<ExpireHoldsResult> {
     // 4. Find all lottery numbers associated with these reservations
     const items = await tx.reservationItem.findMany({
       where: { reservationId: { in: candidateIds } },
-      select: { lotteryNumberId: true },
+      select: { lotteryNumberId: true, lotteryId: true, numberValueSnapshot: true },
     });
     const numberIds = items.map((i) => i.lotteryNumberId);
+    const numbersByLottery = new Map<string, number[]>();
+    for (const item of items) {
+      const list = numbersByLottery.get(item.lotteryId) || [];
+      list.push(item.numberValueSnapshot);
+      numbersByLottery.set(item.lotteryId, list);
+    }
 
     // 5. Set numbers to AVAILABLE ONLY IF:
     // - Number is currently HELD
@@ -118,13 +125,21 @@ export async function expireHolds(batchSize = 100): Promise<ExpireHoldsResult> {
       expiredCount: candidates.length,
       releasedClaimsCount: releasedClaimsResult.count,
       affectedLotteryIds: uniqueLotteryIds,
+      numbersByLottery,
     };
   });
 
-  // Invalidate in-memory lottery numbers summary cache for affected lotteries
+  // Invalidate cache & emit real-time availability updates for affected lotteries post-commit
   for (const lotteryId of result.affectedLotteryIds) {
-    clearSummaryCache(lotteryId);
+    await clearSummaryCache(lotteryId);
+    const releasedNums = result.numbersByLottery?.get(lotteryId) || [];
+    emitLotteryNumbersChanged({ lotteryId, numbers: releasedNums, status: 'AVAILABLE' });
+    emitLotteryUpdated({ lotteryId, action: 'HOLDS_EXPIRED' });
   }
 
-  return result;
+  return {
+    expiredCount: result.expiredCount,
+    releasedClaimsCount: result.releasedClaimsCount,
+    affectedLotteryIds: result.affectedLotteryIds,
+  };
 }

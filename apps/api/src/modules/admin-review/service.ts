@@ -7,6 +7,14 @@ import {
 } from '@prisma/client';
 import { generateSignedDownloadUrl } from '../storage/service.js';
 import { clearSummaryCache } from '../lotteries/service.js';
+import {
+  emitLotteryNumbersChanged,
+  emitLotteryUpdated,
+  emitNotificationNew,
+  emitPaymentApproved,
+  emitPaymentRejected,
+  emitWalletUpdated,
+} from '../../realtime/socket.js';
 
 export class AdminReviewError extends Error {
   constructor(
@@ -303,10 +311,47 @@ export async function approvePaymentSubmission(
       status: 'CONFIRMED',
       reviewId: review.id,
       lotteryId: lockedRes.lottery_id,
+      userId: lockedRes.user_id,
+      ticketCount: lockedRes.ticket_count,
+      numbers: items.map((i) => i.numberValueSnapshot),
     };
   });
 
-  clearSummaryCache(result.lotteryId);
+  await clearSummaryCache(result.lotteryId);
+
+  if (result.decision === 'APPROVED') {
+    emitPaymentApproved({
+      userId: result.userId,
+      reservationId: result.reservationId,
+      submissionId: result.submissionId,
+      lotteryId: result.lotteryId,
+      ticketCount: result.ticketCount,
+      numbers: result.numbers,
+    });
+    emitWalletUpdated({
+      userId: result.userId,
+      confirmedTicketsDelta: result.ticketCount,
+    });
+    emitLotteryNumbersChanged({
+      lotteryId: result.lotteryId,
+      numbers: result.numbers,
+      status: 'RESERVED',
+    });
+    emitLotteryUpdated({ lotteryId: result.lotteryId, action: 'PAYMENT_APPROVED' });
+    emitNotificationNew(
+      { userId: result.userId },
+      {
+        id: result.submissionId,
+        type: 'PAYMENT_APPROVED',
+        title: 'Payment Approved',
+        message: `${result.ticketCount} ticket(s) confirmed for your draw entry.`,
+        lotteryId: result.lotteryId,
+        reservationId: result.reservationId,
+      },
+    );
+  } else {
+    emitLotteryUpdated({ lotteryId: result.lotteryId, action: 'PAYMENT_FIRST_APPROVAL' });
+  }
 
   return {
     decision: result.decision,
@@ -497,10 +542,39 @@ export async function rejectPaymentSubmission(
       status: 'REJECTED',
       reviewId: review.id,
       lotteryId: lockedRes.lottery_id,
+      userId: lockedRes.user_id,
+      numbers: items.map((i) => i.numberValueSnapshot),
+      reason: reason.trim(),
     };
   });
 
-  clearSummaryCache(result.lotteryId);
+  await clearSummaryCache(result.lotteryId);
+
+  emitPaymentRejected({
+    userId: result.userId,
+    reservationId: result.reservationId,
+    submissionId: result.submissionId,
+    lotteryId: result.lotteryId,
+    reason: result.reason,
+    numbers: result.numbers,
+  });
+  emitLotteryNumbersChanged({
+    lotteryId: result.lotteryId,
+    numbers: result.numbers,
+    status: 'AVAILABLE',
+  });
+  emitLotteryUpdated({ lotteryId: result.lotteryId, action: 'PAYMENT_REJECTED' });
+  emitNotificationNew(
+    { userId: result.userId },
+    {
+      id: result.submissionId,
+      type: 'PAYMENT_REJECTED',
+      title: 'Payment Rejected',
+      message: result.reason,
+      lotteryId: result.lotteryId,
+      reservationId: result.reservationId,
+    },
+  );
 
   return {
     submissionId: result.submissionId,

@@ -16,6 +16,11 @@ import { getTelegramClient } from '../telegram/client.js';
 import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../platform/settings.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
+import {
+  emitLotteryNumbersChanged,
+  emitLotteryUpdated,
+  emitWinnerAnnounced,
+} from '../../realtime/socket.js';
 
 export class LotteryError extends Error {
   constructor(
@@ -43,11 +48,13 @@ export async function clearSummaryCache(lotteryId?: string): Promise<void> {
     await Promise.all([
       cache.del(CACHE_KEYS.NUMBERS_SUMMARY(lotteryId), CACHE_KEYS.LOTTERY(lotteryId)),
       cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES),
+      cache.del(CACHE_KEYS.ADMIN_OVERVIEW || 'cache:admin:overview'),
     ]);
   } else {
     await Promise.all([
       cache.delPattern('cache:lottery:*'),
       cache.del(CACHE_KEYS.OPEN_LOTTERIES, CACHE_KEYS.ALL_LOTTERIES),
+      cache.del(CACHE_KEYS.ADMIN_OVERVIEW || 'cache:admin:overview'),
     ]);
   }
 }
@@ -102,7 +109,7 @@ export async function createLottery(
 
 // 2. Publish Campaign (DRAFT -> OPEN) & Generate Numbers atomically
 export async function publishLottery(lotteryId: string, adminUserId: string, requestId?: string) {
-  return prisma.$transaction(async (tx) => {
+  const serialized = await prisma.$transaction(async (tx) => {
     const lottery = await tx.lottery.findUnique({
       where: { id: lotteryId },
     });
@@ -174,10 +181,13 @@ export async function publishLottery(lotteryId: string, adminUserId: string, req
       },
     });
 
-    clearSummaryCache(lotteryId);
-    triggerAutopostInProduction(lotteryId, true);
     return serializeLottery(updated);
   });
+
+  await clearSummaryCache(lotteryId);
+  triggerAutopostInProduction(lotteryId, true);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_PUBLISHED', status: LotteryStatus.OPEN });
+  return serialized;
 }
 
 // Channel posting is triggered manually via the Sync Channel button only
@@ -213,7 +223,8 @@ export async function pauseLottery(lotteryId: string, adminUserId: string, reque
     },
   });
 
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_PAUSED', status: LotteryStatus.PAUSED });
   return serializeLottery(updated);
 }
 
@@ -245,7 +256,8 @@ export async function resumeLottery(lotteryId: string, adminUserId: string, requ
     },
   });
 
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_RESUMED', status: LotteryStatus.OPEN });
   return serializeLottery(updated);
 }
 
@@ -277,8 +289,9 @@ export async function closeLottery(lotteryId: string, adminUserId: string, reque
     },
   });
 
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
   triggerAutopostInProduction(lotteryId, true);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_CLOSED', status: LotteryStatus.CLOSED });
   return serializeLottery(updated);
 }
 
@@ -359,7 +372,8 @@ export async function cancelLottery(
     return res;
   });
 
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_CANCELLED', status: LotteryStatus.CANCELLED });
   return serializeLottery(updated);
 }
 
@@ -398,7 +412,8 @@ export async function archiveLottery(lotteryId: string, adminUserId: string, req
     },
   });
 
-  clearSummaryCache(lotteryId);
+  await clearSummaryCache(lotteryId);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_ARCHIVED', status: LotteryStatus.ARCHIVED });
   return serializeLottery(updated);
 }
 
@@ -506,7 +521,7 @@ export async function updateLottery(
   adminUserId: string,
   requestId?: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const serialized = await prisma.$transaction(async (tx) => {
     const lottery = await tx.lottery.findUnique({
       where: { id: lotteryId },
     });
@@ -623,13 +638,16 @@ export async function updateLottery(
       },
     });
 
-    clearSummaryCache(lotteryId);
-    triggerAutopostInProduction(lotteryId, true);
     return serializeLottery(updated);
   });
+
+  await clearSummaryCache(lotteryId);
+  triggerAutopostInProduction(lotteryId, true);
+  emitLotteryUpdated({ lotteryId, action: 'LOTTERY_UPDATED', status: serialized.status });
+  return serialized;
 }
 
-// 9. List Campaigns (Cached in Redis / Memory for 30s)
+/** Cached in Redis / Memory for 20s and invalidated immediately on state/number mutations. */
 export async function getLotteries(filters?: { status?: LotteryStatus | LotteryStatus[] }) {
   const isCustomerHomeQuery =
     !filters ||
@@ -667,10 +685,19 @@ export async function getLotteries(filters?: { status?: LotteryStatus | LotteryS
   });
   const countMap = new Map(reservedCounts.map((r) => [r.lotteryId, r._count.id]));
 
-  // Query completed draws to attach latestDraw for celebratory UI
+  // Query completed draws with narrow projection to attach latestDraw cleanly
   const draws = await prisma.draw.findMany({
     where: { lotteryId: { in: lotteryIds } },
     orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      lotteryId: true,
+      prizeLabel: true,
+      winningNumber: true,
+      drawOrder: true,
+      createdAt: true,
+      verificationProof: true,
+    },
   });
   const drawMap = new Map<string, ReturnType<typeof serializeLatestDraw>>();
   for (const d of draws) {
@@ -693,7 +720,7 @@ export async function getLotteries(filters?: { status?: LotteryStatus | LotteryS
   });
 
   if (cacheKey) {
-    await cache.set(cacheKey, result, 5); // 5s TTL for live availability & progress sync
+    await cache.set(cacheKey, result, 20); // 20s cache; invalidated immediately by mutations and pushed via Socket.IO
   }
 
   return result;
@@ -738,7 +765,7 @@ export async function getLotteryById(lotteryId: string) {
     latestDraw: latestDraw ? serializeLatestDraw(latestDraw) : null,
   };
 
-  await cache.set(cacheKey, result, 5); // 5s TTL for live availability & progress sync
+  await cache.set(cacheKey, result, 15); // 15s TTL; invalidated immediately on write & pushed via Socket.IO
   return result;
 }
 
@@ -814,8 +841,8 @@ export async function getLotteryNumbersSummary(lotteryId: string): Promise<Lotte
     cachedAt: new Date().toISOString(),
   };
 
-  // Cache in Redis for 3 seconds (reduces polling storm from hundreds of clients)
-  await cache.set(cacheKey, summaryResult, 3);
+  // Cache in Redis for 15s (invalidated immediately on reservation/cancel/expire/approval & pushed via Socket.IO)
+  await cache.set(cacheKey, summaryResult, 15);
 
   return summaryResult;
 }
@@ -1085,6 +1112,19 @@ export async function completeManualDraw({
     logger.warn({ err }, 'Could not broadcast winner to Telegram channel');
   }
 
+  emitWinnerAnnounced({
+    lotteryId,
+    winningNumber,
+    prizeLabel: label,
+    winnerName: normalizedWinners.winnerName,
+    winners: normalizedWinners.winners.map((w) => ({
+      ticketNumber: w.ticketNumber,
+      winnerName: w.winnerName,
+      ...(w.prizeLabel ? { prizeLabel: w.prizeLabel } : {}),
+    })),
+  });
+  emitLotteryUpdated({ lotteryId, action: 'MANUAL_DRAW_COMPLETED', status: LotteryStatus.COMPLETED });
+
   return {
     lottery: {
       ...serializeLottery(updatedLottery),
@@ -1213,6 +1253,19 @@ export async function updateManualDrawWinners({
       },
     },
   });
+
+  emitWinnerAnnounced({
+    lotteryId,
+    winningNumber: targetWinningNumber,
+    prizeLabel: label,
+    winnerName: normalizedWinners.winnerName,
+    winners: normalizedWinners.winners.map((w) => ({
+      ticketNumber: w.ticketNumber,
+      winnerName: w.winnerName,
+      ...(w.prizeLabel ? { prizeLabel: w.prizeLabel } : {}),
+    })),
+  });
+  emitLotteryUpdated({ lotteryId, action: 'WINNERS_UPDATED' });
 
   return {
     lottery: {
@@ -1530,6 +1583,8 @@ export async function manualReserveNumber(
   // 5. Invalidate caches so user-side grid & progress update immediately
   await clearSummaryCache(lotteryId);
   triggerAutopostInProduction(lotteryId);
+  emitLotteryNumbersChanged({ lotteryId, numbers: [numberValue], status: 'RESERVED' });
+  emitLotteryUpdated({ lotteryId, action: 'MANUAL_RESERVE' });
 
   return {
     success: true,
@@ -1601,6 +1656,8 @@ export async function manualReleaseNumber(
   });
 
   await clearSummaryCache(lotteryId);
+  emitLotteryNumbersChanged({ lotteryId, numbers: [numberValue], status: 'AVAILABLE' });
+  emitLotteryUpdated({ lotteryId, action: 'MANUAL_RELEASE' });
 
   return { success: true, numberValue, status: NumberStatus.AVAILABLE };
 }

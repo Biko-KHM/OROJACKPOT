@@ -8,7 +8,6 @@ import {
   Archive,
   Ban,
   Search,
-  RefreshCw,
   AlertCircle,
   CheckCircle,
   Grid,
@@ -32,6 +31,7 @@ import { api, ApiError, peekCached } from '../../api/client.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
+import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 import {
   compressImageFile,
@@ -52,7 +52,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const [isLoading, setIsLoading] = useState(
     () => (peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? []).length === 0,
   );
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -441,8 +440,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   const fetchCampaigns = useCallback(async (useCache = false) => {
     if (!useCache && campaigns.length === 0) {
       setIsLoading(true);
-    } else if (!useCache) {
-      setIsRefreshing(true);
     }
     try {
       const data = await api.getAdminLotteries(undefined, { forceRefresh: !useCache });
@@ -454,13 +451,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       }
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   }, [campaigns.length]);
 
   useEffect(() => {
     void fetchCampaigns(true);
   }, []);
+
+  useRealtimeAdminSync(['lotteries'], () => {
+    void fetchCampaigns(false);
+  });
 
   const openActionModal = (
     cfg: NonNullable<typeof confirmModal>,
@@ -998,14 +998,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={() => void fetchCampaigns(false)}
-            disabled={isLoading || isRefreshing}
-            className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading || isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-          </button>
           <button
             onClick={() => setIsCreateModalOpen(true)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 transition-all"
