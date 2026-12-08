@@ -48,7 +48,7 @@ export type TelegramAuthResponse = z.infer<typeof TelegramAuthResponseSchema>;
 
 export const AdminLoginRequestSchema = z.object({
   email: z.string().email('Valid email is required'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: z.string().min(4, 'Password must be at least 4 characters'),
 });
 export type AdminLoginRequest = z.infer<typeof AdminLoginRequestSchema>;
 

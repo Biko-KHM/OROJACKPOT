@@ -187,11 +187,11 @@ adminAuthRouter.post('/change-password', authenticateAdmin, async (req: Request,
   const requestId = req.headers['x-request-id'] as string;
   const { currentPassword, newPassword } = req.body || {};
 
-  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 4) {
     res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'New password must be at least 8 characters long',
+        message: 'New password must be at least 4 characters long',
         requestId,
       },
     });

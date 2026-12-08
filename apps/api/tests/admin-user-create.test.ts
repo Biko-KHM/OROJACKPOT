@@ -6,6 +6,7 @@ import { UserRole } from '@prisma/client';
 const mocks = vi.hoisted(() => ({
   adminCredFindUnique: vi.fn(),
   adminCredCreate: vi.fn(),
+  adminCredUpdate: vi.fn().mockResolvedValue({}),
   userFindUnique: vi.fn(),
   userFindFirst: vi.fn(),
   userCreate: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../src/db/index.js', () => ({
     adminCredential: {
       findUnique: mocks.adminCredFindUnique,
       create: mocks.adminCredCreate,
+      update: mocks.adminCredUpdate,
     },
     user: {
       findUnique: mocks.userFindUnique,
@@ -51,13 +53,21 @@ vi.mock('../src/modules/auth/middleware.js', () => ({
     };
     next();
   },
+  authenticateCustomer: (_req: any, _res: any, next: any) => next(),
   requireRole: () => (_req: any, _res: any, next: any) => next(),
 }));
 
-vi.mock('../src/modules/auth/crypto.js', () => ({
-  hashPassword: mocks.hashPassword,
-  encryptTotpSecret: vi.fn(() => 'iv:tag:cipher'),
-}));
+vi.mock('../src/modules/auth/crypto.js', async () => {
+  const actual = await vi.importActual<typeof import('../src/modules/auth/crypto.js')>(
+    '../src/modules/auth/crypto.js',
+  );
+  return {
+    ...actual,
+    hashPassword: mocks.hashPassword,
+    verifyPassword: vi.fn().mockResolvedValue(true),
+    encryptTotpSecret: vi.fn(() => 'iv:tag:cipher'),
+  };
+});
 
 vi.mock('otplib', () => ({
   generateSecret: vi.fn(() => 'JBSWY3DPEHPK3PXP'),
@@ -86,7 +96,9 @@ vi.mock('../src/modules/telegram/service.js', () => ({
   getCleanMiniAppUrl: vi.fn(),
 }));
 
+import { AdminLoginRequestSchema } from '@tg-lottery/shared';
 import { adminReviewRouter } from '../src/modules/admin-review/routes.js';
+import { adminAuthRouter } from '../src/modules/auth/routes.js';
 
 async function postJson(
   body: Record<string, unknown>,
@@ -214,5 +226,39 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
 
     expect(status).toBe(400);
     expect(json.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('allows 4-character passwords on POST /admin/auth/change-password and AdminLoginRequestSchema while rejecting < 4 chars', async () => {
+    expect(AdminLoginRequestSchema.safeParse({ email: 'op@test.com', password: 'pass' }).success).toBe(true);
+    expect(AdminLoginRequestSchema.safeParse({ email: 'op@test.com', password: '123' }).success).toBe(false);
+
+    const app = express();
+    app.use(express.json());
+    app.use('/admin/auth', adminAuthRouter);
+    mocks.adminCredFindUnique.mockResolvedValue({ userId: 'superadmin-1', passwordHash: 'hashed' });
+    mocks.adminCredUpdate.mockResolvedValue({});
+
+    const server: HttpServer = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      const badRes = await fetch(`http://127.0.0.1:${port}/admin/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: '123' }),
+      });
+      expect(badRes.status).toBe(400);
+
+      const okRes = await fetch(`http://127.0.0.1:${port}/admin/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: 'pass' }),
+      });
+      expect(okRes.status).toBe(200);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

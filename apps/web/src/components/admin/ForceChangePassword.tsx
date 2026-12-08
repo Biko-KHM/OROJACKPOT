@@ -24,9 +24,7 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const hasMinLength = newPassword.length >= 8;
-  const hasNumber = /\d/.test(newPassword);
-  const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
+  const hasMinLength = newPassword.length >= 4;
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
   const isValid = hasMinLength && passwordsMatch;
 
@@ -127,10 +125,10 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
               <input
                 type={showNewPassword ? 'text' : 'password'}
                 required
-                minLength={8}
+                minLength={4}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters"
+                placeholder="At least 4 characters"
                 className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
               />
               <button
@@ -153,7 +151,7 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
-                minLength={8}
+                minLength={4}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repeat new password"
@@ -170,19 +168,11 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
             </div>
           </div>
 
-          {/* Password Validation Checklist */}
+          {/* Password Validation Checklist (Simple 2-Step Check) */}
           <div className="p-3 rounded-xl bg-[#080b10] border border-[#1a2230] space-y-1.5 text-[11px]">
             <div className={`flex items-center gap-2 ${hasMinLength ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
               <Check className={`w-3.5 h-3.5 ${hasMinLength ? 'opacity-100' : 'opacity-30'}`} />
-              <span>At least 8 characters in length</span>
-            </div>
-            <div className={`flex items-center gap-2 ${hasNumber ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
-              <Check className={`w-3.5 h-3.5 ${hasNumber ? 'opacity-100' : 'opacity-30'}`} />
-              <span>Contains at least one number</span>
-            </div>
-            <div className={`flex items-center gap-2 ${hasSpecial ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
-              <Check className={`w-3.5 h-3.5 ${hasSpecial ? 'opacity-100' : 'opacity-30'}`} />
-              <span>Contains special character (e.g. !@#$)</span>
+              <span>At least 4 characters in length</span>
             </div>
             <div className={`flex items-center gap-2 ${passwordsMatch ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
               <Check className={`w-3.5 h-3.5 ${passwordsMatch ? 'opacity-100' : 'opacity-30'}`} />

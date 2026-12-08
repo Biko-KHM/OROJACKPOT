@@ -792,12 +792,17 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     const submitBtn = screen.getByRole('button', { name: /Update Password & Enter Portal/i });
     expect(submitBtn).toBeDisabled();
 
-    // Fill new password
-    const newPassInput = screen.getByPlaceholderText(/At least 8 characters/i);
+    expect(screen.getByText('At least 4 characters in length')).toBeInTheDocument();
+    expect(screen.getByText('Passwords match')).toBeInTheDocument();
+    expect(screen.queryByText(/Contains at least one number/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Contains special character/i)).not.toBeInTheDocument();
+
+    // Fill new password (simple 4+ character pass supported)
+    const newPassInput = screen.getByPlaceholderText(/At least 4 characters/i);
     const confirmPassInput = screen.getByPlaceholderText(/Repeat new password/i);
 
-    fireEvent.change(newPassInput, { target: { value: 'NewSecurePassword123!' } });
-    fireEvent.change(confirmPassInput, { target: { value: 'NewSecurePassword123!' } });
+    fireEvent.change(newPassInput, { target: { value: 'pass' } });
+    fireEvent.change(confirmPassInput, { target: { value: 'pass' } });
 
     expect(submitBtn).not.toBeDisabled();
 
@@ -806,7 +811,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     await waitFor(() => {
       expect(changePasswordMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          newPassword: 'NewSecurePassword123!',
+          newPassword: 'pass',
         })
       );
     });
