@@ -973,10 +973,27 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
     return;
   }
 
-  const { email, password, role, firstName, lastName, username, telegramUserId } = req.body;
+  const {
+    email,
+    password,
+    role,
+    firstName,
+    lastName,
+    username,
+    telegramUserId,
+    telegramIdentifier,
+  } = req.body;
+
   if (!email || !password || !role) {
     res.status(400).json({
       error: { code: 'VALIDATION_ERROR', message: 'Email, password, and role are required', requestId },
+    });
+    return;
+  }
+
+  if (String(password).length < 8) {
+    res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 8 characters long', requestId },
     });
     return;
   }
@@ -1000,119 +1017,166 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
       : UserRole.ADMIN;
 
   const normalizedEmail = String(email).toLowerCase().trim();
-  const existing = await prisma.adminCredential.findUnique({ where: { email: normalizedEmail } });
-  if (existing) {
-    res.status(409).json({
-      error: { code: 'EMAIL_EXISTS', message: 'An admin with this email already exists', requestId },
-    });
-    return;
-  }
+  const rawIdentifier = String(telegramIdentifier || telegramUserId || '').trim();
+  const explicitUsername = typeof username === 'string' ? username.replace(/^@+/, '').trim() : '';
 
-  let targetTgId: bigint;
-  if (telegramUserId) {
-    const cleaned = String(telegramUserId).trim();
-    if (!/^\d+$/.test(cleaned)) {
-      res.status(400).json({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Telegram User ID must be a valid numerical ID (e.g. 123456789)',
-          requestId,
-        },
-      });
-      return;
+  let parsedTgId: bigint | null = null;
+  let cleanUsername: string | null = explicitUsername || null;
+
+  if (rawIdentifier) {
+    if (/^\d+$/.test(rawIdentifier)) {
+      parsedTgId = BigInt(rawIdentifier);
+    } else {
+      const stripped = rawIdentifier.replace(/^@+/, '').trim();
+      if (!/^[a-zA-Z0-9_]{3,32}$/.test(stripped)) {
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Enter a valid numeric Telegram ID (e.g. 6488956493) or Telegram @username (3-32 letters/numbers/underscores).',
+            requestId,
+          },
+        });
+        return;
+      }
+      cleanUsername = stripped;
     }
-    targetTgId = BigInt(cleaned);
-  } else {
-    // Generate synthetic telegramUserId for backend-only admin accounts if not provided
-    targetTgId = BigInt(Math.floor(100000000 + Math.random() * 900000000));
-  }
-
-  const passwordHash = await hashPassword(String(password));
-  const totpSecret = generateSecret();
-  const totpSecretEncrypted = encryptTotpSecret(totpSecret);
-
-  // Check if a user with this telegramUserId already exists (e.g. customer)
-  const existingUserByTg = await prisma.user.findUnique({
-    where: { telegramUserId: targetTgId },
-    include: { adminCredential: true },
-  });
-
-  if (existingUserByTg?.adminCredential) {
-    res.status(409).json({
+  } else if (cleanUsername && !/^[a-zA-Z0-9_]{3,32}$/.test(cleanUsername)) {
+    res.status(400).json({
       error: {
-        code: 'TELEGRAM_ID_EXISTS',
-        message: `This Telegram ID is already linked to an administrator account (${existingUserByTg.adminCredential.email})`,
+        code: 'VALIDATION_ERROR',
+        message: 'Enter a valid Telegram @username (3-32 letters/numbers/underscores).',
         requestId,
       },
     });
     return;
   }
 
-  let createdUser;
-  if (existingUserByTg) {
-    // Elevate existing customer to targetRole and attach admin credentials
-    await prisma.adminCredential.create({
-      data: {
-        userId: existingUserByTg.id,
-        email: normalizedEmail,
-        passwordHash,
-        totpSecretEncrypted,
-        mustChangePassword: true,
-      },
-    });
+  // Run credential/user lookups and crypto generation concurrently for snappy response
+  const [existingEmailCred, existingUserMatch, passwordHash] = await Promise.all([
+    prisma.adminCredential.findUnique({ where: { email: normalizedEmail } }),
+    parsedTgId !== null
+      ? prisma.user.findUnique({
+          where: { telegramUserId: parsedTgId },
+          include: { adminCredential: true },
+        })
+      : cleanUsername
+        ? prisma.user.findFirst({
+            where: { username: { equals: cleanUsername, mode: 'insensitive' } },
+            orderBy: { telegramUserId: 'asc' },
+            include: { adminCredential: true },
+          })
+        : Promise.resolve(null),
+    hashPassword(String(password)),
+  ]);
 
-    createdUser = await prisma.user.update({
-      where: { id: existingUserByTg.id },
-      data: {
-        role: targetRole,
-        firstName: firstName || existingUserByTg.firstName,
-        lastName: lastName || existingUserByTg.lastName,
-        username: username || existingUserByTg.username,
-      },
-      include: { adminCredential: true },
+  if (existingEmailCred) {
+    res.status(409).json({
+      error: { code: 'EMAIL_EXISTS', message: 'An admin with this email already exists', requestId },
     });
-  } else {
-    // Create new admin/superadmin user
-    createdUser = await prisma.user.create({
-      data: {
-        telegramUserId: targetTgId,
-        username: username || normalizedEmail.split('@')[0],
-        firstName: firstName || (targetRole === UserRole.SUPERADMIN ? 'Superadmin' : 'Admin'),
-        lastName: lastName || '',
-        role: targetRole,
-        adminCredential: {
-          create: {
-            email: normalizedEmail,
-            passwordHash,
-            totpSecretEncrypted,
-            mustChangePassword: true, // Forced password change on first login
-          },
-        },
-      },
-      include: { adminCredential: true },
-    });
+    return;
   }
 
-  await prisma.auditLog.create({
-    data: {
-      actorUserId: currentAdmin.id,
-      action: 'ADMIN_USER_CREATED',
-      entityType: 'USER',
-      entityId: createdUser.id,
-      details: {
-        email: normalizedEmail,
-        telegramUserId: targetTgId.toString(),
-        role: targetRole,
-        mustChangePassword: true,
+  if (existingUserMatch?.adminCredential) {
+    const conflictDesc =
+      parsedTgId !== null
+        ? `Telegram ID ${parsedTgId.toString()}`
+        : `Telegram @${cleanUsername}`;
+    res.status(409).json({
+      error: {
+        code: parsedTgId !== null ? 'TELEGRAM_ID_EXISTS' : 'USERNAME_EXISTS',
+        message: `${conflictDesc} is already linked to an administrator account (${existingUserMatch.adminCredential.email})`,
+        requestId,
       },
-      requestId,
-    },
+    });
+    return;
+  }
+
+  // Resolve target Telegram ID: real ID if provided/matched, else >= 990000000000000n synthetic key
+  // so authenticateTelegramCustomer links automatically by @username when the operator opens the Mini App.
+  const targetTgId =
+    parsedTgId !== null
+      ? parsedTgId
+      : existingUserMatch
+        ? existingUserMatch.telegramUserId
+        : cleanUsername
+          ? 990000000000000n + BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000))
+          : BigInt(Math.floor(100000000 + Math.random() * 900000000));
+
+  const totpSecret = generateSecret();
+  const totpSecretEncrypted = encryptTotpSecret(totpSecret);
+
+  const createdUser = await prisma.$transaction(async (tx) => {
+    let userRecord;
+    if (existingUserMatch) {
+      await tx.adminCredential.create({
+        data: {
+          userId: existingUserMatch.id,
+          email: normalizedEmail,
+          passwordHash,
+          totpSecretEncrypted,
+          mustChangePassword: true,
+        },
+      });
+
+      userRecord = await tx.user.update({
+        where: { id: existingUserMatch.id },
+        data: {
+          role: targetRole,
+          firstName: firstName || existingUserMatch.firstName,
+          lastName: lastName || existingUserMatch.lastName,
+          username: cleanUsername || existingUserMatch.username,
+        },
+        include: { adminCredential: true },
+      });
+    } else {
+      userRecord = await tx.user.create({
+        data: {
+          telegramUserId: targetTgId,
+          username: cleanUsername || normalizedEmail.split('@')[0],
+          firstName: firstName || (targetRole === UserRole.SUPERADMIN ? 'Superadmin' : 'Admin'),
+          lastName: lastName || '',
+          role: targetRole,
+          adminCredential: {
+            create: {
+              email: normalizedEmail,
+              passwordHash,
+              totpSecretEncrypted,
+              mustChangePassword: true,
+            },
+          },
+        },
+        include: { adminCredential: true },
+      });
+    }
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: currentAdmin.id,
+        action: 'ADMIN_USER_CREATED',
+        entityType: 'USER',
+        entityId: userRecord.id,
+        details: {
+          email: normalizedEmail,
+          telegramUserId: targetTgId.toString(),
+          username: userRecord.username,
+          role: targetRole,
+          mustChangePassword: true,
+        },
+        requestId,
+      },
+    });
+
+    return userRecord;
   });
+
+  // Immediately clear cached customer profile so newly elevated privileges take effect right away
+  void cache.del(CACHE_KEYS.USER_PROFILE(createdUser.id));
 
   res.status(201).json({
     id: createdUser.id,
     email: normalizedEmail,
     telegramUserId: targetTgId.toString(),
+    username: createdUser.username || undefined,
     role: createdUser.role,
     totpSecret,
     mustChangePassword: true,

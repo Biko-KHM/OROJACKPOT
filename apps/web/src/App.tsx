@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Header } from './components/Header.js';
 import { CampaignList } from './components/CampaignList.js';
@@ -275,7 +275,7 @@ const MainApp: React.FC = () => {
     }
   }, []);
 
-  const handleSelectCampaign = useCallback((campaign: CampaignSummary) => {
+  const handleSelectCampaign = (campaign: CampaignSummary) => {
     setSelectedCampaign(campaign);
     setConflictBanner(null);
 
@@ -300,30 +300,27 @@ const MainApp: React.FC = () => {
     }
 
     setCurrentScreen('grid');
-  }, []);
+  };
 
-  const handleToggleNumber = useCallback(
-    (num: number) => {
-      setConflictBanner(null);
-      setSelectedNumbers((prev) => {
-        const next = prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num];
-        if (selectedCampaign) {
-          if (next.length > 0) {
-            const serialized = JSON.stringify(next);
-            safeLocalStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
-            safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
-          } else {
-            safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-            safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-          }
+  const handleToggleNumber = (num: number) => {
+    setConflictBanner(null);
+    setSelectedNumbers((prev) => {
+      const next = prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num];
+      if (selectedCampaign) {
+        if (next.length > 0) {
+          const serialized = JSON.stringify(next);
+          safeLocalStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
+          safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
+        } else {
+          safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
+          safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
         }
-        return next;
-      });
-    },
-    [selectedCampaign],
-  );
+      }
+      return next;
+    });
+  };
 
-  const handleCheckout = useCallback(async () => {
+  const handleCheckout = async () => {
     if (!selectedCampaign || selectedNumbers.length === 0 || isCheckingOut) return;
 
     setConflictBanner(null);
@@ -333,7 +330,6 @@ const MainApp: React.FC = () => {
       const reservation = await api.createReservation(selectedCampaign.id, selectedNumbers);
       setActiveReservation(reservation);
       writeCachedActiveHold(user?.id, reservation);
-      appQueryClient.setQueryData(queryKeys.activeHold(user?.id), { activeHold: reservation });
       setSelectedNumbers([]);
       if (selectedCampaign) {
         safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
@@ -378,28 +374,16 @@ const MainApp: React.FC = () => {
     } finally {
       setIsCheckingOut(false);
     }
-  }, [selectedCampaign, selectedNumbers, isCheckingOut, user?.id, t]);
+  };
 
-  const handleTabSelect = useCallback((tab: 'campaigns' | 'history' | 'my-tickets') => {
+  const handleTabSelect = (tab: 'campaigns' | 'history' | 'my-tickets') => {
     setActiveTab(tab);
     if (tab === 'campaigns') {
       setCurrentScreen('campaigns');
     } else if (tab === 'history') {
       setCurrentScreen('history');
     }
-  }, []);
-
-  const handleBottomNavSelect = useCallback((tab: NavTab) => {
-    if (tab === 'home') {
-      setCurrentScreen('campaigns');
-      setActiveTab('campaigns');
-    } else if (tab === 'tickets') {
-      setCurrentScreen('history');
-      setActiveTab('history');
-    } else if (tab === 'about') {
-      setCurrentScreen('about');
-    }
-  }, []);
+  };
 
   // --------------------------------------------------------------------------
   // Telegram Native BackButton & Closing Confirmation Lifecycle
@@ -539,6 +523,18 @@ const MainApp: React.FC = () => {
     if (currentScreen === 'history') return 'tickets';
     if (currentScreen === 'about') return 'about';
     return 'home';
+  };
+
+  const handleBottomNavSelect = (tab: NavTab) => {
+    if (tab === 'home') {
+      setCurrentScreen('campaigns');
+      setActiveTab('campaigns');
+    } else if (tab === 'tickets') {
+      setCurrentScreen('history');
+      setActiveTab('history');
+    } else if (tab === 'about') {
+      setCurrentScreen('about');
+    }
   };
 
   // Senior Dev Telegram ID check: pure in-memory equality (<0.001ms, zero overhead)
@@ -741,22 +737,12 @@ const MainApp: React.FC = () => {
             reservation={activeReservation}
             onPaymentSubmitted={() => {
               writeCachedActiveHold(user?.id, null);
-              lastNotifiedHoldIdRef.current = null;
-              appQueryClient.setQueryData(queryKeys.activeHold(user?.id), { activeHold: null });
-              void appQueryClient.invalidateQueries({ queryKey: queryKeys.ticketsRoot() });
               setSessionRecoveredBanner(false);
               setTicketsRefreshKey((k) => k + 1);
               setCurrentScreen('status');
             }}
             onHoldCancelled={() => {
               writeCachedActiveHold(user?.id, null);
-              lastNotifiedHoldIdRef.current = null;
-              appQueryClient.setQueryData(queryKeys.activeHold(user?.id), { activeHold: null });
-              if (activeReservation.lotteryId) {
-                void appQueryClient.invalidateQueries({
-                  queryKey: queryKeys.numbersSummary(activeReservation.lotteryId),
-                });
-              }
               setSessionRecoveredBanner(false);
               setActiveReservation(null);
               setTicketsRefreshKey((k) => k + 1);

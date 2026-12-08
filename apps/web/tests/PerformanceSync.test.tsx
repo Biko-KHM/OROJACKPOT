@@ -6,6 +6,7 @@ import React from 'react';
 import App from '../src/App.js';
 import { NumberGrid } from '../src/components/NumberGrid.js';
 import { AdminDashboard } from '../src/components/admin/AdminDashboard.js';
+import { SettingsView } from '../src/components/admin/SettingsView.js';
 import { LanguageProvider } from '../src/context/LanguageContext.js';
 import { api, clearClientCache, setStoredAdminSession, setStoredToken } from '../src/api/client.js';
 import { appQueryClient } from '../src/lib/queryClient.js';
@@ -399,5 +400,97 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     expect(adminRequestedUrls.every((u) => u.includes('/admin/overview'))).toBe(true);
     expect(adminRequestedUrls.length).toBe(1);
     expect(screen.queryByText('Refresh Metrics')).not.toBeInTheDocument();
+  });
+
+  it('Create Staff Account supports Telegram ID or @Username, shows instant button loading feedback, displays inline modal errors, and avoids slow blocking settings refetch', async () => {
+    setStoredAdminSession('admin-session-jwt');
+
+    let resolveCreate: ((val: Response) => void) | null = null;
+    let settingsFetchCount = 0;
+
+    global.fetch = vi.fn().mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/settings') && (!init?.method || init.method === 'GET')) {
+        settingsFetchCount += 1;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+          }),
+        } as Response);
+      }
+      if (urlStr.endsWith('/admin/users') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body || '{}'));
+        if (body.username === 'taken_user') {
+          return Promise.resolve({
+            ok: false,
+            status: 409,
+            json: async () => ({
+              error: { code: 'USERNAME_EXISTS', message: 'Telegram @taken_user is already linked.' },
+            }),
+          } as Response);
+        }
+        return new Promise<Response>((resolve) => {
+          resolveCreate = resolve;
+        });
+      }
+      if (urlStr.includes('/admin/users')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<SettingsView currentAdmin={{ id: 'adm-root', email: 'root@test.com', role: 'SUPERADMIN' }} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Operators/i }));
+    fireEvent.click(await screen.findByText(/Add Admin \/ Operator/i));
+
+    // Toggle to @Username mode and test inline error inside modal
+    fireEvent.click(screen.getByRole('button', { name: '@Username' }));
+    const idInput = screen.getByPlaceholderText('e.g. @lami_operator');
+    fireEvent.change(idInput, { target: { value: '@taken_user' } });
+    fireEvent.change(screen.getByPlaceholderText('operator@lottery.et'), { target: { value: 'lami@test.com' } });
+    fireEvent.change(screen.getByPlaceholderText('At least 8 characters'), { target: { value: 'llllllll' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Staff Account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Telegram @taken_user is already linked.');
+    });
+
+    // Submit valid @username and verify immediate loading label + fast optimistic completion without extra /admin/settings fetch
+    const settingsBeforeCreate = settingsFetchCount;
+    fireEvent.change(idInput, { target: { value: '@lami_fresh' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Staff Account/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Creating Account\.\.\./i })).toBeDisabled();
+    });
+
+    resolveCreate?.({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 'new-op-1',
+        email: 'lami@test.com',
+        telegramUserId: '990000000000123',
+        username: 'lami_fresh',
+        role: 'ADMIN',
+        totpSecret: 'SECRET',
+        mustChangePassword: true,
+      }),
+    } as Response);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Staff account created for lami@test.com/i)).toBeInTheDocument();
+    });
+    expect(settingsFetchCount).toBe(settingsBeforeCreate);
   });
 });

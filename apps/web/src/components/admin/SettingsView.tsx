@@ -110,6 +110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
   // Create User Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [createIdMode, setCreateIdMode] = useState<'ID' | 'USERNAME'>('ID');
   const [newTelegramId, setNewTelegramId] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -118,6 +119,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [newLastName, setNewLastName] = useState('');
   const [newRole, setNewRole] = useState<'ADMIN' | 'SUPERADMIN'>('ADMIN');
   const [isCreatingUser, setIsCreatingUser] = useState(false);
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
 
   const fetchData = useCallback(async (useCache = false) => {
     if (!useCache && !isDataLoaded) {
@@ -259,22 +261,80 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTelegramId || !newEmail || !newPassword) return;
+    if (isCreatingUser) return;
+
+    const identifier = newTelegramId.trim();
+    const emailTrimmed = newEmail.trim();
+    setCreateUserError(null);
+
+    if (!identifier) {
+      setCreateUserError(
+        createIdMode === 'USERNAME'
+          ? 'Please enter the operator\'s Telegram @username.'
+          : 'Please enter the operator\'s Telegram User ID or @username.',
+      );
+      return;
+    }
+
+    const isNumericId = /^\d+$/.test(identifier);
+    const cleanedUsername = identifier.replace(/^@+/, '');
+    if (!isNumericId && !/^[a-zA-Z0-9_]{3,32}$/.test(cleanedUsername)) {
+      setCreateUserError(
+        'Enter either a numerical Telegram ID (e.g. 6488956493) or a valid Telegram @username (3-32 letters, numbers, or underscores).',
+      );
+      return;
+    }
+
+    if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      setCreateUserError('Please enter a valid email address.');
+      return;
+    }
+
+    if (!newPassword || newPassword.length < 8) {
+      setCreateUserError('Temporary password must be at least 8 characters.');
+      return;
+    }
 
     setIsCreatingUser(true);
     try {
       const res = await api.createAdminUser({
-        telegramUserId: newTelegramId.trim(),
-        email: newEmail.trim(),
+        telegramIdentifier: identifier,
+        ...(isNumericId ? { telegramUserId: identifier } : { username: cleanedUsername }),
+        email: emailTrimmed,
         password: newPassword,
         role: newRole,
         firstName: newFirstName.trim() || undefined,
         lastName: newLastName.trim() || undefined,
       });
 
+      const optimisticMember: AdminTeamMember = {
+        id: res.id,
+        role: (res.role === 'SUPERADMIN' ? 'SUPERADMIN' : 'ADMIN'),
+        actualRole: res.role,
+        isDeactivated: false,
+        heldRole: null,
+        telegramUserId: res.telegramUserId || (isNumericId ? identifier : null),
+        username: res.username || (isNumericId ? emailTrimmed.split('@')[0] : cleanedUsername),
+        firstName: newFirstName.trim() || (newRole === 'SUPERADMIN' ? 'Superadmin' : 'Admin'),
+        lastName: newLastName.trim() || '',
+        isBlocked: false,
+        email: res.email,
+        lockedUntil: null,
+        failedAttempts: 0,
+        mustChangePassword: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      setUsers((prev) => {
+        const filtered = prev.filter((item) => item.id !== optimisticMember.id);
+        return [...filtered, optimisticMember];
+      });
+
       setIsCreateModalOpen(false);
       setActionSuccess(
-        `${newRole === 'SUPERADMIN' ? 'Superadmin' : 'Staff'} account created for ${res.email} (Telegram ID: ${newTelegramId.trim()}). The operator will be required to change their temporary password upon their first login.`
+        `${newRole === 'SUPERADMIN' ? 'Superadmin' : 'Staff'} account created for ${res.email} (${
+          isNumericId ? `Telegram ID: ${res.telegramUserId || identifier}` : `Username: @${cleanedUsername}`
+        }). The operator will be required to change their temporary password upon first login.`,
       );
       setNewTelegramId('');
       setNewEmail('');
@@ -282,12 +342,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setNewFirstName('');
       setNewLastName('');
       setNewRole('ADMIN');
+      setCreateIdMode('ID');
+      setCreateUserError(null);
       setCurrentPage(1);
       setUserSearch('');
       setRoleFilter('ALL');
-      await fetchData();
+
+      // Sync authoritative directory silently in the background without blocking modal dismissal
+      void api
+        .getAdminUsers({ forceRefresh: true })
+        .then((freshUsers) => {
+          setUsers(freshUsers);
+        })
+        .catch(() => {
+          // Optimistic member row already shown
+        });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create user');
+      setCreateUserError(err instanceof Error ? err.message : 'Failed to create staff account');
     } finally {
       setIsCreatingUser(false);
     }
@@ -1484,34 +1555,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
               </div>
               <button
                 type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="p-1.5 rounded-xl text-[#94a3b8] hover:text-white hover:bg-[#131923] transition-colors"
+                onClick={() => {
+                  if (!isCreatingUser) {
+                    setCreateUserError(null);
+                    setIsCreateModalOpen(false);
+                  }
+                }}
+                disabled={isCreatingUser}
+                className="p-1.5 rounded-xl text-[#94a3b8] hover:text-white hover:bg-[#131923] transition-colors disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateUser} className="space-y-3.5">
+            <form onSubmit={handleCreateUser} noValidate className="space-y-3.5">
               <div className="p-2.5 rounded-xl bg-[#261a0c] border border-[#422b13] text-[#f59e0b] text-[11px] flex items-center gap-2">
                 <KeyRound className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
                 <span><strong>First-Login Policy:</strong> Operator must change this temporary password before accessing console.</span>
               </div>
 
+              {createUserError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{createUserError}</span>
+                </div>
+              )}
+
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-300">Telegram User ID *</label>
-                  <span className="text-[10px] text-[#00d26a] font-mono">Unforgeable Key</span>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-300">
+                    Telegram ID or @Username *
+                  </label>
+                  <div className="inline-flex rounded-lg bg-[#080b10] border border-[#1a2230] p-0.5 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreateIdMode('ID');
+                        setCreateUserError(null);
+                      }}
+                      className={`px-2 py-0.5 rounded-md transition-colors ${
+                        createIdMode === 'ID'
+                          ? 'bg-[#0c251b] text-[#00d26a] border border-[#123c2a]'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      Telegram ID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreateIdMode('USERNAME');
+                        setCreateUserError(null);
+                      }}
+                      className={`px-2 py-0.5 rounded-md transition-colors ${
+                        createIdMode === 'USERNAME'
+                          ? 'bg-[#0c251b] text-[#00d26a] border border-[#123c2a]'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      @Username
+                    </button>
+                  </div>
                 </div>
                 <input
                   type="text"
                   required
+                  disabled={isCreatingUser}
                   value={newTelegramId}
-                  onChange={(e) => setNewTelegramId(e.target.value)}
-                  placeholder="e.g. 123456789"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewTelegramId(val);
+                    setCreateUserError(null);
+                    if (val.trim().startsWith('@') || /[a-zA-Z_]/.test(val.trim())) {
+                      setCreateIdMode('USERNAME');
+                    } else if (/^\d+$/.test(val.trim())) {
+                      setCreateIdMode('ID');
+                    }
+                  }}
+                  placeholder={createIdMode === 'USERNAME' ? 'e.g. @lami_operator' : 'e.g. 6488956493 or @username'}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono disabled:opacity-60"
                 />
                 <p className="text-[10px] text-[#64748b] mt-1">
-                  Numerical ID of the operator's Telegram account. Binds their authentic Telegram session to staff privileges.
+                  {createIdMode === 'USERNAME'
+                    ? 'Matches an existing @username immediately or binds their Telegram account automatically on first Mini App open.'
+                    : 'Enter either numerical Telegram User ID or @username — works instantly in both cases.'}
                 </p>
               </div>
 
@@ -1613,18 +1743,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#1a2230]">
                 <button
                   type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white font-bold text-xs transition-colors"
+                  disabled={isCreatingUser}
+                  onClick={() => {
+                    setCreateUserError(null);
+                    setIsCreateModalOpen(false);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white font-bold text-xs transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isCreatingUser}
-                  className="px-5 py-2 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-lg shadow-[#00d26a]/20 flex items-center gap-1.5 transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-lg shadow-[#00d26a]/20 flex items-center gap-1.5 transition-all disabled:opacity-70 cursor-pointer"
                 >
                   {isCreatingUser && <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />}
-                  <span>Create Staff Account</span>
+                  <span>{isCreatingUser ? 'Creating Account...' : 'Create Staff Account'}</span>
                 </button>
               </div>
             </form>

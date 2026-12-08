@@ -124,6 +124,47 @@ function clearMemoryOnly(prefix: string): void {
   clearClientCache(prefix, { memoryOnly: true });
 }
 
+const adminTopicListeners = new Map<string, Set<() => void>>();
+
+function subscribeAdminTopics(topics: string[], callback: () => void): () => void {
+  const uniqueTopics = Array.from(new Set(topics));
+  for (const topic of uniqueTopics) {
+    let set = adminTopicListeners.get(topic);
+    if (!set) {
+      set = new Set();
+      adminTopicListeners.set(topic, set);
+    }
+    set.add(callback);
+  }
+  return () => {
+    for (const topic of uniqueTopics) {
+      const set = adminTopicListeners.get(topic);
+      if (set) {
+        set.delete(callback);
+        if (set.size === 0) adminTopicListeners.delete(topic);
+      }
+    }
+  };
+}
+
+function notifyAdminTopics(topics: string[]): void {
+  const triggered = new Set<() => void>();
+  for (const topic of topics) {
+    const set = adminTopicListeners.get(topic);
+    if (!set) continue;
+    for (const cb of set) {
+      triggered.add(cb);
+    }
+  }
+  for (const cb of triggered) {
+    try {
+      cb();
+    } catch {
+      // non-fatal subscriber guard
+    }
+  }
+}
+
 export function applyRealtimeEvent(
   client: QueryClient,
   eventName: string,
@@ -157,10 +198,10 @@ export function applyRealtimeEvent(
           return prev.map((c) =>
             c.id === lotteryId
               ? {
-                  ...c,
-                  reservedNumbers: snapshot.reserved,
-                  availableNumbers: snapshot.available,
-                }
+                ...c,
+                reservedNumbers: snapshot.reserved,
+                availableNumbers: snapshot.available,
+              }
               : c,
           );
         });
@@ -171,7 +212,7 @@ export function applyRealtimeEvent(
           queryKey: queryKeys.admin.inventoryRoot(lotteryId),
           refetchType: 'active',
         });
-        notifyAdminDomains(['inventory']);
+        notifyAdminTopics(['inventory', 'lotteries', 'reservations']);
       }
       return;
     }
@@ -208,7 +249,7 @@ export function applyRealtimeEvent(
           queryKey: queryKeys.admin.overview(),
           refetchType: 'active',
         });
-        notifyAdminDomains(['overview', 'lotteries', 'inventory', 'draws', 'reservations']);
+        notifyAdminTopics(['lotteries', 'inventory', 'draws', 'auditLogs']);
       }
       return;
     }
@@ -256,8 +297,8 @@ export function applyRealtimeEvent(
             (prev) =>
               Array.isArray(prev)
                 ? prev.map((item) =>
-                    item.id === payload.submissionId ? { ...item, status: 'APPROVED' } : item,
-                  )
+                  item.id === payload.submissionId ? { ...item, status: 'APPROVED' } : item,
+                )
                 : prev,
           );
         }
@@ -273,7 +314,7 @@ export function applyRealtimeEvent(
           queryKey: queryKeys.admin.customersRoot(),
           refetchType: 'active',
         });
-        notifyAdminDomains(['overview', 'submissions', 'inventory', 'customers', 'reservations', 'auditLogs']);
+        notifyAdminTopics(['submissions', 'inventory', 'customers', 'reservations', 'auditLogs']);
       }
       return;
     }
@@ -300,17 +341,17 @@ export function applyRealtimeEvent(
             const nextSubmissions = prev.paymentSubmissions?.map((s) =>
               s.id === payload.submissionId
                 ? {
-                    ...s,
-                    status: 'REJECTED',
-                    reviews: [
-                      ...(s.reviews || []),
-                      {
-                        decision: 'REJECTED',
-                        reason,
-                        createdAt: payload.updatedAt || new Date().toISOString(),
-                      },
-                    ],
-                  }
+                  ...s,
+                  status: 'REJECTED',
+                  reviews: [
+                    ...(s.reviews || []),
+                    {
+                      decision: 'REJECTED',
+                      reason,
+                      createdAt: payload.updatedAt || new Date().toISOString(),
+                    },
+                  ],
+                }
                 : s,
             );
             return {
@@ -343,7 +384,7 @@ export function applyRealtimeEvent(
           queryKey: queryKeys.admin.overview(),
           refetchType: 'active',
         });
-        notifyAdminDomains(['overview', 'submissions', 'inventory', 'reservations', 'auditLogs']);
+        notifyAdminTopics(['submissions', 'inventory', 'reservations', 'auditLogs']);
       }
       return;
     }
@@ -362,7 +403,7 @@ export function applyRealtimeEvent(
         });
       }
       if (context.isAdmin) {
-        notifyAdminDomains(['overview', 'lotteries', 'draws']);
+        notifyAdminTopics(['lotteries', 'draws', 'auditLogs']);
       }
       return;
     }
@@ -376,17 +417,17 @@ export function applyRealtimeEvent(
           return prev.map((c) =>
             c.id === lotteryId
               ? {
-                  ...c,
-                  status: 'COMPLETED',
-                  latestDraw: {
-                    id: c.latestDraw?.id || `live-${Date.now()}`,
-                    prizeLabel: payload.prizeLabel || c.prizeDescription,
-                    winningNumber: payload.winningNumber,
-                    winnerName: payload.winnerName ?? null,
-                    winners: payload.winners || c.latestDraw?.winners,
-                    createdAt: payload.timestamp || new Date().toISOString(),
-                  },
-                }
+                ...c,
+                status: 'COMPLETED',
+                latestDraw: {
+                  id: c.latestDraw?.id || `live-${Date.now()}`,
+                  prizeLabel: payload.prizeLabel || c.prizeDescription,
+                  winningNumber: payload.winningNumber,
+                  winnerName: payload.winnerName ?? null,
+                  winners: payload.winners || c.latestDraw?.winners,
+                  createdAt: payload.timestamp || new Date().toISOString(),
+                },
+              }
               : c,
           );
         });
@@ -410,7 +451,7 @@ export function applyRealtimeEvent(
           queryKey: queryKeys.admin.lotteriesRoot(),
           refetchType: 'active',
         });
-        notifyAdminDomains(['overview', 'lotteries', 'draws']);
+        notifyAdminTopics(['lotteries', 'draws', 'customers', 'auditLogs']);
       }
       return;
     }
@@ -450,16 +491,18 @@ export function applyRealtimeEvent(
         client.setQueryData<AdminOverview>(queryKeys.admin.overview(), (prev) =>
           prev
             ? {
-                ...prev,
-                pendingReviewsCount: prev.pendingReviewsCount + 1,
-              }
+              ...prev,
+              pendingReviewsCount: prev.pendingReviewsCount + 1,
+            }
             : prev,
         );
         void client.invalidateQueries({
           queryKey: queryKeys.admin.submissionsRoot(),
           refetchType: 'active',
         });
-        notifyAdminDomains(['overview', 'submissions', 'reservations', 'inventory']);
+        notifyAdminTopics(['submissions', 'reservations', 'inventory', 'auditLogs']);
+      } else if (context.isAdmin && item.type.includes('OUTBOX')) {
+        notifyAdminTopics(['outbox']);
       }
       return;
     }
@@ -671,16 +714,15 @@ class RealtimeSyncManager {
         queryKey: queryKeys.admin.submissionsRoot(),
         refetchType: 'active',
       });
-      notifyAdminDomains([
-        'overview',
+      notifyAdminTopics([
         'lotteries',
         'submissions',
         'inventory',
         'customers',
-        'reservations',
         'draws',
-        'outbox',
+        'reservations',
         'auditLogs',
+        'outbox',
       ]);
     }
   }
@@ -706,7 +748,7 @@ class RealtimeSyncManager {
   }
 
   public subscribeLottery(lotteryId: string): () => void {
-    if (!lotteryId) return () => {};
+    if (!lotteryId) return () => { };
     const count = this.subscribedLotteries.get(lotteryId) || 0;
     this.subscribedLotteries.set(lotteryId, count + 1);
     if (count === 0 && this.socket?.connected) {
@@ -753,52 +795,6 @@ export function useRealtimeConnectionStatus(): boolean {
   );
 }
 
-export type AdminSyncDomain =
-  | 'overview'
-  | 'lotteries'
-  | 'submissions'
-  | 'inventory'
-  | 'customers'
-  | 'reservations'
-  | 'draws'
-  | 'outbox'
-  | 'auditLogs';
-
-const adminDomainListeners = new Map<AdminSyncDomain, Set<() => void>>();
-
-function notifyAdminDomains(domains: AdminSyncDomain[]): void {
-  const notified = new Set<() => void>();
-  for (const domain of domains) {
-    const subs = adminDomainListeners.get(domain);
-    if (!subs) continue;
-    for (const cb of subs) {
-      if (!notified.has(cb)) {
-        notified.add(cb);
-        cb();
-      }
-    }
-  }
-}
-
-export function subscribeAdminDomains(
-  domains: AdminSyncDomain[],
-  callback: () => void,
-): () => void {
-  for (const domain of domains) {
-    let set = adminDomainListeners.get(domain);
-    if (!set) {
-      set = new Set();
-      adminDomainListeners.set(domain, set);
-    }
-    set.add(callback);
-  }
-  return () => {
-    for (const domain of domains) {
-      adminDomainListeners.get(domain)?.delete(callback);
-    }
-  };
-}
-
 export function useRealtimeLotterySubscription(lotteryId?: string | null): void {
   useEffect(() => {
     if (!lotteryId) return;
@@ -806,17 +802,31 @@ export function useRealtimeLotterySubscription(lotteryId?: string | null): void 
   }, [lotteryId]);
 }
 
-export function useRealtimeAdminSync(
-  domains: AdminSyncDomain[],
-  onSync: () => void,
-): void {
-  const callbackRef = useRef(onSync);
-  callbackRef.current = onSync;
-  const domainKey = domains.join('|');
+/**
+ * Subscribes an admin dashboard view to background Socket.IO & reconnect catch-up events
+ * for specific domain topics, preventing blind polling intervals or manual refresh buttons.
+ */
+export function useRealtimeAdminSync(topics: string[], onSync: () => void): void {
+  const onSyncRef = useRef(onSync);
+  onSyncRef.current = onSync;
+  const topicsKey = topics.slice().sort().join(',');
 
   useEffect(() => {
-    const parsedDomains = domainKey.split('|').filter(Boolean) as AdminSyncDomain[];
-    if (parsedDomains.length === 0) return;
-    return subscribeAdminDomains(parsedDomains, () => callbackRef.current());
-  }, [domainKey]);
+    const topicList = topicsKey ? topicsKey.split(',') : [];
+    if (topicList.length === 0) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeAdminTopics(topicList, () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        onSyncRef.current();
+      }, 200);
+    });
+
+    return () => {
+      unsubscribe();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [topicsKey]);
 }

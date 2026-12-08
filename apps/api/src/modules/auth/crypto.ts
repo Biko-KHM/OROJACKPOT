@@ -24,13 +24,13 @@ export interface AdminTempTotpPayload extends JwtPayload {
   type: 'admin_totp_pending';
 }
 
-// 1. Password Hashing with Argon2id
+// 1. Password Hashing with OWASP-compliant Argon2id (fast & memory-safe on shared containers)
 export async function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, {
     type: argon2.argon2id,
-    memoryCost: 65536,
-    timeCost: 3,
-    parallelism: 4,
+    memoryCost: 19456,
+    timeCost: 2,
+    parallelism: 1,
   });
 }
 

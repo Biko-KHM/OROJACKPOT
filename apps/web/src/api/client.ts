@@ -1444,15 +1444,16 @@ export const api = {
   },
 
   async createAdminUser(payload: {
-    telegramUserId: string;
+    telegramUserId?: string;
+    telegramIdentifier?: string;
     email: string;
     password: string;
     role?: 'ADMIN' | 'SUPERADMIN';
     firstName?: string;
     lastName?: string;
     username?: string;
-  }): Promise<{ id: string; email: string; telegramUserId?: string; role: string; totpSecret: string; mustChangePassword?: boolean }> {
-    const res = await request<{ id: string; email: string; telegramUserId?: string; role: string; totpSecret: string; mustChangePassword?: boolean }>('/admin/users', {
+  }): Promise<{ id: string; email: string; telegramUserId?: string; username?: string; role: string; totpSecret: string; mustChangePassword?: boolean }> {
+    const res = await request<{ id: string; email: string; telegramUserId?: string; username?: string; role: string; totpSecret: string; mustChangePassword?: boolean }>('/admin/users', {
       method: 'POST',
       body: JSON.stringify({ ...payload, role: payload.role || 'ADMIN' }),
     });

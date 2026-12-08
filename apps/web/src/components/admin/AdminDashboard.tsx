@@ -297,6 +297,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={`desktop-${id}`}
                       onClick={() => handleSelectTab(id)}
                       onMouseEnter={() => handlePrefetchTab(id)}
+                      onFocus={() => handlePrefetchTab(id)}
                       className={`w-full flex items-center justify-between px-3 py-1.5 xl:py-2 rounded-xl font-semibold text-xs transition-all text-left group ${isActive
                         ? 'bg-[#00d26a] text-white font-bold shadow-md shadow-[#00d26a]/20'
                         : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'

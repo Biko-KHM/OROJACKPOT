@@ -125,22 +125,20 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
         {/* Pending Reviews - High Attention */}
         <div
           onClick={() => onNavigateTab('reviews')}
-          className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-            (metrics?.pendingReviewsCount || 0) > 0
-              ? 'bg-[#261a0c]/40 border-[#422b13] hover:border-[#f59e0b]'
-              : 'fulus-card-nested hover:border-[#1a2230]'
-          }`}
+          className={`p-5 rounded-2xl border cursor-pointer transition-all ${(metrics?.pendingReviewsCount || 0) > 0
+            ? 'bg-[#261a0c]/40 border-[#422b13] hover:border-[#f59e0b]'
+            : 'fulus-card-nested hover:border-[#1a2230]'
+            }`}
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
               Pending Evidence Reviews
             </span>
             <div
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                (metrics?.pendingReviewsCount || 0) > 0
-                  ? 'bg-[#261a0c] border border-[#422b13] text-[#f59e0b] animate-pulse'
-                  : 'bg-[#151c27] border border-[#1a2230] text-[#94a3b8]'
-              }`}
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${(metrics?.pendingReviewsCount || 0) > 0
+                ? 'bg-[#261a0c] border border-[#422b13] text-[#f59e0b] animate-pulse'
+                : 'bg-[#151c27] border border-[#1a2230] text-[#94a3b8]'
+                }`}
             >
               <Clock className="w-5 h-5" />
             </div>

@@ -186,10 +186,10 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const [file, setFile] = useState<File | null>(() =>
     initialDraft?.receiptDataUrl
       ? fileFromDataUrl(
-          initialDraft.receiptDataUrl,
-          initialDraft.receiptFilename || 'receipt.jpg',
-          initialDraft.receiptMimeType || 'image/jpeg',
-        )
+        initialDraft.receiptDataUrl,
+        initialDraft.receiptFilename || 'receipt.jpg',
+        initialDraft.receiptMimeType || 'image/jpeg',
+      )
       : null,
   );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -225,10 +225,10 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       copiedAccountId,
       ...(file && draftReceiptDataUrl
         ? {
-            receiptDataUrl: draftReceiptDataUrl,
-            receiptFilename: file.name,
-            receiptMimeType: file.type,
-          }
+          receiptDataUrl: draftReceiptDataUrl,
+          receiptFilename: file.name,
+          receiptMimeType: file.type,
+        }
         : {}),
     });
   }, [reservation.id, fullNameInput, phoneInput, copiedAccountId, file, draftReceiptDataUrl, secondsRemaining]);
@@ -364,7 +364,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
         .then((encoded) => {
           if (encoded) setDraftReceiptDataUrl(encoded);
         })
-        .catch(() => {});
+        .catch(() => { });
     } else {
       setDraftReceiptDataUrl(undefined);
     }
@@ -395,8 +395,8 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     const verifiedIdentity = autoTelegramHandle
       ? `${autoTelegramHandle} (TG: ${autoTelegramId || 'Verified'})`
       : autoTelegramId
-      ? `TG: ${autoTelegramId}`
-      : autoFullName || 'Authenticated Player';
+        ? `TG: ${autoTelegramId}`
+        : autoFullName || 'Authenticated Player';
 
     const customName = fullNameInput.trim();
     const phone = phoneInput.trim();
@@ -482,10 +482,10 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const unitPriceMinor = reservation.lottery?.ticketPriceMinor
     ? Number(reservation.lottery.ticketPriceMinor)
     : reservation.unitPriceMinor
-    ? Number(reservation.unitPriceMinor)
-    : reservation.items?.[0]?.unitPriceMinor
-    ? Number(reservation.items[0].unitPriceMinor)
-    : Number(reservation.totalAmountMinor) / Math.max(1, reservation.ticketCount);
+      ? Number(reservation.unitPriceMinor)
+      : reservation.items?.[0]?.unitPriceMinor
+        ? Number(reservation.items[0].unitPriceMinor)
+        : Number(reservation.totalAmountMinor) / Math.max(1, reservation.ticketCount);
   const unitPriceEtb = (unitPriceMinor / 100).toFixed(2);
   const amountEtb = (Number(reservation.totalAmountMinor) / 100).toFixed(2);
   const isUrgent = secondsRemaining < 120 && secondsRemaining > 0;
@@ -495,24 +495,22 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4 sm:space-y-5 text-slate-100 pb-36 sm:pb-44 select-none">
       {/* Hold Notice Card with Countdown */}
       <div
-        className={`ticket-stub p-4 sm:p-5 transition-all shadow-xl ${
-          isExpired
-            ? 'border-rose-500/50 bg-rose-950/20'
-            : isUrgent
+        className={`ticket-stub p-4 sm:p-5 transition-all shadow-xl ${isExpired
+          ? 'border-rose-500/50 bg-rose-950/20'
+          : isUrgent
             ? 'border-amber-500/50 bg-amber-950/20 animate-pulse'
             : 'border-[#1a2d24] bg-gradient-to-br from-[#0c251b] via-[#0e1724] to-[#121c2c]'
-        }`}
+          }`}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3">
             <div
-              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                isExpired
-                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                  : isUrgent
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 ${isExpired
+                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                : isUrgent
                   ? 'fulus-icon-box-amber'
                   : 'fulus-icon-box-green'
-              }`}
+                }`}
             >
               <Clock className="w-5 h-5" />
             </div>
@@ -525,9 +523,8 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
           </div>
 
           <div
-            className={`text-xl sm:text-2xl font-black font-mono tracking-tight shrink-0 px-2.5 py-1 rounded-xl bg-[#080b10] border border-[#1a2230] ${
-              isExpired ? 'text-rose-400' : isUrgent ? 'text-amber-400' : 'text-fulus-green'
-            }`}
+            className={`text-xl sm:text-2xl font-black font-mono tracking-tight shrink-0 px-2.5 py-1 rounded-xl bg-[#080b10] border border-[#1a2230] ${isExpired ? 'text-rose-400' : isUrgent ? 'text-amber-400' : 'text-fulus-green'
+              }`}
           >
             {timeFormatted}
           </div>
@@ -577,13 +574,12 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`p-2 sm:p-2.5 rounded-xl shrink-0 ${
-                    isBank
-                      ? 'bg-purple-500/15 text-purple-400'
-                      : isTelebirr
+                  className={`p-2 sm:p-2.5 rounded-xl shrink-0 ${isBank
+                    ? 'bg-purple-500/15 text-purple-400'
+                    : isTelebirr
                       ? 'bg-blue-500/15 text-blue-400'
                       : 'bg-emerald-500/15 text-emerald-400'
-                  }`}
+                    }`}
                 >
                   {isBank ? (
                     <CreditCard className="w-5 h-5" />
@@ -816,11 +812,10 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
 
               {!isExpired && (
                 <span
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold border shrink-0 ${
-                    isUrgent
-                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                      : 'bg-[#080b10] border-[#1a2230] text-fulus-green'
-                  }`}
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-mono font-bold border shrink-0 ${isUrgent
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                    : 'bg-[#080b10] border-[#1a2230] text-fulus-green'
+                    }`}
                 >
                   {timeFormatted}
                 </span>
