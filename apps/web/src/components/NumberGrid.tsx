@@ -2,9 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   Search,
   X,
-  CheckCircle2,
+  Check,
   Clock,
-  Lock,
   Eye,
   Sparkles,
   Loader2,
@@ -34,7 +33,7 @@ interface NumberGridProps {
 }
 
 const ITEMS_PER_ROW = 5;
-const ROW_HEIGHT = 64; // px per row (height + gap)
+const ROW_HEIGHT = 68; // px per row (height + gap)
 const BUFFER_ROWS = 4;
 
 interface NumberCellProps {
@@ -48,25 +47,48 @@ interface NumberCellProps {
 const NumberCell = React.memo<NumberCellProps>(
   ({ numberValue, rowIndex, colIndex, state, onSelect }) => {
     let buttonStyle =
-      'bg-[#0e131b] border-[#1a2230] text-slate-200 hover:bg-[#131923] hover:border-fulus-green active:scale-90';
-    let badgeIcon = <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green" />;
+      'bg-[#05070b] border-[#243248] text-white shadow-sm shadow-black/50 hover:bg-[#0c141f] hover:border-fulus-green active:scale-95';
+    let numberClass =
+      'text-[15px] sm:text-base font-extrabold tracking-tight leading-none font-mono text-white';
+    let badgeIcon: React.ReactNode = (
+      <span
+        className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(0,210,106,0.75)]"
+        aria-hidden="true"
+      />
+    );
 
     if (state === 'SELECTED') {
       buttonStyle =
-        'bg-fulus-green border-fulus-green text-white font-black shadow-lg shadow-fulus-green/30 scale-95 ring-2 ring-fulus-green active:scale-90';
-      badgeIcon = <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />;
+        'bg-fulus-green border-emerald-300 text-white shadow-lg shadow-fulus-green/35 scale-[0.97] ring-2 ring-emerald-400/80 active:scale-90';
+      numberClass =
+        'text-[15px] sm:text-base font-black tracking-tight leading-none font-mono text-white';
+      badgeIcon = <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" strokeWidth={2.5} />;
     } else if (state === 'HELD') {
       buttonStyle =
-        'bg-amber-950/20 border-amber-500/30 text-amber-400/80 cursor-not-allowed opacity-80';
-      badgeIcon = <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />;
+        'bg-[#1a1308] border-amber-500/45 text-amber-200 cursor-not-allowed';
+      numberClass =
+        'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-amber-200';
+      badgeIcon = <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" strokeWidth={2.5} />;
     } else if (state === 'PENDING_REVIEW') {
       buttonStyle =
-        'bg-purple-950/20 border-purple-500/30 text-purple-400/80 cursor-not-allowed opacity-80';
-      badgeIcon = <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-purple-400" />;
+        'bg-[#160f24] border-purple-500/45 text-purple-200 cursor-not-allowed';
+      numberClass =
+        'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-purple-200';
+      badgeIcon = <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-400" strokeWidth={2.5} />;
     } else if (state === 'RESERVED') {
       buttonStyle =
-        'bg-[#080b10] border-[#161c26] text-fulus-dim cursor-not-allowed opacity-50 line-through';
-      badgeIcon = <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-dim" />;
+        'bg-[#111824] border-[#2a3950] text-slate-200 cursor-not-allowed shadow-inner';
+      numberClass =
+        'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-slate-200';
+      badgeIcon = (
+        <span
+          data-testid="sold-check-icon"
+          className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/50"
+          aria-hidden="true"
+        >
+          <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={3.5} />
+        </span>
+      );
     }
 
     const top = rowIndex * ROW_HEIGHT;
@@ -79,20 +101,18 @@ const NumberCell = React.memo<NumberCellProps>(
           top: `${top}px`,
           left: `${leftPercent}%`,
           width: '20%',
-          height: '56px',
-          padding: '2.5px',
+          height: '60px',
+          padding: '3px',
         }}
       >
         <button
           onClick={() => onSelect(numberValue)}
           disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
-          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center transition-all ${buttonStyle}`}
+          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all ${buttonStyle}`}
           aria-label={`Number ${numberValue}, Status: ${state}`}
         >
-          <span className="text-xs sm:text-sm font-bold tracking-tight leading-none font-mono">
-            {numberValue}
-          </span>
-          <span className="mt-0.5">{badgeIcon}</span>
+          <span className={numberClass}>{numberValue}</span>
+          <span className="flex items-center justify-center">{badgeIcon}</span>
         </button>
       </div>
     );
@@ -349,8 +369,10 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
           <span className="w-1.5 h-1.5 rounded-full bg-purple-500 inline-block"></span>
           <span>{t('statusPendingReview')}</span>
         </div>
-        <div className="flex items-center gap-1 text-slate-500 font-medium shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-slate-700 inline-block"></span>
+        <div className="flex items-center gap-1 text-slate-200 font-semibold shrink-0">
+          <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-emerald-500/15 border border-emerald-400/50">
+            <Check className="w-2.5 h-2.5 text-emerald-400" strokeWidth={3.5} />
+          </span>
           <span>{t('statusReserved')}</span>
         </div>
       </div>

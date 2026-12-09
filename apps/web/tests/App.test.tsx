@@ -1006,4 +1006,62 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       expect.anything(),
     );
   });
+
+  it('15. NumberGrid renders high-contrast bold white numbers on dark cards and thick ticked checkmarks on sold numbers without blur', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/lotteries/camp-123/numbers-summary')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            lotteryId: 'camp-123',
+            totalNumbers: 2000,
+            counts: { available: 1999, held: 0, pendingReview: 0, reserved: 1 },
+            ranges: [
+              { start: 0, end: 2, status: 'AVAILABLE' },
+              { start: 3, end: 3, status: 'RESERVED' },
+              { start: 4, end: 1999, status: 'AVAILABLE' },
+            ],
+            cachedAt: new Date().toISOString(),
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-15', telegramUserId: '151515', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    const campaignCard = (await screen.findAllByText('Ethiopian New Year Grand Draw'))[0];
+    fireEvent.click(campaignCard);
+
+    const availableBtn = await screen.findByRole('button', { name: 'Number 2, Status: AVAILABLE' });
+    expect(availableBtn.className).toContain('bg-[#05070b]');
+    expect(availableBtn.className).toContain('text-white');
+    const availableNumSpan = availableBtn.querySelector('span');
+    expect(availableNumSpan?.className).toContain('font-extrabold');
+    expect(availableNumSpan?.className).toContain('text-white');
+    expect(availableNumSpan?.className).toContain('text-[15px]');
+
+    const soldBtn = await screen.findByRole('button', { name: 'Number 3, Status: RESERVED' });
+    expect(soldBtn).toBeDisabled();
+    expect(soldBtn.className).not.toContain('opacity-50');
+    expect(soldBtn.className).not.toContain('line-through');
+    expect(soldBtn.querySelector('[data-testid="sold-check-icon"]')).toBeInTheDocument();
+  });
 });
