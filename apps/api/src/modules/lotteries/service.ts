@@ -1356,10 +1356,19 @@ export async function manualReserveNumber(
   const cleanName = (customerName || '').trim();
   const rawId = (customerIdentifier || '').trim();
 
-  if (!cleanPhone && !cleanName && !rawId) {
+  if (!cleanPhone) {
     throw new LotteryError(
       'INVALID_STATE',
-      'Please enter at least the customer\'s Phone Number or Full Name.',
+      'Customer Phone Number is required to reserve a ticket.',
+      400,
+    );
+  }
+
+  const normalizedPhoneDigits = cleanPhone.replace(/[\s\-()]/g, '');
+  if (!/^\+?\d{7,15}$/.test(normalizedPhoneDigits)) {
+    throw new LotteryError(
+      'INVALID_STATE',
+      'Please enter a valid Customer Phone Number (7-15 digits).',
       400,
     );
   }

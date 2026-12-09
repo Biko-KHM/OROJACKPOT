@@ -1480,20 +1480,19 @@ async function executeChannelProgressPost(
     const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
     const phone = (contact.phoneNumber || '').trim();
-    const fullNameFallback =
-      contact.fullName && contact.fullName !== 'Verified Buyer' ? contact.fullName.trim() : '';
-    // Use phone number first; fall back to buyer's full name (or Telegram handle) only when phone number is unavailable
-    confirmedByNumber.set(
-      item.numberValueSnapshot,
-      phone || fullNameFallback || contact.telegramContact || 'Reserved',
-    );
+    // Reserved numbers display phone number only (never fall back to buyer name or Telegram username)
+    confirmedByNumber.set(item.numberValueSnapshot, phone || 'Reserved');
   }
 
   const allNumberLines: string[] = [];
   for (let num = lottery.numberStart; num <= lottery.numberEnd; num++) {
     const assigned = confirmedByNumber.get(num);
     if (assigned) {
-      allNumberLines.push(`<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`);
+      allNumberLines.push(
+        assigned === 'Reserved'
+          ? `<b>${num}</b> - Reserved`
+          : `<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`,
+      );
     } else {
       allNumberLines.push(`<b>${num}</b> - Hinqabamne / አልተያዘም`);
     }

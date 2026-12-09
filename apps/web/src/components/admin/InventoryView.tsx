@@ -206,9 +206,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     const cleanPhone = customerPhone.trim();
     const cleanName = customerName.trim();
     const rawId = customerIdentifier.trim();
+    const normalizedPhoneDigits = cleanPhone.replace(/[\s\-()]/g, '');
 
-    if (!cleanPhone && !cleanName) {
-      setModalError('Please enter at least the customer\'s Phone Number or Full Name.');
+    if (!cleanPhone) {
+      setModalError('Customer Phone Number is required to reserve a ticket.');
+      return;
+    }
+
+    if (!/^\+?\d{7,15}$/.test(normalizedPhoneDigits)) {
+      setModalError('Please enter a valid Customer Phone Number (7–15 digits).');
       return;
     }
 
@@ -741,23 +747,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     Buyer Contact Details
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim() || customerName.trim()
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim()
                       ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                       : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
                       }`}
                   >
-                    Phone or Full Name required *
+                    Phone Number required *
                   </span>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Customer Phone Number
+                    Customer Phone Number <span className="text-amber-400">*</span>
                   </label>
                   <div className="relative">
                     <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
+                      required
                       placeholder="e.g. 0912 345 678"
                       value={customerPhone}
                       onChange={(e) => {
@@ -771,7 +778,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Customer Full Name
+                    Customer Full Name <span className="text-slate-500">(Optional)</span>
                   </label>
                   <div className="relative">
                     <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -843,7 +850,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <button
                 type="button"
                 onClick={handleSubmitReserve}
-                disabled={isSubmitting || (!customerPhone.trim() && !customerName.trim())}
+                disabled={isSubmitting || !customerPhone.trim()}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (

@@ -939,4 +939,71 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(bgImg).toHaveAttribute('src', 'https://cdn.example.com/perfume-cover.jpg');
     expect(bgImg.closest('div')?.className).toContain('#FDCE02');
   });
+
+  it('14. Customer HoldScreen requires Phone Number before uploading payment proof', async () => {
+    const activeHoldRes = {
+      id: 'hold-phone-req',
+      publicReference: 'RES-998877',
+      lotteryId: 'camp-123',
+      status: 'AWAITING_PAYMENT',
+      currency: 'ETB',
+      unitPriceMinor: '25000',
+      ticketCount: 1,
+      totalAmountMinor: '25000',
+      holdExpiresAt: new Date(Date.now() + 9 * 60_000).toISOString(),
+      lottery: mockCampaign,
+      items: [{ id: 'i-99', lotteryNumberId: 'ln-99', numberValueSnapshot: 19, unitPriceMinor: '25000' }],
+    };
+
+    const fetchSpy = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/me/active-hold')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ activeHold: activeHoldRes }),
+        } as Response);
+      }
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-jwt-token',
+            user: { id: 'user-14', telegramUserId: '141414', firstName: 'Biko', role: 'CUSTOMER' },
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+    global.fetch = fetchSpy;
+
+    const { container } = render(<App />);
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    await screen.findByText(/Upload Payment Receipt/i);
+    expect(screen.getByText(/required \*/i)).toBeInTheDocument();
+
+    // Attach receipt file without entering phone number
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const mockPdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'receipt.pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(fileInput, { target: { files: [mockPdf] } });
+    await screen.findByText('receipt.pdf');
+
+    const submitBtn = screen.getByRole('button', { name: /Submit Payment for Verification/i });
+    expect(submitBtn).not.toBeDisabled();
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText(/Please enter your Phone Number to submit payment/i)).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('/uploads/payment-proof'),
+      expect.anything(),
+    );
+  });
 });

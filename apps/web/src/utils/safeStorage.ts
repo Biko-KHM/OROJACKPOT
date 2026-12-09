@@ -7,6 +7,7 @@ function readStorage(kind: 'localStorage' | 'sessionStorage', key: string): stri
     if (store) {
       const val = store.getItem(key);
       if (val !== null) return val;
+      return memoryFallback.get(`${kind}:${key}`) ?? null;
     }
   } catch {
     // WebView or private browsing mode may throw SecurityError
@@ -15,13 +16,21 @@ function readStorage(kind: 'localStorage' | 'sessionStorage', key: string): stri
 }
 
 function writeStorage(kind: 'localStorage' | 'sessionStorage', key: string, value: string): void {
-  memoryFallback.set(`${kind}:${key}`, value);
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined') {
+    memoryFallback.set(`${kind}:${key}`, value);
+    return;
+  }
   try {
-    window[kind]?.setItem(key, value);
+    const store = window[kind];
+    if (store) {
+      store.setItem(key, value);
+      memoryFallback.delete(`${kind}:${key}`);
+      return;
+    }
   } catch {
     // QuotaExceededError or SecurityError — fallback map preserves session state
   }
+  memoryFallback.set(`${kind}:${key}`, value);
 }
 
 function removeStorage(kind: 'localStorage' | 'sessionStorage', key: string): void {
@@ -32,6 +41,10 @@ function removeStorage(kind: 'localStorage' | 'sessionStorage', key: string): vo
   } catch {
     // ignore storage security restriction
   }
+}
+
+export function clearSafeStorageFallback(): void {
+  memoryFallback.clear();
 }
 
 export const safeLocalStorage = {

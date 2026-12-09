@@ -181,14 +181,16 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(messageHtml).not.toContain('Ticket Price:');
     expect(messageHtml).not.toContain('Progress:');
 
-    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne / አልተያዘም; phone preferred; fullName fallback only when no phone
+    // No '#' prefix on ticket numbers; untaken labeled Hinqabamne / አልተያዘም; reserved tickets show phone numbers only (never buyer name or @username)
     expect(messageHtml).not.toContain('<b>#');
     expect(messageHtml).toContain('<b>1</b> - Hinqabamne / አልተያዘም');
     expect(messageHtml).toContain('<b>2</b> - <code>0912345678</code>');
     expect(messageHtml).not.toContain('<b>2</b> - <code>Abebe</code>');
     expect(messageHtml).toContain('<b>3</b> - Hinqabamne / አልተያዘም');
-    expect(messageHtml).toContain('<b>4</b> - <code>Chaltu</code>');
-    expect(messageHtml).toContain('<b>5</b> - <code>@biko_u</code>');
+    expect(messageHtml).toContain('<b>4</b> - Reserved');
+    expect(messageHtml).toContain('<b>5</b> - Reserved');
+    expect(messageHtml).not.toContain('Chaltu');
+    expect(messageHtml).not.toContain('@biko_u');
     expect(sendOptions).toEqual(
       expect.objectContaining({
         reply_markup: expect.objectContaining({

@@ -734,6 +734,7 @@ const MainApp: React.FC = () => {
 
         {currentScreen === 'hold' && activeReservation && (
           <HoldScreen
+            key={activeReservation.id}
             reservation={activeReservation}
             onPaymentSubmitted={() => {
               writeCachedActiveHold(user?.id, null);

@@ -1026,21 +1026,22 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.queryByText(/Payment Reference/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/CBE-TX-98432/i)).not.toBeInTheDocument();
 
-    // Telegram field must be marked Optional, not required
+    // Telegram field must be marked Optional; Phone Number is strictly required
     expect(screen.getByText(/Telegram Username or ID/i)).toBeInTheDocument();
-    expect(screen.getByText(/Phone or Full Name required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phone Number required \*/i)).toBeInTheDocument();
 
     const confirmBtn = screen.getByRole('button', { name: /Confirm & Reserve Ticket/i });
     expect(confirmBtn).toBeDisabled();
 
-    // Filling ONLY Phone Number enables Confirm (Telegram stays blank)
+    // Filling ONLY Full Name keeps Confirm disabled because Phone Number is mandatory
+    const nameInput = screen.getByPlaceholderText('e.g. Abebe Kebede');
+    fireEvent.change(nameInput, { target: { value: 'Abebe Kebede' } });
+    expect(confirmBtn).toBeDisabled();
+
+    // Filling Phone Number enables Confirm (Telegram stays blank)
     const phoneInput = screen.getByPlaceholderText('e.g. 0912 345 678');
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
     expect(confirmBtn).not.toBeDisabled();
-
-    // Also add Full Name
-    const nameInput = screen.getByPlaceholderText('e.g. Abebe Kebede');
-    fireEvent.change(nameInput, { target: { value: 'Abebe Kebede' } });
 
     fireEvent.click(confirmBtn);
 

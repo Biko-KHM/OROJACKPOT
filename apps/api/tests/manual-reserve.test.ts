@@ -152,55 +152,24 @@ describe('Admin Manual Ticket Reservation (phone/name mandatory, optional Telegr
     expect(mocks.cacheDel).toHaveBeenCalledWith('cache:lotteries:open', 'cache:lotteries:all');
   });
 
-  it('reserves ticket with Full Name only when Phone Number and Telegram username are omitted', async () => {
-    let createdUserData: any = null;
-    mocks.userCreate.mockImplementation(async ({ data }: any) => {
-      createdUserData = data;
-      return {
-        id: 'cust-2',
-        telegramUserId: data.telegramUserId,
-        username: data.username,
-        firstName: data.firstName,
-        role: data.role,
-      };
-    });
+  it('rejects reservation when Phone Number is omitted even if Full Name and Telegram ID are provided', async () => {
+    await expect(
+      manualReserveNumber(LOTTERY_ID, ADMIN_ID, {
+        numberValue: 1,
+        customerName: 'Abebe Kebede',
+        customerIdentifier: '@abebe_u',
+      }),
+    ).rejects.toThrow(/Customer Phone Number is required/i);
+  });
 
-    mocks.transaction.mockImplementation(async (callback: (tx: any) => Promise<any>) => {
-      const tx = {
-        lotteryNumber: {
-          findUnique: vi.fn().mockResolvedValue({
-            id: 'num-1',
-            numberValue: 1,
-            status: 'AVAILABLE',
-          }),
-          update: vi.fn().mockResolvedValue({ id: 'num-1', numberValue: 1, status: 'RESERVED' }),
-        },
-        reservation: {
-          create: vi.fn().mockResolvedValue({
-            id: 'res-manual-2',
-            publicReference: 'RES-MANUAL-654321',
-            status: 'CONFIRMED',
-          }),
-        },
-        reservationItem: { create: vi.fn().mockResolvedValue({}) },
-        numberClaim: { create: vi.fn().mockResolvedValue({}) },
-        paymentSubmission: { create: vi.fn().mockResolvedValue({ id: 'sub-2' }) },
-        paymentReview: { create: vi.fn().mockResolvedValue({}) },
-        auditLog: { create: vi.fn().mockResolvedValue({}) },
-        outboxEvent: { create: vi.fn().mockResolvedValue({}) },
-      };
-      return callback(tx);
-    });
-
-    const result = await manualReserveNumber(LOTTERY_ID, ADMIN_ID, {
-      numberValue: 1,
-      customerName: 'Abebe Kebede',
-    });
-
-    expect(result.success).toBe(true);
-    expect(createdUserData.username).toBeNull();
-    expect(createdUserData.firstName).toBe('Abebe Kebede');
-    expect(result.customer.firstName).toBe('Abebe Kebede');
+  it('rejects reservation when Phone Number has invalid format (fewer than 7 digits)', async () => {
+    await expect(
+      manualReserveNumber(LOTTERY_ID, ADMIN_ID, {
+        numberValue: 1,
+        customerPhone: 'abc-12',
+        customerName: 'Abebe Kebede',
+      }),
+    ).rejects.toThrow(/valid Customer Phone Number/i);
   });
 
   it('immediately confirms high-value manual reservation (>= 500 ETB threshold) with APPROVED payment status and zero approval prompts', async () => {

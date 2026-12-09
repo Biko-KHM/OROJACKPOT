@@ -391,15 +391,26 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       return;
     }
 
+    const customName = fullNameInput.trim();
+    const phone = phoneInput.trim();
+    const normalizedPhoneDigits = phone.replace(/[\s\-()]/g, '');
+
+    if (!phone) {
+      setErrorMessage(t('phoneRequiredError'));
+      return;
+    }
+
+    if (!/^\+?\d{7,15}$/.test(normalizedPhoneDigits)) {
+      setErrorMessage(t('phoneInvalidError'));
+      return;
+    }
+
     // Automatically take the verified Telegram username or ID - no manual filling required
     const verifiedIdentity = autoTelegramHandle
       ? `${autoTelegramHandle} (TG: ${autoTelegramId || 'Verified'})`
       : autoTelegramId
         ? `TG: ${autoTelegramId}`
         : autoFullName || 'Authenticated Player';
-
-    const customName = fullNameInput.trim();
-    const phone = phoneInput.trim();
 
     // Construct tamper-proof combined reference with verified Telegram identity
     const referenceParts = [
@@ -623,7 +634,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       </div>
 
       {/* Upload Payment Evidence Form */}
-      <form onSubmit={handleSubmitProof} className="fulus-card p-4 sm:p-5 space-y-4 shadow-xl">
+      <form onSubmit={handleSubmitProof} noValidate className="fulus-card p-4 sm:p-5 space-y-4 shadow-xl">
         <div>
           <h3 className="text-xs sm:text-sm font-extrabold text-white flex items-center gap-2 font-display">
             <UploadCloud className="w-4 h-4 text-fulus-green" />
@@ -696,6 +707,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>{t('fullNameLabel')}</span>
+                <span className="text-xs text-slate-500 font-medium lowercase font-mono">optional</span>
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -717,19 +729,28 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>{t('phoneNumberLabel')}</span>
-                <span className="text-xs text-slate-500 font-medium lowercase font-mono">optional</span>
+                <span
+                  className={`text-xs font-bold lowercase font-mono ${
+                    phoneInput.trim() ? 'text-emerald-400' : 'text-amber-400'
+                  }`}
+                >
+                  {t('requiredBadge')}
+                </span>
               </label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="tel"
+                  required
                   value={phoneInput}
                   onChange={(e) => {
                     setPhoneInput(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={t('phonePlaceholder')}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border border-fulus-border text-xs sm:text-sm text-white placeholder-fulus-dim focus:outline-none focus:border-emerald-500 font-mono font-medium transition-colors"
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border text-xs sm:text-sm text-white placeholder-fulus-dim focus:outline-none focus:border-emerald-500 font-mono font-medium transition-colors ${
+                    !phoneInput.trim() && errorMessage ? 'border-rose-500/60' : 'border-fulus-border'
+                  }`}
                   disabled={isSubmitting || isExpired}
                 />
               </div>
