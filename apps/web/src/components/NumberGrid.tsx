@@ -3,6 +3,7 @@ import {
   Search,
   X,
   Check,
+  CheckCircle2,
   Clock,
   Eye,
   Sparkles,
@@ -47,13 +48,13 @@ interface NumberCellProps {
 const NumberCell = React.memo<NumberCellProps>(
   ({ numberValue, rowIndex, colIndex, state, onSelect }) => {
     let buttonStyle =
-      'bg-[#05070b] border-[#243248] text-white shadow-sm shadow-black/50 hover:bg-[#0c141f] hover:border-fulus-green active:scale-95';
+      'bg-[#020808] border-[#1f2c33] text-white shadow-sm shadow-black/60 hover:bg-[#081214] hover:border-fulus-green active:scale-95';
     let numberClass =
       'text-[15px] sm:text-base font-extrabold tracking-tight leading-none font-mono text-white';
     let badgeIcon: React.ReactNode = (
-      <span
-        className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(0,210,106,0.75)]"
-        aria-hidden="true"
+      <CheckCircle2
+        data-testid="available-circle-icon"
+        className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-fulus-green"
       />
     );
 

@@ -1051,12 +1051,13 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     fireEvent.click(campaignCard);
 
     const availableBtn = await screen.findByRole('button', { name: 'Number 2, Status: AVAILABLE' });
-    expect(availableBtn.className).toContain('bg-[#05070b]');
+    expect(availableBtn.className).toContain('bg-[#020808]');
     expect(availableBtn.className).toContain('text-white');
     const availableNumSpan = availableBtn.querySelector('span');
     expect(availableNumSpan?.className).toContain('font-extrabold');
     expect(availableNumSpan?.className).toContain('text-white');
     expect(availableNumSpan?.className).toContain('text-[15px]');
+    expect(availableBtn.querySelector('[data-testid="available-circle-icon"]')).toBeInTheDocument();
 
     const soldBtn = await screen.findByRole('button', { name: 'Number 3, Status: RESERVED' });
     expect(soldBtn).toBeDisabled();
