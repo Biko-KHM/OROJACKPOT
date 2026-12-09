@@ -10,7 +10,6 @@ import {
   EyeOff,
   UserCheck,
   X,
-  Sparkles,
 } from 'lucide-react';
 import { api, ApiError } from '../../api/client.js';
 import { AdminUser } from '../../types/index.js';
@@ -397,7 +396,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               />
               <span className="group-hover:text-slate-200 transition-colors flex items-center gap-1.5">
                 <span>Remember this account for quick sign-in</span>
-                <Sparkles className="w-3 h-3 text-[#00d26a]" />
               </span>
             </label>
           </div>

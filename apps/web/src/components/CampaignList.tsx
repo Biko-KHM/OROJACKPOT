@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
   ChevronRight,
-  Sparkles,
   AlertCircle,
   ShieldCheck,
   Clock,
@@ -193,7 +192,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
     return (
       <div className="max-w-md mx-auto my-8 sm:my-12 p-6 sm:p-8 text-center rounded-2xl bg-slate-900/60 border border-slate-800 backdrop-blur-sm">
         <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-800 flex items-center justify-center text-slate-400">
-          <Sparkles className="w-6 h-6 text-emerald-400" />
+          <Trophy className="w-6 h-6 text-emerald-400" />
         </div>
         <h3 className="text-base font-bold text-slate-200">{t('openCampaigns')}</h3>
         <p className="text-xs text-slate-400 mt-1">{t('noActiveCampaigns')}</p>
@@ -314,7 +313,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500/20 to-emerald-500/20 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
                           <span>{t('winnerAnnounced')}</span>
                         </span>
                       </div>
@@ -641,7 +640,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                 <div className="absolute top-3 left-3 z-10">
                   {isDraft ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <Clock className="w-3 h-3 text-amber-300" />
                       <span>{t('comingSoonBadge')}</span>
                     </span>
                   ) : (
@@ -824,7 +823,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                 </div>
               )}
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black uppercase tracking-wider mb-2">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <Clock className="w-3.5 h-3.5 text-amber-400" />
                 <span>{t('comingSoonBadge')}</span>
               </div>
               <h3 className="text-lg font-black text-white">{selectedComingSoon.prizeDescription}</h3>

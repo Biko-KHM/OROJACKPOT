@@ -9,7 +9,6 @@ import {
   Copy,
   Check,
   Loader2,
-  Sparkles,
   Lock,
   FileCheck,
 } from 'lucide-react';
@@ -347,7 +346,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
         <div className="p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900/90 to-amber-950/20 border border-amber-500/30 shadow-xl shadow-amber-500/5 space-y-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-amber-400" />
+              <Trophy className="w-5 h-5 text-amber-400" />
               <h3 className="text-base font-black text-white">Execute Prize Draw</h3>
             </div>
             {!isSuperadmin && (
@@ -429,7 +428,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                   disabled={executing || !isSuperadmin}
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50"
                 >
-                  {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                   <span>Reveal Secret Seed & Execute Winner Selection</span>
                 </button>
               </div>

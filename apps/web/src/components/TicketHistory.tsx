@@ -5,7 +5,6 @@ import {
   Calendar,
   Loader2,
   AlertCircle,
-  Sparkles,
   Copy,
   Check,
   ShieldCheck,
@@ -206,7 +205,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
             }}
             className="fulus-btn-primary px-5 py-2.5 text-xs font-bold inline-flex items-center gap-2 active:scale-95"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Ticket className="w-3.5 h-3.5" />
             <span>{t('openCampaigns')}</span>
           </button>
         )}
@@ -239,7 +238,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 space-y-4 text-white pb-safe-dock select-none">
       <div className="flex items-center justify-between">
         <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 font-display">
-          <Sparkles className="w-4 h-4 text-[#00d26a]" />
+          <Ticket className="w-4 h-4 text-[#00d26a]" />
           {t('myHistory')} ({tickets.length})
         </h2>
       </div>
@@ -262,8 +261,8 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
               setStatusFilter(tab.key);
             }}
             className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all border ${statusFilter === tab.key
-                ? 'bg-[#00d26a] text-black border-[#00d26a] shadow-sm shadow-[#00d26a]/20'
-                : 'bg-[#0e131b] text-slate-300 border-[#1a2230] hover:text-white'
+              ? 'bg-[#00d26a] text-black border-[#00d26a] shadow-sm shadow-[#00d26a]/20'
+              : 'bg-[#0e131b] text-slate-300 border-[#1a2230] hover:text-white'
               }`}
           >
             {tab.label}
@@ -309,16 +308,16 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
               <div
                 key={res.id}
                 className={`ticket-stub p-4 sm:p-5 shadow-xl transition-colors ${isUnderReview
-                    ? 'border-purple-500/35 hover:border-purple-400/60'
-                    : 'hover:border-fulus-green/40'
+                  ? 'border-purple-500/35 hover:border-purple-400/60'
+                  : 'hover:border-fulus-green/40'
                   }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                     <div
                       className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${isUnderReview
-                          ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
-                          : 'bg-[#0c251b] border-[#123c2a] text-[#00d26a]'
+                        ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
+                        : 'bg-[#0c251b] border-[#123c2a] text-[#00d26a]'
                         }`}
                     >
                       {isUnderReview ? <Clock className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}

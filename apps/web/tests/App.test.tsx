@@ -1043,7 +1043,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
     });
 
-    render(<App />);
+    const { container } = render(<App />);
     const continueBtn = screen.queryByText('Continue to Mini App');
     if (continueBtn) fireEvent.click(continueBtn);
 
@@ -1060,6 +1060,11 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(availableNumSpan?.className).toContain('text-white');
     expect(availableNumSpan?.className).toContain('text-[15px]');
     expect(availableBtn.querySelector('[data-testid="available-circle-icon"]')).toBeInTheDocument();
+
+    // Selecting a number must NOT display the Sparkles glow icon anywhere in NumberGrid
+    fireEvent.click(availableBtn);
+    await screen.findByRole('button', { name: 'Number 2, Status: SELECTED' });
+    expect(container.querySelector('.lucide-sparkles')).toBeNull();
 
     const soldBtn = await screen.findByRole('button', { name: 'Number 3, Status: RESERVED' });
     expect(soldBtn).toBeDisabled();

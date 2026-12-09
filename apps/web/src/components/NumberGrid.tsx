@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
-  Sparkles,
+  Trophy,
   Loader2,
   AlertTriangle,
   ArrowLeft,
@@ -63,7 +63,7 @@ const NumberCell = React.memo<NumberCellProps>(
         'bg-fulus-green border-white text-white shadow-lg shadow-fulus-green/40 scale-[0.97] ring-2 ring-emerald-300/70 active:scale-90';
       numberClass =
         'text-[15px] sm:text-base font-black tracking-tight leading-none font-mono text-white';
-      badgeIcon = <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" strokeWidth={2.5} />;
+      badgeIcon = <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />;
     } else if (state === 'HELD') {
       buttonStyle =
         'bg-[#1a1308] border-amber-500/65 text-amber-200 cursor-not-allowed';
@@ -303,7 +303,7 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
             {campaign.title}
           </h2>
           <p className="text-[11px] sm:text-xs text-amber-400 flex items-center gap-1 truncate font-medium">
-            <Sparkles className="w-3 h-3 shrink-0" />
+            <Trophy className="w-3 h-3 shrink-0" />
             <span className="truncate">{campaign.prizeDescription}</span>
             <span>•</span>
             <span className="font-mono text-fulus-green font-bold shrink-0">
