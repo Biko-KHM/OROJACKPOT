@@ -16,11 +16,48 @@ import {
   ChevronDown,
   ArrowLeft,
   Trash2,
+  Crown,
+  ShieldCheck,
 } from 'lucide-react';
 import { api, ApiError, resolveUrl, peekCached } from '../../api/client.js';
-import { PaymentSubmissionReviewItem, AdminLottery } from '../../types/index.js';
+import {
+  PaymentSubmissionReviewItem,
+  AdminLottery,
+  ReviewerSummary,
+} from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
+import {
+  ReviewerBadge,
+  getReviewerInitials,
+  resolveReviewerLabel,
+} from './ReviewerBadge.js';
+
+function resolveSubmissionReviewer(sub: PaymentSubmissionReviewItem): ReviewerSummary | null {
+  if (sub.status === 'APPROVED' && sub.approvedBy) {
+    return sub.approvedBy;
+  }
+  if (sub.reviewedBy) {
+    return sub.reviewedBy;
+  }
+  const approvedReview = sub.reviews?.find((r) => r.decision === 'APPROVED' && r.reviewer);
+  if (approvedReview?.reviewer) {
+    return {
+      ...approvedReview.reviewer,
+      decision: approvedReview.decision,
+      reviewedAt: approvedReview.createdAt,
+    };
+  }
+  const firstWithReviewer = sub.reviews?.find((r) => r.reviewer);
+  if (firstWithReviewer?.reviewer) {
+    return {
+      ...firstWithReviewer.reviewer,
+      decision: firstWithReviewer.decision,
+      reviewedAt: firstWithReviewer.createdAt,
+    };
+  }
+  return null;
+}
 
 export const PaymentReviewsView: React.FC = () => {
   const [submissions, setSubmissions] = useState<PaymentSubmissionReviewItem[]>(
@@ -35,6 +72,7 @@ export const PaymentReviewsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'SUBMITTED' | 'ALL'>('SUBMITTED');
   const [historySubFilter, setHistorySubFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
   const [selectedCampaign, setSelectedCampaign] = useState<string>('ALL');
+  const [selectedReviewerId, setSelectedReviewerId] = useState<string>('ALL');
 
   // Purge Campaign Payments Modal State
   const [isPurgeModalOpen, setIsPurgeModalOpen] = useState(false);
@@ -203,7 +241,45 @@ export const PaymentReviewsView: React.FC = () => {
     return campaignStats.filter((c) => c.title.toLowerCase().includes(q));
   }, [campaignStats, campaignSearchQuery]);
 
-  // Filtered submissions based on campaign, status, and search query
+  // Reviewer accountability leaderboard for filtering by Superadmin/Admin
+  const reviewerStats = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        reviewer: ReviewerSummary;
+        approvedCount: number;
+        totalCount: number;
+        approvedAmountMinor: number;
+      }
+    >();
+
+    for (const sub of submissions) {
+      if (selectedCampaign !== 'ALL' && sub.reservation.lotteryTitle !== selectedCampaign) {
+        continue;
+      }
+      const reviewer = resolveSubmissionReviewer(sub);
+      if (!reviewer) continue;
+
+      const existing = map.get(reviewer.id) || {
+        reviewer,
+        approvedCount: 0,
+        totalCount: 0,
+        approvedAmountMinor: 0,
+      };
+      existing.totalCount += 1;
+      if (sub.status === 'APPROVED') {
+        existing.approvedCount += 1;
+        existing.approvedAmountMinor += Number(sub.reservation.totalAmountMinor || '0') || 0;
+      }
+      map.set(reviewer.id, existing);
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.approvedCount - a.approvedCount || b.totalCount - a.totalCount,
+    );
+  }, [submissions, selectedCampaign]);
+
+  // Filtered submissions based on campaign, status, reviewer, and search query
   const filteredSubmissions = useMemo(() => {
     return submissions.filter((sub) => {
       // 1. Campaign filter
@@ -220,16 +296,30 @@ export const PaymentReviewsView: React.FC = () => {
         }
       }
 
-      // 3. Search query
+      // 3. Approver / Reviewer filter
+      const reviewer = resolveSubmissionReviewer(sub);
+      if (selectedReviewerId !== 'ALL') {
+        if (!reviewer || reviewer.id !== selectedReviewerId) {
+          return false;
+        }
+      }
+
+      // 4. Search query (matches customer, campaign, or approving Superadmin/Admin)
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const user = (sub.reservation.customerUsername || '').toLowerCase();
         const tgId = (sub.reservation.customerTelegramId || '').toLowerCase();
         const camp = (sub.reservation.lotteryTitle || '').toLowerCase();
+        const revName = (reviewer?.displayName || '').toLowerCase();
+        const revUser = (reviewer?.username || '').toLowerCase();
+        const revEmail = (reviewer?.email || '').toLowerCase();
         if (
           !user.includes(q) &&
           !tgId.includes(q) &&
-          !camp.includes(q)
+          !camp.includes(q) &&
+          !revName.includes(q) &&
+          !revUser.includes(q) &&
+          !revEmail.includes(q)
         ) {
           return false;
         }
@@ -237,12 +327,19 @@ export const PaymentReviewsView: React.FC = () => {
 
       return true;
     });
-  }, [submissions, selectedCampaign, statusFilter, historySubFilter, searchQuery]);
+  }, [
+    submissions,
+    selectedCampaign,
+    statusFilter,
+    historySubFilter,
+    selectedReviewerId,
+    searchQuery,
+  ]);
 
   // Reset to first page when campaign, filters, or search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedCampaign, statusFilter, historySubFilter, searchQuery, pageSize]);
+  }, [selectedCampaign, statusFilter, historySubFilter, selectedReviewerId, searchQuery, pageSize]);
 
   // Pagination calculations
   const totalItems = filteredSubmissions.length;
@@ -668,7 +765,7 @@ export const PaymentReviewsView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search customer, telegram, campaign..."
+              placeholder="Search customer, campaign, approver..."
               className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-medium"
             />
           </div>
@@ -686,6 +783,67 @@ export const PaymentReviewsView: React.FC = () => {
           </select>
         </div>
       </div>
+
+      {/* Superadmin / Approver Accountability Filter Strip */}
+      {reviewerStats.length > 0 && (statusFilter === 'ALL' || selectedReviewerId !== 'ALL') && (
+        <div className="flex items-center gap-2 flex-wrap p-2.5 sm:px-3.5 rounded-2xl bg-[#0e131b] border border-[#1a2230] shadow-md text-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+            Approved / Reviewed By:
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedReviewerId('ALL')}
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all ${
+              selectedReviewerId === 'ALL'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'bg-[#080b10] text-slate-400 hover:text-white border border-[#1a2230]'
+            }`}
+          >
+            All Admins
+          </button>
+          {reviewerStats.map(({ reviewer, approvedCount, approvedAmountMinor }) => {
+            const isSelected = selectedReviewerId === reviewer.id;
+            const isSuper = reviewer.role === 'SUPERADMIN';
+            const label = resolveReviewerLabel(reviewer);
+            return (
+              <button
+                key={reviewer.id}
+                type="button"
+                onClick={() =>
+                  setSelectedReviewerId((prev) => (prev === reviewer.id ? 'ALL' : reviewer.id))
+                }
+                title={`Verified total: ${formatETB(approvedAmountMinor.toString())}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                  isSelected
+                    ? isSuper
+                      ? 'bg-amber-500/20 text-amber-200 border-amber-400 ring-1 ring-amber-400/40'
+                      : 'bg-emerald-500/20 text-emerald-200 border-emerald-400 ring-1 ring-emerald-400/40'
+                    : 'bg-[#080b10] text-slate-300 hover:text-white border-[#1a2230] hover:border-slate-700'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full text-[8.5px] font-black font-mono inline-flex items-center justify-center ${
+                    isSuper
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'bg-emerald-500/20 text-emerald-300'
+                  }`}
+                >
+                  {getReviewerInitials(label)}
+                </span>
+                {isSuper ? (
+                  <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                ) : (
+                  <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate max-w-[120px]">{label}</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-[#131923] text-[9.5px] font-mono text-slate-300">
+                  {approvedCount}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* 2. Minimized, Structured Table */}
       {isLoading && submissions.length === 0 ? (
@@ -723,6 +881,7 @@ export const PaymentReviewsView: React.FC = () => {
             <tbody className="divide-y divide-[#1a2230]/70 text-[10px] sm:text-[10.5px]">
               {paginatedSubmissions.map((sub) => {
                 const isDuplicateHash = (duplicatesMap.hashCounts.get(sub.fileSha256) || 0) > 1;
+                const submissionReviewer = resolveSubmissionReviewer(sub);
 
                 return (
                   <tr
@@ -826,7 +985,27 @@ export const PaymentReviewsView: React.FC = () => {
                           </span>
                         )}
 
-                        {/* Fraud flags - Compact inline warning badges */}
+                        {/* Fraud flags & Signed Reviewer Stamp */}
+                        {submissionReviewer && (
+                          <ReviewerBadge
+                            reviewer={submissionReviewer}
+                            prefix={
+                              sub.status === 'APPROVED'
+                                ? 'Approved by'
+                                : sub.status === 'REJECTED'
+                                  ? 'Rejected by'
+                                  : 'Checked by'
+                            }
+                            compact
+                            active={selectedReviewerId === submissionReviewer.id}
+                            onClick={() =>
+                              setSelectedReviewerId((prev) =>
+                                prev === submissionReviewer.id ? 'ALL' : submissionReviewer.id,
+                              )
+                            }
+                          />
+                        )}
+
                         {isDuplicateHash && (
                           <span
                             className="inline-flex items-center gap-1 px-1 py-0.5 rounded text-[8px] font-extrabold bg-rose-950/50 text-rose-300 border border-rose-800/60 truncate max-w-full"
@@ -1141,9 +1320,116 @@ export const PaymentReviewsView: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <div className="p-3 text-center bg-[#080b10] rounded-xl text-xs text-slate-400 font-medium">
-                      This submission is already {activeReviewItem.status}.
-                    </div>
+                    (() => {
+                      const modalApprover = resolveSubmissionReviewer(activeReviewItem);
+                      const isApproved = activeReviewItem.status === 'APPROVED';
+                      const reviewChain = activeReviewItem.reviews || [];
+                      return (
+                        <div
+                          className={`p-3.5 rounded-2xl border space-y-2.5 text-xs ${
+                            isApproved
+                              ? 'bg-[#081611] border-[#123c2a]'
+                              : 'bg-rose-950/20 border-rose-900/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+                                isApproved ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
+                            >
+                              {isApproved ? (
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <XCircle className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isApproved ? 'Verified & Approved Seal' : 'Rejected Decision Record'}
+                              </span>
+                            </span>
+                            {modalApprover?.reviewedAt && (
+                              <span className="text-[10px] font-mono text-slate-400">
+                                {new Date(modalApprover.reviewedAt).toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+
+                          {modalApprover ? (
+                            <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#080b10] border border-[#1a2230]">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`w-8 h-8 rounded-xl border flex items-center justify-center font-black font-mono text-xs shrink-0 ${
+                                    modalApprover.role === 'SUPERADMIN'
+                                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                                      : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  }`}
+                                >
+                                  {getReviewerInitials(resolveReviewerLabel(modalApprover))}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-extrabold text-white truncate">
+                                      {resolveReviewerLabel(modalApprover)}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black border ${
+                                        modalApprover.role === 'SUPERADMIN'
+                                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                      }`}
+                                    >
+                                      {modalApprover.role === 'SUPERADMIN' ? (
+                                        <Crown className="w-2.5 h-2.5" />
+                                      ) : (
+                                        <ShieldCheck className="w-2.5 h-2.5" />
+                                      )}
+                                      {modalApprover.role}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-slate-400 truncate font-mono">
+                                    {modalApprover.email ||
+                                      (modalApprover.username ? `@${modalApprover.username}` : modalApprover.id)}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-slate-400 text-[11px]">
+                              This submission is already {activeReviewItem.status}.
+                            </p>
+                          )}
+
+                          {reviewChain.length > 0 && reviewChain[0]?.reason && (
+                            <div className="px-2.5 py-1.5 rounded-xl bg-[#080b10]/80 border border-[#1a2230] text-[11px] text-slate-300">
+                              <span className="text-slate-500 font-semibold">Note: </span>
+                              <span>{reviewChain[0].reason}</span>
+                            </div>
+                          )}
+
+                          {reviewChain.length > 1 && (
+                            <div className="space-y-1 pt-1 border-t border-[#1a2230]/70">
+                              <span className="text-[9.5px] uppercase font-bold text-slate-500 tracking-wider block">
+                                Verification Chain
+                              </span>
+                              {reviewChain.map((step) => (
+                                <div
+                                  key={step.id}
+                                  className="flex items-center justify-between text-[10.5px] text-slate-300"
+                                >
+                                  <span>
+                                    <strong className="text-slate-200">{step.decision}</strong> by{' '}
+                                    {step.reviewer ? resolveReviewerLabel(step.reviewer) : step.reviewerId}
+                                  </span>
+                                  <span className="font-mono text-[9.5px] text-slate-500">
+                                    {new Date(step.createdAt).toLocaleTimeString()}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
                   )}
 
                   {/* Back to submissions button at bottom of review controls */}

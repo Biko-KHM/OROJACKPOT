@@ -214,6 +214,16 @@ export interface AdminLottery {
   updatedAt: string;
 }
 
+export interface ReviewerSummary {
+  id: string;
+  displayName: string;
+  username: string | null;
+  email: string | null;
+  role: string;
+  decision?: string;
+  reviewedAt?: string;
+}
+
 export interface PaymentSubmissionReviewItem {
   id: string;
   reservationId: string;
@@ -226,6 +236,8 @@ export interface PaymentSubmissionReviewItem {
   paymentReference: string | null;
   status: string;
   createdAt: string;
+  approvedBy?: ReviewerSummary | null;
+  reviewedBy?: ReviewerSummary | null;
   reservation: {
     id: string;
     publicReference: string;
@@ -245,6 +257,7 @@ export interface PaymentSubmissionReviewItem {
     reason: string | null;
     comparedWithBankRecord: boolean;
     createdAt: string;
+    reviewer?: ReviewerSummary | null;
   }>;
 }
 
@@ -257,6 +270,7 @@ export interface AdminReservationItem {
   holdExpiresAt: string | null;
   submittedAt: string | null;
   reviewedAt: string | null;
+  reviewedByUser?: ReviewerSummary | null;
   lottery: {
     title: string;
     slug: string;
@@ -387,6 +401,8 @@ export interface NumberInventoryItem {
     customerPhone?: string | null;
     customerTelegramId: string;
     heldUntil: string | null;
+    reviewedAt?: string | null;
+    approvedBy?: ReviewerSummary | null;
   } | null;
 }
 

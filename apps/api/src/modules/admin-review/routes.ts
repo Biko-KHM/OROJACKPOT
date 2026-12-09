@@ -32,6 +32,63 @@ import {
 
 const uuidSchema = z.string().uuid();
 
+interface ReviewerProfileDto {
+  id: string;
+  displayName: string;
+  username: string | null;
+  email: string | null;
+  role: string;
+}
+
+function buildReviewerProfile(user: {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  username: string | null;
+  role: string;
+  adminCredential?: { email: string } | null;
+}): ReviewerProfileDto {
+  const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+  const displayName =
+    fullName ||
+    (user.username ? `@${user.username}` : null) ||
+    user.adminCredential?.email ||
+    'Administrator';
+
+  return {
+    id: user.id,
+    displayName,
+    username: user.username || null,
+    email: user.adminCredential?.email || null,
+    role: user.role,
+  };
+}
+
+async function batchLoadReviewersById(
+  ids: Array<string | null | undefined>,
+): Promise<Map<string, ReviewerProfileDto>> {
+  const uniqueIds = Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
+  const map = new Map<string, ReviewerProfileDto>();
+  if (uniqueIds.length === 0) return map;
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: uniqueIds } },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      username: true,
+      role: true,
+      adminCredential: { select: { email: true } },
+    },
+  });
+
+  for (const u of users) {
+    map.set(u.id, buildReviewerProfile(u));
+  }
+  return map;
+}
+
 export const adminReviewRouter = Router();
 
 // Protect all admin review routes
@@ -170,6 +227,18 @@ adminReviewRouter.get('/payment-submissions', async (req: Request, res: Response
         },
       },
       reviews: {
+        include: {
+          reviewer: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              username: true,
+              role: true,
+              adminCredential: { select: { email: true } },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
       },
     },
@@ -178,39 +247,84 @@ adminReviewRouter.get('/payment-submissions', async (req: Request, res: Response
     skip: skip > 0 ? skip : undefined,
   });
 
-  const serialized = submissions.map((sub) => ({
-    id: sub.id,
-    reservationId: sub.reservationId,
-    submittedBy: sub.submittedBy,
-    originalFilename: sub.originalFilename,
-    mimeType: sub.mimeType,
-    fileSizeBytes: sub.fileSizeBytes.toString(),
-    fileSha256: sub.fileSha256,
-    claimedAmountMinor: sub.claimedAmountMinor ? sub.claimedAmountMinor.toString() : null,
-    paymentReference: sub.paymentReference,
-    status: sub.status,
-    createdAt: sub.createdAt.toISOString(),
-    reservation: {
-      id: sub.reservation.id,
-      publicReference: sub.reservation.publicReference,
-      totalAmountMinor: sub.reservation.totalAmountMinor.toString(),
-      ticketCount: sub.reservation.ticketCount,
-      ticketNumbers: sub.reservation.items.map((i) => i.numberValueSnapshot),
-      status: sub.reservation.status,
-      lotteryId: sub.reservation.lotteryId,
-      lotteryTitle: sub.reservation.lottery.title,
-      customerUsername: sub.reservation.user.username,
-      customerTelegramId: sub.reservation.user.telegramUserId.toString(),
-    },
-    reviews: sub.reviews.map((r) => ({
-      id: r.id,
-      reviewerId: r.reviewerId,
-      decision: r.decision,
-      reason: r.reason,
-      comparedWithBankRecord: r.comparedWithBankRecord,
-      createdAt: r.createdAt.toISOString(),
-    })),
-  }));
+  const fallbackReviewerIds = submissions
+    .filter((sub) => sub.reviews.length === 0 && sub.reservation.reviewedBy)
+    .map((sub) => sub.reservation.reviewedBy);
+  const fallbackReviewerMap = await batchLoadReviewersById(fallbackReviewerIds);
+
+  const serialized = submissions.map((sub) => {
+    const serializedReviews = sub.reviews.map((r) => {
+      const reviewerProfile = r.reviewer ? buildReviewerProfile(r.reviewer) : null;
+      return {
+        id: r.id,
+        reviewerId: r.reviewerId,
+        decision: r.decision,
+        reason: r.reason,
+        comparedWithBankRecord: r.comparedWithBankRecord,
+        createdAt: r.createdAt.toISOString(),
+        reviewer: reviewerProfile,
+      };
+    });
+
+    const approvedReview = serializedReviews.find((r) => r.decision === 'APPROVED');
+    const latestReview = serializedReviews[0] || null;
+    const fallbackReviewer = sub.reservation.reviewedBy
+      ? fallbackReviewerMap.get(sub.reservation.reviewedBy) ?? null
+      : null;
+
+    const approvedBy = approvedReview?.reviewer
+      ? {
+          ...approvedReview.reviewer,
+          decision: approvedReview.decision,
+          reviewedAt: approvedReview.createdAt,
+        }
+      : sub.status === 'APPROVED' && fallbackReviewer
+        ? {
+            ...fallbackReviewer,
+            decision: 'APPROVED',
+            reviewedAt: sub.reservation.reviewedAt
+              ? sub.reservation.reviewedAt.toISOString()
+              : undefined,
+          }
+        : null;
+
+    const reviewedBy = latestReview?.reviewer
+      ? {
+          ...latestReview.reviewer,
+          decision: latestReview.decision,
+          reviewedAt: latestReview.createdAt,
+        }
+      : approvedBy;
+
+    return {
+      id: sub.id,
+      reservationId: sub.reservationId,
+      submittedBy: sub.submittedBy,
+      originalFilename: sub.originalFilename,
+      mimeType: sub.mimeType,
+      fileSizeBytes: sub.fileSizeBytes.toString(),
+      fileSha256: sub.fileSha256,
+      claimedAmountMinor: sub.claimedAmountMinor ? sub.claimedAmountMinor.toString() : null,
+      paymentReference: sub.paymentReference,
+      status: sub.status,
+      createdAt: sub.createdAt.toISOString(),
+      approvedBy,
+      reviewedBy,
+      reservation: {
+        id: sub.reservation.id,
+        publicReference: sub.reservation.publicReference,
+        totalAmountMinor: sub.reservation.totalAmountMinor.toString(),
+        ticketCount: sub.reservation.ticketCount,
+        ticketNumbers: sub.reservation.items.map((i) => i.numberValueSnapshot),
+        status: sub.reservation.status,
+        lotteryId: sub.reservation.lotteryId,
+        lotteryTitle: sub.reservation.lottery.title,
+        customerUsername: sub.reservation.user.username,
+        customerTelegramId: sub.reservation.user.telegramUserId.toString(),
+      },
+      reviews: serializedReviews,
+    };
+  });
 
   res.status(200).json(serialized);
 });
@@ -243,26 +357,37 @@ adminReviewRouter.get('/reservations', async (req: Request, res: Response) => {
     orderBy: { createdAt: 'desc' },
   });
 
-  const serialized = reservations.map((resItem) => ({
-    id: resItem.id,
-    publicReference: resItem.publicReference,
-    status: resItem.status,
-    ticketCount: resItem.ticketCount,
-    totalAmountMinor: resItem.totalAmountMinor.toString(),
-    holdExpiresAt: resItem.holdExpiresAt ? resItem.holdExpiresAt.toISOString() : null,
-    submittedAt: resItem.submittedAt ? resItem.submittedAt.toISOString() : null,
-    reviewedAt: resItem.reviewedAt ? resItem.reviewedAt.toISOString() : null,
-    lottery: resItem.lottery,
-    user: {
-      username: resItem.user.username,
-      telegramUserId: resItem.user.telegramUserId.toString(),
-    },
-    items: resItem.items.map((i) => ({
-      numberValue: i.numberValueSnapshot,
-      lotteryNumberId: i.lotteryNumberId,
-    })),
-    paymentSubmissionsCount: resItem.paymentSubmissions.length,
-  }));
+  const reviewerMap = await batchLoadReviewersById(reservations.map((r) => r.reviewedBy));
+
+  const serialized = reservations.map((resItem) => {
+    const reviewer = resItem.reviewedBy ? reviewerMap.get(resItem.reviewedBy) ?? null : null;
+    return {
+      id: resItem.id,
+      publicReference: resItem.publicReference,
+      status: resItem.status,
+      ticketCount: resItem.ticketCount,
+      totalAmountMinor: resItem.totalAmountMinor.toString(),
+      holdExpiresAt: resItem.holdExpiresAt ? resItem.holdExpiresAt.toISOString() : null,
+      submittedAt: resItem.submittedAt ? resItem.submittedAt.toISOString() : null,
+      reviewedAt: resItem.reviewedAt ? resItem.reviewedAt.toISOString() : null,
+      reviewedByUser: reviewer
+        ? {
+            ...reviewer,
+            reviewedAt: resItem.reviewedAt ? resItem.reviewedAt.toISOString() : undefined,
+          }
+        : null,
+      lottery: resItem.lottery,
+      user: {
+        username: resItem.user.username,
+        telegramUserId: resItem.user.telegramUserId.toString(),
+      },
+      items: resItem.items.map((i) => ({
+        numberValue: i.numberValueSnapshot,
+        lotteryNumberId: i.lotteryNumberId,
+      })),
+      paymentSubmissionsCount: resItem.paymentSubmissions.length,
+    };
+  });
 
   res.status(200).json(serialized);
 });
@@ -1562,6 +1687,8 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
             select: {
               publicReference: true,
               status: true,
+              reviewedBy: true,
+              reviewedAt: true,
               user: { select: { username: true, firstName: true, telegramUserId: true } },
               paymentSubmissions: {
                 select: { paymentReference: true },
@@ -1578,10 +1705,17 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
     take: limit,
   });
 
+  const inventoryReviewerMap = await batchLoadReviewersById(
+    numbers.map((n) => n.claims[0]?.reservation?.reviewedBy),
+  );
+
   const serialized = numbers.map((n) => {
     const activeClaim = n.claims[0];
     const payRef = activeClaim?.reservation.paymentSubmissions?.[0]?.paymentReference || '';
     const phoneMatch = payRef.match(/Phone:\s*([^•]+)/i);
+    const approver = activeClaim?.reservation.reviewedBy
+      ? inventoryReviewerMap.get(activeClaim.reservation.reviewedBy) ?? null
+      : null;
     return {
       id: n.id,
       numberValue: n.numberValue,
@@ -1595,6 +1729,17 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
           customerPhone: phoneMatch?.[1]?.trim() || null,
           customerTelegramId: activeClaim.reservation.user.telegramUserId.toString(),
           heldUntil: activeClaim.expiresAt ? activeClaim.expiresAt.toISOString() : null,
+          reviewedAt: activeClaim.reservation.reviewedAt
+            ? activeClaim.reservation.reviewedAt.toISOString()
+            : null,
+          approvedBy: approver
+            ? {
+                ...approver,
+                reviewedAt: activeClaim.reservation.reviewedAt
+                  ? activeClaim.reservation.reviewedAt.toISOString()
+                  : undefined,
+              }
+            : null,
         }
         : null,
     };

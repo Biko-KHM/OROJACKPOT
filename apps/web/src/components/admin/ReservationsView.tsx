@@ -19,6 +19,7 @@ import { api } from '../../api/client.js';
 import { AdminReservationItem } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
+import { ReviewerBadge } from './ReviewerBadge.js';
 
 export const ReservationsView: React.FC = () => {
   const [reservations, setReservations] = useState<AdminReservationItem[]>([]);
@@ -340,7 +341,16 @@ export const ReservationsView: React.FC = () => {
 
                       {/* Status */}
                       <td className="py-2 px-2.5">
-                        {getStatusBadge(res.status)}
+                        <div className="flex flex-col items-start gap-1">
+                          {getStatusBadge(res.status)}
+                          {res.reviewedByUser && (
+                            <ReviewerBadge
+                              reviewer={res.reviewedByUser}
+                              prefix={res.status === 'CONFIRMED' ? 'By' : 'Reviewed by'}
+                              compact
+                            />
+                          )}
+                        </div>
                       </td>
 
                       {/* Campaign */}
@@ -658,11 +668,20 @@ export const ReservationsView: React.FC = () => {
                 </div>
               )}
               {activeReservation.reviewedAt && (
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-slate-500">Admin Reviewed:</span>
-                  <span className="font-mono text-emerald-400">
-                    {new Date(activeReservation.reviewedAt).toLocaleString()}
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {activeReservation.reviewedByUser && (
+                      <ReviewerBadge
+                        reviewer={activeReservation.reviewedByUser}
+                        prefix={activeReservation.status === 'CONFIRMED' ? 'Approved by' : 'Reviewed by'}
+                        compact
+                      />
+                    )}
+                    <span className="font-mono text-emerald-400">
+                      {new Date(activeReservation.reviewedAt).toLocaleString()}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

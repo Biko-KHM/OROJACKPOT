@@ -24,6 +24,7 @@ import { AdminLottery, NumberInventoryItem, NumberStatus } from '../../types/ind
 import { CustomLoader } from '../CustomLoader.js';
 import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
+import { ReviewerBadge } from './ReviewerBadge.js';
 
 interface InventoryViewProps {
   initialLotteryId?: string;
@@ -532,6 +533,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               <span>TG ID: {item.activeClaim.customerTelegramId}</span>
                             )}
                           </div>
+                          {item.status === 'RESERVED' && item.activeClaim.approvedBy && (
+                            <div className="mt-1">
+                              <ReviewerBadge
+                                reviewer={item.activeClaim.approvedBy}
+                                prefix="Approved by"
+                                compact
+                              />
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <span className="text-slate-600">—</span>

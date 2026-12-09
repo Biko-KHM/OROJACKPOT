@@ -1296,5 +1296,129 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(completedFilterBtn.parentElement?.className).not.toContain('overflow-x-auto');
     expect(archivedFilterBtn.className).toContain('text-[9.5px]');
   });
+
+  it('16. PaymentReviewsView shows signed Superadmin approver stamp, filters by approver, and renders verification seal in details modal', async () => {
+    const approvedByLami: PaymentSubmissionReviewItem = {
+      ...mockSubmission,
+      id: 'sub-sa-1',
+      status: 'APPROVED',
+      approvedBy: {
+        id: 'sa-1',
+        displayName: 'Lami Getch',
+        username: 'lami_sa',
+        email: 'laml@gmail.com',
+        role: 'SUPERADMIN',
+        decision: 'APPROVED',
+        reviewedAt: '2026-12-09T10:05:00.000Z',
+      },
+      reservation: {
+        ...mockSubmission.reservation,
+        id: 'res-sa-1',
+        publicReference: 'RES-LAMI-1001',
+        status: 'CONFIRMED',
+        customerUsername: 'buyer_lami',
+      },
+      reviews: [
+        {
+          id: 'rev-sa-1',
+          reviewerId: 'sa-1',
+          decision: 'APPROVED',
+          reason: 'Matched CBE branch transfer TX-1001',
+          comparedWithBankRecord: true,
+          createdAt: '2026-12-09T10:05:00.000Z',
+          reviewer: {
+            id: 'sa-1',
+            displayName: 'Lami Getch',
+            username: 'lami_sa',
+            email: 'laml@gmail.com',
+            role: 'SUPERADMIN',
+          },
+        },
+      ],
+    };
+
+    const approvedByMekdes: PaymentSubmissionReviewItem = {
+      ...mockSubmission,
+      id: 'sub-sa-2',
+      status: 'APPROVED',
+      approvedBy: {
+        id: 'sa-2',
+        displayName: 'Mekdes Alemu',
+        username: 'mekdes_sa',
+        email: 'mekdes@orojackpot.com',
+        role: 'SUPERADMIN',
+        decision: 'APPROVED',
+        reviewedAt: '2026-12-09T11:15:00.000Z',
+      },
+      reservation: {
+        ...mockSubmission.reservation,
+        id: 'res-sa-2',
+        publicReference: 'RES-MEKD-2002',
+        status: 'CONFIRMED',
+        customerUsername: 'buyer_mekdes',
+      },
+      reviews: [
+        {
+          id: 'rev-sa-2',
+          reviewerId: 'sa-2',
+          decision: 'APPROVED',
+          reason: null,
+          comparedWithBankRecord: true,
+          createdAt: '2026-12-09T11:15:00.000Z',
+          reviewer: {
+            id: 'sa-2',
+            displayName: 'Mekdes Alemu',
+            username: 'mekdes_sa',
+            email: 'mekdes@orojackpot.com',
+            role: 'SUPERADMIN',
+          },
+        },
+      ],
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: RequestInfo | URL) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/payment-submissions') && urlStr.includes('/evidence-url')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ downloadUrl: 'https://example.com/receipt.jpg', mimeType: 'image/jpeg' }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/payment-submissions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [approvedByLami, approvedByMekdes],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => [] } as Response);
+    });
+
+    render(<PaymentReviewsView />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Payment History/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('RES-LAMI-1001')).toBeInTheDocument();
+      expect(screen.getByText('RES-MEKD-2002')).toBeInTheDocument();
+      expect(screen.getByText('Approved / Reviewed By:')).toBeInTheDocument();
+    });
+
+    // Click Lami's approver filter chip -> hides Mekdes's approval row cleanly
+    fireEvent.click(screen.getAllByRole('button', { name: /LG.*Lami Getch/i })[0]!);
+    await waitFor(() => {
+      expect(screen.getByText('RES-LAMI-1001')).toBeInTheDocument();
+      expect(screen.queryByText('RES-MEKD-2002')).not.toBeInTheDocument();
+    });
+
+    // Open details modal -> displays Verified & Approved Seal with Superadmin identity + audit note
+    fireEvent.click(screen.getByRole('button', { name: 'View Details' }));
+    await waitFor(() => {
+      expect(screen.getByText('Verified & Approved Seal')).toBeInTheDocument();
+      expect(screen.getByText('laml@gmail.com')).toBeInTheDocument();
+      expect(screen.getByText('Matched CBE branch transfer TX-1001')).toBeInTheDocument();
+    });
+  });
 });
 
