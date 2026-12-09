@@ -48,7 +48,7 @@ interface NumberCellProps {
 const NumberCell = React.memo<NumberCellProps>(
   ({ numberValue, rowIndex, colIndex, state, onSelect }) => {
     let buttonStyle =
-      'bg-[#020808] border-[#1f2c33] text-white shadow-sm shadow-black/60 hover:bg-[#081214] hover:border-fulus-green active:scale-95';
+      'bg-[#050505] border-emerald-500/65 text-white shadow-md shadow-black/70 hover:bg-[#0d1414] hover:border-fulus-green active:scale-95';
     let numberClass =
       'text-[15px] sm:text-base font-extrabold tracking-tight leading-none font-mono text-white';
     let badgeIcon: React.ReactNode = (
@@ -60,25 +60,25 @@ const NumberCell = React.memo<NumberCellProps>(
 
     if (state === 'SELECTED') {
       buttonStyle =
-        'bg-fulus-green border-emerald-300 text-white shadow-lg shadow-fulus-green/35 scale-[0.97] ring-2 ring-emerald-400/80 active:scale-90';
+        'bg-fulus-green border-white text-white shadow-lg shadow-fulus-green/40 scale-[0.97] ring-2 ring-emerald-300/70 active:scale-90';
       numberClass =
         'text-[15px] sm:text-base font-black tracking-tight leading-none font-mono text-white';
       badgeIcon = <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-white" strokeWidth={2.5} />;
     } else if (state === 'HELD') {
       buttonStyle =
-        'bg-[#1a1308] border-amber-500/45 text-amber-200 cursor-not-allowed';
+        'bg-[#1a1308] border-amber-500/65 text-amber-200 cursor-not-allowed';
       numberClass =
         'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-amber-200';
       badgeIcon = <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" strokeWidth={2.5} />;
     } else if (state === 'PENDING_REVIEW') {
       buttonStyle =
-        'bg-[#160f24] border-purple-500/45 text-purple-200 cursor-not-allowed';
+        'bg-[#160f24] border-purple-500/65 text-purple-200 cursor-not-allowed';
       numberClass =
         'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-purple-200';
       badgeIcon = <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-400" strokeWidth={2.5} />;
     } else if (state === 'RESERVED') {
       buttonStyle =
-        'bg-[#111824] border-[#2a3950] text-slate-200 cursor-not-allowed shadow-inner';
+        'bg-[#111824] border-[#364966] text-slate-200 cursor-not-allowed shadow-inner';
       numberClass =
         'text-[15px] sm:text-base font-bold tracking-tight leading-none font-mono text-slate-200';
       badgeIcon = (
@@ -109,7 +109,7 @@ const NumberCell = React.memo<NumberCellProps>(
         <button
           onClick={() => onSelect(numberValue)}
           disabled={state !== 'AVAILABLE' && state !== 'SELECTED'}
-          className={`w-full h-full rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all ${buttonStyle}`}
+          className={`w-full h-full rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${buttonStyle}`}
           aria-label={`Number ${numberValue}, Status: ${state}`}
         >
           <span className={numberClass}>{numberValue}</span>
