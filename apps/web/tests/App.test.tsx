@@ -818,10 +818,14 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     await screen.findAllByText('Ethiopian New Year Grand Draw');
 
-    // Header + landing hero card logos must point to logoah-128.png (not old ablogo)
+    // Header + landing hero card logos must point to logoah-128.png (not old ablogo) and share 44x44 size
     const logoImgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
     expect(logoImgs.some((src) => src === '/logoah-128.png')).toBe(true);
     expect(logoImgs.some((src) => src === '/ablogo.png' || src === '/ablogo-128.png')).toBe(false);
+    const headerLogo = container.querySelector('header img');
+    expect(headerLogo).toHaveAttribute('width', '44');
+    expect(headerLogo).toHaveAttribute('height', '44');
+    expect(headerLogo?.parentElement?.className).toContain('w-11 h-11');
 
     // Header button displays AO (not OM) for Afaan Oromoo
     const aoBtn = screen.getByRole('button', { name: /Select Afaan Oromoo/i });

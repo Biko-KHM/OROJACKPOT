@@ -31,15 +31,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
       <div className="max-w-4xl mx-auto px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Brand */}
         <div
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 transition-transform min-w-0"
+          className="flex items-center gap-2 sm:gap-2.5 cursor-pointer active:scale-95 transition-transform min-w-0"
           onClick={() => handleTabClick('campaigns')}
         >
-          <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/50 via-amber-400/30 to-[#00d26a]/40 shadow-md shadow-[#00d26a]/25 shrink-0">
+          <div className="relative w-11 h-11 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/70 via-amber-400/50 to-[#00d26a]/50 shadow-md shadow-[#00d26a]/15 shrink-0">
             <img
               src="/logoah-128.png"
               alt="Abera Hailu House Equb"
-              width={36}
-              height={36}
+              loading="eager"
+              decoding="async"
+              width={44}
+              height={44}
               className="w-full h-full object-cover rounded-[10px]"
             />
           </div>
