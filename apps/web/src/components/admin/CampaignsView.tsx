@@ -1067,19 +1067,22 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
           No campaigns found matching filter.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 xl:gap-5">
           {filteredCampaigns.map((camp) => {
             const ticketPriceFormatted = (Number(camp.ticketPriceMinor || 0) / 100).toFixed(2);
             const totalNumbers = camp.numberEnd - camp.numberStart + 1;
             const isBusy = actionLoadingId === camp.id;
 
             const gridActionClass =
-              'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
+              'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 xl:px-3 rounded-xl text-[11px] xl:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
+            const neutralActionClass = `${gridActionClass} bg-[#0d141f] hover:bg-[#152030] text-slate-200 border border-[#223045]`;
+            const primaryActionClass = `${gridActionClass} bg-[#0c251b] hover:bg-[#123526] text-[#00e676] border border-[#1b523b]`;
+            const dangerActionClass = `${gridActionClass} bg-[#1f0d13] hover:bg-[#2b111a] text-rose-300 border border-rose-500/35`;
 
             return (
               <div
                 key={camp.id}
-                className="p-4 sm:p-5 rounded-3xl bg-[#070b10] border-2 border-[#020408] ring-2 ring-slate-700/80 hover:ring-slate-600 transition-all space-y-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)]"
+                className="flex flex-col p-4 xl:p-5 rounded-3xl bg-[#070b10] border-2 border-[#020408] ring-2 ring-slate-700/80 hover:ring-slate-600 transition-all space-y-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.07)]"
               >
                 {/* Header: Thumbnail + Title/Status/Prize on left, Compact Price Chip on right */}
                 <div className="flex items-start justify-between gap-3">
@@ -1191,14 +1194,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                 </div>
 
                 {/* Structured Action Section: Symmetrical 2-Column Uniform Grid (3 Left + 3 Right) */}
-                <div className="pt-3 border-t border-slate-800/90 space-y-2">
+                <div className="mt-auto pt-3 border-t border-slate-800/90 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     {/* Row 1: Inspect Inventory (Left) + Export Excel (Right) */}
                     <button
                       onClick={() => onInspectInventory(camp.id, camp.title)}
-                      className={`${gridActionClass} bg-indigo-600/15 hover:bg-indigo-600/25 text-indigo-300 border border-indigo-500/35`}
+                      className={neutralActionClass}
                     >
-                      <Grid className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
+                      <Grid className="w-3.5 h-3.5 shrink-0 text-slate-300" />
                       <span>Inspect Inventory</span>
                     </button>
 
@@ -1206,7 +1209,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       type="button"
                       onClick={() => void handleExportExcel(camp)}
                       disabled={exportingLotteryId === camp.id}
-                      className={`${gridActionClass} bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/35`}
+                      className={neutralActionClass}
                       title="Download approved members as Excel (.xlsx)"
                     >
                       {exportingLotteryId === camp.id ? (
@@ -1222,9 +1225,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <>
                         <button
                           onClick={() => handleOpenEdit(camp)}
-                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                          className={neutralActionClass}
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <Edit3 className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                           <span>Edit Prize &amp; Details</span>
                         </button>
 
@@ -1232,7 +1235,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           onClick={() => void handleSyncChannel(camp.id)}
                           disabled={isBusy}
                           title="Broadcast / sync remaining numbers and status to Telegram Channel"
-                          className={`${gridActionClass} bg-sky-600/15 hover:bg-sky-600/25 text-sky-300 border border-sky-500/35`}
+                          className={neutralActionClass}
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1245,10 +1248,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handleOpenManualDraw(camp)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-gradient-to-r from-amber-500/25 to-emerald-500/25 hover:from-amber-500/35 hover:to-emerald-500/35 text-amber-200 border border-amber-400/50`}
+                          className={primaryActionClass}
                           title="Enter offline manual draw winning number and attach draw video"
                         >
-                          <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <Trophy className="w-3.5 h-3.5 text-[#00e676] shrink-0" />
                           <span>Manual Draw &amp; Finish</span>
                         </button>
 
@@ -1256,18 +1259,18 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           <button
                             onClick={() => handleCancel(camp.id, camp.title)}
                             disabled={isBusy}
-                            className={`${gridActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
+                            className={dangerActionClass}
                           >
-                            <Ban className="w-3.5 h-3.5 shrink-0" />
+                            <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                             <span>Cancel</span>
                           </button>
                         ) : (
                           <button
                             onClick={() => handleClose(camp.id, camp.title)}
                             disabled={isBusy}
-                            className={`${gridActionClass} bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/35`}
+                            className={neutralActionClass}
                           >
-                            <StopCircle className="w-3.5 h-3.5 shrink-0" />
+                            <StopCircle className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                             <span>Close Sales</span>
                           </button>
                         )}
@@ -1279,25 +1282,25 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <>
                         <button
                           onClick={() => handleOpenEdit(camp)}
-                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                          className={neutralActionClass}
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <Edit3 className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                           <span>Edit Prize &amp; Details</span>
                         </button>
 
                         <button
                           onClick={() => handleArchive(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                          className={neutralActionClass}
                         >
-                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>Archive</span>
                         </button>
 
                         <button
                           onClick={() => handlePublish(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`col-span-2 ${gridActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40`}
+                          className={`col-span-2 ${primaryActionClass}`}
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1315,7 +1318,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handleOpenEditWinners(camp)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40`}
+                          className={neutralActionClass}
                           title="Add or edit draw winners displayed on this card"
                         >
                           <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -1325,10 +1328,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handleOpenUploadVideo(camp)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40`}
+                          className={neutralActionClass}
                           title="Upload or replace manual draw video (stored on Telegram Bot CDN)"
                         >
-                          <Video className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                          <Video className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                           <span>{camp.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}</span>
                         </button>
 
@@ -1340,10 +1343,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                                 title: camp.title,
                               })
                             }
-                            className={`${gridActionClass} bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/45`}
+                            className={primaryActionClass}
                             title="Preview draw video streaming from Telegram Bot CDN"
                           >
-                            <Eye className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <Eye className="w-3.5 h-3.5 text-[#00e676] shrink-0" />
                             <span>Watch Draw Video</span>
                           </button>
                         )}
@@ -1351,9 +1354,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handleArchive(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${camp.drawVideoUrl ? '' : 'col-span-2'} ${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                          className={`${camp.drawVideoUrl ? '' : 'col-span-2'} ${neutralActionClass}`}
                         >
-                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>Archive</span>
                         </button>
                       </>
@@ -1364,18 +1367,18 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <>
                         <button
                           onClick={() => handleOpenEdit(camp)}
-                          className={`${gridActionClass} bg-amber-600/15 hover:bg-amber-600/25 text-amber-300 border border-amber-500/35`}
+                          className={neutralActionClass}
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <Edit3 className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                           <span>Edit Prize &amp; Details</span>
                         </button>
 
                         <button
                           onClick={() => handleArchive(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700`}
+                          className={neutralActionClass}
                         >
-                          <Archive className="w-3.5 h-3.5 shrink-0" />
+                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>Archive</span>
                         </button>
                       </>
@@ -1386,7 +1389,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <button
                         onClick={() => handleDeleteCampaign(camp.id, camp.title)}
                         disabled={isBusy}
-                        className={`col-span-2 ${gridActionClass} bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/45`}
+                        className={`col-span-2 ${dangerActionClass}`}
                         title="Permanently erase this archived campaign and all its database records"
                       >
                         <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
@@ -1402,16 +1405,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         <button
                           onClick={() => handlePause(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/35`}
+                          className={neutralActionClass}
                         >
-                          <Pause className="w-3.5 h-3.5 shrink-0" />
+                          <Pause className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                           <span>Pause</span>
                         </button>
                       ) : (
                         <button
                           onClick={() => handleResume(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${gridActionClass} bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/40`}
+                          className={primaryActionClass}
                         >
                           <Play className="w-3.5 h-3.5 shrink-0" />
                           <span>Resume</span>
@@ -1421,9 +1424,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       <button
                         onClick={() => handleCancel(camp.id, camp.title)}
                         disabled={isBusy}
-                        className={`${gridActionClass} bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/35`}
+                        className={dangerActionClass}
                       >
-                        <Ban className="w-3.5 h-3.5 shrink-0" />
+                        <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                         <span>Cancel</span>
                       </button>
                     </div>

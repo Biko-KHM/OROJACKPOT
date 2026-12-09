@@ -1276,6 +1276,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(cardEl?.className).toContain('bg-[#070b10]');
     expect(cardEl?.className).toContain('border-2');
     expect(cardEl?.className).toContain('border-[#020408]');
+    expect(cardEl?.parentElement?.className).toContain('lg:grid-cols-2');
 
     const inspectBtn = screen.getByRole('button', { name: /Inspect Inventory/i });
     const exportBtn = screen.getByRole('button', { name: /Export Excel/i });
@@ -1288,6 +1289,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(btn.className).toContain('h-10');
       expect(btn.className).toContain('w-full');
     }
+    // Consistent neutral dark slate buttons across secondary utilities + single primary CTA + muted destructive rose
+    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn]) {
+      expect(btn.className).toContain('bg-[#0d141f]');
+      expect(btn.className).toContain('border-[#223045]');
+    }
+    expect(drawBtn.className).toContain('bg-[#0c251b]');
+    expect(cancelBtn.className).toContain('bg-[#1f0d13]');
     expect(inspectBtn.closest('.grid-cols-2')).toBe(cancelBtn.closest('.grid-cols-2'));
 
     // All 8 filter tabs render visibly in a non-scrolling grid-cols-4 bar with compact text
