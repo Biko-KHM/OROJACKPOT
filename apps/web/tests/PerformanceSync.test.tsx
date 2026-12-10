@@ -155,7 +155,7 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     fireEvent.click(screen.getByLabelText('My Tickets'));
     fireEvent.click(screen.getByLabelText('Lotteries'));
     expect(screen.getByText('Equb Gold Draw')).toBeInTheDocument();
-    expect(screen.queryByText('Loading active lotteries')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading active Ekubs')).not.toBeInTheDocument();
 
     // 5. No manual Refresh button rendered on NumberGrid header
     fireEvent.click(screen.getByText('Equb Gold Draw'));

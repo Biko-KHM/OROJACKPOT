@@ -25,7 +25,7 @@ export const translations = {
     statusDraft: 'Coming Soon',
 
     // Campaign List
-    openCampaigns: 'Active Lotteries',
+    openCampaigns: 'Active Ekubs',
     comingSoonCampaigns: 'Coming Soon',
     comingSoon: 'Coming Soon',
     comingSoonBadge: 'COMING SOON',
@@ -39,7 +39,7 @@ export const translations = {
     ticketsSold: 'Tickets Sold',
     viewCampaign: 'Pick Lucky Numbers',
     pickNumberBtn: 'Pick Number',
-    noActiveCampaigns: 'No active lotteries at the moment. Please check back soon!',
+    noActiveCampaigns: 'No active Ekubs at the moment. Please check back soon!',
 
     // Draw Waiting & Winner Celebration
     drawInProgress: 'Draw in Progress',

@@ -87,9 +87,9 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
     refetchInterval:
       isActive && !isRealtimeConnected
         ? () =>
-            typeof document === 'undefined' || document.visibilityState === 'visible'
-              ? 20_000
-              : false
+          typeof document === 'undefined' || document.visibilityState === 'visible'
+            ? 20_000
+            : false
         : false,
   });
 
@@ -164,7 +164,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
   };
 
   if (isLoading && campaigns.length === 0) {
-    return <CustomLoader fullScreen={false} message="Loading active lotteries" />;
+    return <CustomLoader fullScreen={false} message="Loading active Ekubs" />;
   }
 
   if (error) {
@@ -247,7 +247,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
             </div>
 
             <p className="mt-1 text-[11.5px] sm:text-xs text-slate-300 font-medium leading-snug">
-              <span className="text-emerald-300 font-semibold">Online &amp; easy on-hand lottery</span>{' '}
+              <span className="text-emerald-300 font-semibold">Online &amp; easy on-hand Ekub</span>{' '}
               to change your future.
             </p>
           </div>
@@ -275,12 +275,12 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
             sold <= 0
               ? '0'
               : sold >= total
-              ? '100'
-              : rawPercentage < 1
-              ? rawPercentage.toFixed(1)
-              : rawPercentage > 99
-              ? rawPercentage.toFixed(1)
-              : String(Math.round(rawPercentage));
+                ? '100'
+                : rawPercentage < 1
+                  ? rawPercentage.toFixed(1)
+                  : rawPercentage > 99
+                    ? rawPercentage.toFixed(1)
+                    : String(Math.round(rawPercentage));
           const progressFillWidth = sold <= 0 ? 0 : Math.min(100, Math.max(rawPercentage, 2));
           const hasWinningTicket = camp.latestDraw
             ? myWinningNumbers.has(camp.latestDraw.winningNumber)
@@ -592,11 +592,10 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
             <div
               key={camp.id}
               onClick={() => handleCampaignClick(camp)}
-              className={`group relative rounded-[28px] p-2.5 sm:p-3 cursor-pointer transition-all duration-200 active:scale-[0.99] select-none shadow-[0_18px_40px_rgba(0,0,0,0.55)] border ${
-                isDraft
+              className={`group relative rounded-[28px] p-2.5 sm:p-3 cursor-pointer transition-all duration-200 active:scale-[0.99] select-none shadow-[0_18px_40px_rgba(0,0,0,0.55)] border ${isDraft
                   ? 'bg-[#151520] border-amber-500/35 hover:border-amber-400/60'
                   : 'bg-[#101824] border-[#213042] hover:border-emerald-500/45'
-              }`}
+                }`}
             >
               {/* Upper Visual Showcase Frame */}
               <div className="relative h-44 sm:h-52 w-full rounded-[22px] overflow-hidden bg-[#0a131d]">
@@ -610,23 +609,20 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   />
                 ) : (
                   <div
-                    className={`w-full h-full relative flex items-center justify-center ${
-                      isDraft
+                    className={`w-full h-full relative flex items-center justify-center ${isDraft
                         ? 'bg-gradient-to-br from-[#231b0e] via-[#121622] to-[#1a1426]'
                         : 'bg-gradient-to-br from-[#0c2d20] via-[#0c1a28] to-[#10261e]'
-                    }`}
+                      }`}
                   >
                     <div
-                      className={`w-28 h-28 rounded-full blur-2xl opacity-50 ${
-                        isDraft ? 'bg-amber-500/30' : 'bg-[#00d26a]/30'
-                      }`}
+                      className={`w-28 h-28 rounded-full blur-2xl opacity-50 ${isDraft ? 'bg-amber-500/30' : 'bg-[#00d26a]/30'
+                        }`}
                     />
                     <div
-                      className={`relative w-16 h-16 rounded-2xl flex items-center justify-center border backdrop-blur-sm shadow-xl ${
-                        isDraft
+                      className={`relative w-16 h-16 rounded-2xl flex items-center justify-center border backdrop-blur-sm shadow-xl ${isDraft
                           ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
                           : 'bg-[#00d26a]/15 border-[#00d26a]/35 text-[#00d26a]'
-                      }`}
+                        }`}
                     >
                       <Trophy className="w-8 h-8" />
                     </div>
@@ -663,11 +659,10 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   </div>
 
                   <div
-                    className={`shrink-0 px-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-lg ${
-                      isDraft
+                    className={`shrink-0 px-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-lg ${isDraft
                         ? 'bg-amber-500/20 border-amber-300/35 text-amber-100'
                         : 'bg-white/15 border-white/25 text-white'
-                    }`}
+                      }`}
                   >
                     <span className="text-xs sm:text-sm font-black tracking-tight font-mono">
                       {priceEtb} <span className="text-[10px] font-bold opacity-85">ETB</span>
@@ -678,27 +673,24 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
 
               {/* Lower Recessed Info Tray */}
               <div
-                className={`mt-2.5 rounded-[20px] px-3.5 py-3 border shadow-inner flex items-center justify-between gap-3 ${
-                  isDraft
+                className={`mt-2.5 rounded-[20px] px-3.5 py-3 border shadow-inner flex items-center justify-between gap-3 ${isDraft
                     ? 'bg-[#101019] border-amber-500/20'
                     : 'bg-[#0a1018]/95 border-[#1c293a]'
-                }`}
+                  }`}
               >
                 {/* Left Details + Thin Progress Line + 3-Column Metrics */}
                 <div className="min-w-0 flex-1 space-y-2">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`text-xs sm:text-[13px] font-extrabold truncate ${
-                          isDraft ? 'text-amber-300' : 'text-white'
-                        }`}
+                        className={`text-xs sm:text-[13px] font-extrabold truncate ${isDraft ? 'text-amber-300' : 'text-white'
+                          }`}
                       >
                         {isDraft ? t('comingSoonSubtitle') : t('viewCampaign')}
                       </span>
                       <span
-                        className={`text-[11px] font-black font-mono shrink-0 ${
-                          isDraft ? 'text-amber-400' : 'text-[#00d26a]'
-                        }`}
+                        className={`text-[11px] font-black font-mono shrink-0 ${isDraft ? 'text-amber-400' : 'text-[#00d26a]'
+                          }`}
                       >
                         {isDraft ? `${total.toLocaleString()} tix` : `${percentage}%`}
                       </span>
@@ -710,16 +702,14 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
 
                   {/* Thin Progress Divider */}
                   <div
-                    className={`w-full h-1.5 rounded-full overflow-hidden ${
-                      isDraft ? 'bg-[#1f1910]' : 'bg-[#172130]'
-                    }`}
+                    className={`w-full h-1.5 rounded-full overflow-hidden ${isDraft ? 'bg-[#1f1910]' : 'bg-[#172130]'
+                      }`}
                   >
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isDraft
+                      className={`h-full rounded-full transition-all duration-500 ${isDraft
                           ? 'bg-gradient-to-r from-amber-500/60 via-amber-400 to-amber-500/60 animate-pulse'
                           : 'bg-gradient-to-r from-[#00d26a] to-[#10b981]'
-                      }`}
+                        }`}
                       style={{ width: isDraft ? '100%' : `${progressFillWidth}%` }}
                     />
                   </div>
@@ -737,9 +727,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
 
                     <div className="min-w-0">
                       <span
-                        className={`block text-xs font-extrabold font-mono truncate ${
-                          isDraft ? 'text-amber-300' : 'text-[#00d26a]'
-                        }`}
+                        className={`block text-xs font-extrabold font-mono truncate ${isDraft ? 'text-amber-300' : 'text-[#00d26a]'
+                          }`}
                       >
                         {isDraft ? `#${camp.numberStart}–#${camp.numberEnd}` : availableCount.toLocaleString()}
                       </span>
@@ -758,11 +747,10 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                     handleCampaignClick(camp);
                   }}
                   aria-label={isDraft ? t('comingSoon') : t('pickNumberBtn')}
-                  className={`shrink-0 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold tracking-tight flex items-center gap-1 transition-all duration-200 active:scale-95 border whitespace-nowrap ${
-                    isDraft
+                  className={`shrink-0 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold tracking-tight flex items-center gap-1 transition-all duration-200 active:scale-95 border whitespace-nowrap ${isDraft
                       ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-[1.03]'
                       : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-[1.03]'
-                  }`}
+                    }`}
                 >
                   {isDraft ? (
                     <>
