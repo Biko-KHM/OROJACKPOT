@@ -14,6 +14,7 @@ import { AdminOverview } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { useAppQuery } from '../../lib/queryClient.js';
 import { queryKeys } from '../../lib/queryKeys.js';
+import { ReviewerBadge } from './ReviewerBadge.js';
 
 interface AdminOverviewViewProps {
   onNavigateTab: (tab: string) => void;
@@ -203,6 +204,89 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           </div>
         </div>
       </div>
+
+      {/* Recent Approved Payments & Approver Attribution */}
+      {metrics?.recentApprovedPayments && metrics.recentApprovedPayments.length > 0 && (
+        <div className="rounded-2xl border border-[#1a2230] bg-[#0e131b] p-4 sm:p-5 space-y-3 shadow-lg">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-white tracking-tight font-display">
+                Recent Approved Payments
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Shows which Admin or Superadmin verified and approved each payment
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('reviews')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0c251b] hover:bg-[#123627] border border-[#1a523a] text-[#00d26a] text-xs font-bold transition-colors"
+            >
+              <span>View Payment Reviews</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[#1a2230] bg-[#080b10]">
+            <table className="w-full text-left border-collapse min-w-[680px]">
+              <thead>
+                <tr className="border-b border-[#1a2230] text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="py-2.5 px-3">Customer</th>
+                  <th className="py-2.5 px-3">Campaign</th>
+                  <th className="py-2.5 px-3">Amount & Tickets</th>
+                  <th className="py-2.5 px-3">Approved By</th>
+                  <th className="py-2.5 px-3 text-right">Approved At</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1a2230]/70 text-xs">
+                {metrics.recentApprovedPayments.map((item) => {
+                  const customerLabel = item.customerUsername
+                    ? `@${item.customerUsername}`
+                    : item.customerFirstName || `TG: ${item.customerTelegramId}`;
+                  return (
+                    <tr key={item.id} className="hover:bg-[#131923]/60 transition-colors">
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-white">{customerLabel}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {item.publicReference}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-[#131923] border border-[#1a2230] text-slate-300 text-[11px] font-medium max-w-[180px] truncate">
+                          {item.lotteryTitle}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-extrabold text-emerald-400 font-mono">
+                          {formatETB(item.totalAmountMinor)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {item.ticketCount} {item.ticketCount === 1 ? 'ticket' : 'tickets'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {item.approvedBy ? (
+                          <ReviewerBadge reviewer={item.approvedBy} prefix="Approved by" />
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Verified • Legacy</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-[10.5px] text-slate-400 font-mono whitespace-nowrap">
+                        {new Date(item.approvedAt).toLocaleString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Operational Highlights Banner */}
       <div className="p-6 rounded-3xl fulus-card border-[#123c2a] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

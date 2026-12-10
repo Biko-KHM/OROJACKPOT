@@ -164,14 +164,39 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
   });
 
 
-  it('2. Admin Overview displays database KPI metrics and revenue in ETB', async () => {
+  it('2. Admin Overview displays database KPI metrics, revenue in ETB, and recent approved payments with approver', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       const urlStr = url.toString();
       if (urlStr.includes('/admin/overview')) {
         return Promise.resolve({
           ok: true,
           status: 200,
-          json: async () => mockOverview,
+          json: async () => ({
+            ...mockOverview,
+            recentApprovedPayments: [
+              {
+                id: 'sub-ov-1',
+                reservationId: 'res-ov-1',
+                publicReference: 'RES-OV-101',
+                lotteryTitle: 'Abbaa Carraa',
+                customerUsername: 'Milk2992',
+                customerFirstName: 'Milk',
+                customerTelegramId: '807034954',
+                ticketCount: 4,
+                totalAmountMinor: '200000',
+                approvedAt: '2026-12-09T10:05:00.000Z',
+                approvedBy: {
+                  id: 'sa-1',
+                  displayName: 'Lami Getch',
+                  username: 'lami_sa',
+                  email: 'laml@gmail.com',
+                  role: 'SUPERADMIN',
+                  decision: 'APPROVED',
+                  reviewedAt: '2026-12-09T10:05:00.000Z',
+                },
+              },
+            ],
+          }),
         } as Response);
       }
       return Promise.resolve({ ok: true, status: 200, json: async () => [] } as Response);
@@ -189,6 +214,9 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
       expect(screen.getByText(/312,500.00 ETB/)).toBeInTheDocument();
       expect(screen.getAllByText('4').length).toBeGreaterThanOrEqual(1); // pending reviews badge + KPI card
+      expect(screen.getByText('Recent Approved Payments')).toBeInTheDocument();
+      expect(screen.getByText('RES-OV-101')).toBeInTheDocument();
+      expect(screen.getByText('Lami Getch')).toBeInTheDocument();
     });
   });
 
@@ -1418,6 +1446,9 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('RES-LAMI-1001')).toBeInTheDocument();
       expect(screen.getByText('RES-MEKD-2002')).toBeInTheDocument();
       expect(screen.getByText('Approved / Reviewed By:')).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: 'Approved / Reviewed By' })).toBeInTheDocument();
+      expect(screen.getAllByText('Lami Getch').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Mekdes Alemu').length).toBeGreaterThanOrEqual(1);
     });
 
     // Approver filter uses an enlarged <select> dropdown next to Approved / Reviewed By: defaulting to All Admins

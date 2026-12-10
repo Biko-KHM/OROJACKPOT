@@ -168,6 +168,20 @@ export interface AdminTeamMember {
   createdAt: string;
 }
 
+export interface RecentApprovedPaymentItem {
+  id: string;
+  reservationId: string;
+  publicReference: string;
+  lotteryTitle: string;
+  customerUsername: string | null;
+  customerFirstName: string | null;
+  customerTelegramId: string;
+  ticketCount: number;
+  totalAmountMinor: string;
+  approvedAt: string;
+  approvedBy: ReviewerSummary | null;
+}
+
 export interface AdminOverview {
   activeCampaignsCount: number;
   totalTicketsSold: number;
@@ -175,6 +189,7 @@ export interface AdminOverview {
   pendingReviewsCount: number;
   failedOutboxCount: number;
   totalCustomersCount: number;
+  recentApprovedPayments?: RecentApprovedPaymentItem[];
 }
 
 export interface AdminLottery {

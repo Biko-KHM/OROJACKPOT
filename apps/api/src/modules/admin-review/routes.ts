@@ -408,6 +408,7 @@ adminReviewRouter.get('/overview', async (_req: Request, res: Response) => {
     pendingReviewsCount,
     failedOutboxCount,
     totalCustomersCount,
+    recentApprovedRaw,
   ] = await Promise.all([
     prisma.lottery.count({ where: { status: LotteryStatus.OPEN } }),
     prisma.reservation.aggregate({
@@ -426,7 +427,83 @@ adminReviewRouter.get('/overview', async (_req: Request, res: Response) => {
     prisma.user.count({
       where: { role: UserRole.CUSTOMER },
     }),
+    prisma.paymentSubmission.findMany({
+      where: { status: PaymentStatus.APPROVED },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+      include: {
+        reservation: {
+          include: {
+            lottery: { select: { title: true } },
+            user: { select: { username: true, firstName: true, telegramUserId: true } },
+          },
+        },
+        reviews: {
+          where: { decision: 'APPROVED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: {
+            reviewer: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                username: true,
+                role: true,
+                adminCredential: { select: { email: true } },
+              },
+            },
+          },
+        },
+      },
+    }),
   ]);
+
+  const approvedList = Array.isArray(recentApprovedRaw) ? recentApprovedRaw : [];
+  const fallbackIds = approvedList
+    .filter((sub) => (!sub.reviews || sub.reviews.length === 0) && sub.reservation.reviewedBy)
+    .map((sub) => sub.reservation.reviewedBy);
+  const overviewFallbackMap = await batchLoadReviewersById(fallbackIds);
+
+  const recentApprovedPayments = approvedList.map((sub) => {
+    const approvedReview = sub.reviews?.[0];
+    const fallbackReviewer = sub.reservation.reviewedBy
+      ? overviewFallbackMap.get(sub.reservation.reviewedBy) ?? null
+      : null;
+
+    const approvedBy = approvedReview?.reviewer
+      ? {
+          ...buildReviewerProfile(approvedReview.reviewer),
+          decision: approvedReview.decision,
+          reviewedAt: approvedReview.createdAt.toISOString(),
+        }
+      : fallbackReviewer
+        ? {
+            ...fallbackReviewer,
+            decision: 'APPROVED',
+            reviewedAt: sub.reservation.reviewedAt
+              ? sub.reservation.reviewedAt.toISOString()
+              : undefined,
+          }
+        : null;
+
+    return {
+      id: sub.id,
+      reservationId: sub.reservationId,
+      publicReference: sub.reservation.publicReference,
+      lotteryTitle: sub.reservation.lottery.title,
+      customerUsername: sub.reservation.user.username,
+      customerFirstName: sub.reservation.user.firstName,
+      customerTelegramId: sub.reservation.user.telegramUserId.toString(),
+      ticketCount: sub.reservation.ticketCount,
+      totalAmountMinor: sub.reservation.totalAmountMinor.toString(),
+      approvedAt:
+        approvedBy?.reviewedAt ||
+        sub.reservation.reviewedAt?.toISOString() ||
+        sub.createdAt.toISOString(),
+      approvedBy,
+    };
+  });
 
   const totalRevenueMinor = (confirmedReservations._sum.totalAmountMinor || 0n).toString();
   const payload = {
@@ -436,6 +513,7 @@ adminReviewRouter.get('/overview', async (_req: Request, res: Response) => {
     pendingReviewsCount,
     failedOutboxCount,
     totalCustomersCount,
+    recentApprovedPayments,
   };
 
   await cache.set(overviewCacheKey, payload, 10).catch(() => {});

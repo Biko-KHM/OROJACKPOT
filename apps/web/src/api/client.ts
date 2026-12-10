@@ -1212,6 +1212,7 @@ export const api = {
     clearClientCache(`admin_inventory_${lotteryId}`);
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
+    clearClientCache('admin_submissions');
     clearClientCache('open_campaigns');
     try {
       localStorage.removeItem('tg_lottery_cached_campaigns_v1');
@@ -1235,6 +1236,7 @@ export const api = {
     clearClientCache(`admin_inventory_${lotteryId}`);
     clearClientCache('admin_lotteries');
     clearClientCache('admin_overview');
+    clearClientCache('admin_submissions');
     clearClientCache('open_campaigns');
     try {
       localStorage.removeItem('tg_lottery_cached_campaigns_v1');

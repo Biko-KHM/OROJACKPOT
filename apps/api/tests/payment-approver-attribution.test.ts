@@ -4,24 +4,42 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserRole } from '@prisma/client';
 
 const mocks = vi.hoisted(() => ({
+  lotteryCount: vi.fn(),
+  paymentSubmissionCount: vi.fn(),
   paymentSubmissionFindMany: vi.fn(),
+  reservationAggregate: vi.fn(),
   reservationFindMany: vi.fn(),
+  numberClaimCount: vi.fn(),
+  outboxEventCount: vi.fn(),
   lotteryNumberFindMany: vi.fn(),
+  userCount: vi.fn(),
   userFindMany: vi.fn(),
 }));
 
 vi.mock('../src/db/index.js', () => ({
   prisma: {
+    lottery: {
+      count: mocks.lotteryCount,
+    },
     paymentSubmission: {
+      count: mocks.paymentSubmissionCount,
       findMany: mocks.paymentSubmissionFindMany,
     },
     reservation: {
+      aggregate: mocks.reservationAggregate,
       findMany: mocks.reservationFindMany,
+    },
+    numberClaim: {
+      count: mocks.numberClaimCount,
+    },
+    outboxEvent: {
+      count: mocks.outboxEventCount,
     },
     lotteryNumber: {
       findMany: mocks.lotteryNumberFindMany,
     },
     user: {
+      count: mocks.userCount,
       findMany: mocks.userFindMany,
     },
   },
@@ -89,6 +107,12 @@ describe('Admin-Only Payment Approver Accountability', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.userFindMany.mockResolvedValue([]);
+    mocks.lotteryCount.mockResolvedValue(1);
+    mocks.paymentSubmissionCount.mockResolvedValue(2);
+    mocks.reservationAggregate.mockResolvedValue({ _sum: { totalAmountMinor: 50000n } });
+    mocks.numberClaimCount.mockResolvedValue(4);
+    mocks.outboxEventCount.mockResolvedValue(0);
+    mocks.userCount.mockResolvedValue(10);
   });
 
   it('includes Superadmin/Admin approver identity in GET /admin/payment-submissions', async () => {
@@ -221,6 +245,89 @@ describe('Admin-Only Payment Approver Accountability', () => {
       id: 'sa-3',
       displayName: 'Mekdes Alemu',
       role: 'SUPERADMIN',
+    });
+  });
+
+  it('includes recentApprovedPayments with approver attribution and fallback in GET /admin/overview', async () => {
+    mocks.paymentSubmissionFindMany.mockResolvedValue([
+      {
+        id: 'sub-ov-1',
+        reservationId: 'res-ov-1',
+        createdAt: new Date('2026-12-10T09:00:00.000Z'),
+        reservation: {
+          publicReference: 'RES-OV-001',
+          totalAmountMinor: 200000n,
+          ticketCount: 4,
+          reviewedBy: 'sa-1',
+          reviewedAt: new Date('2026-12-10T09:05:00.000Z'),
+          lottery: { title: 'Abbaa Carraa' },
+          user: { username: 'Milk2992', firstName: 'Milk', telegramUserId: 807034954n },
+        },
+        reviews: [
+          {
+            decision: 'APPROVED',
+            createdAt: new Date('2026-12-10T09:05:00.000Z'),
+            reviewer: {
+              id: 'sa-1',
+              firstName: 'Lami',
+              lastName: 'Getch',
+              username: 'lami_sa',
+              role: UserRole.SUPERADMIN,
+              adminCredential: { email: 'laml@gmail.com' },
+            },
+          },
+        ],
+      },
+      {
+        id: 'sub-ov-2',
+        reservationId: 'res-ov-2',
+        createdAt: new Date('2026-12-10T08:00:00.000Z'),
+        reservation: {
+          publicReference: 'RES-OV-002',
+          totalAmountMinor: 100000n,
+          ticketCount: 2,
+          reviewedBy: 'sa-2',
+          reviewedAt: new Date('2026-12-10T08:15:00.000Z'),
+          lottery: { title: 'Abbaa Carraa' },
+          user: { username: 'bornsinner32', firstName: 'Born', telegramUserId: 6465017236n },
+        },
+        reviews: [],
+      },
+    ]);
+
+    mocks.userFindMany.mockResolvedValue([
+      {
+        id: 'sa-2',
+        firstName: 'Mekdes',
+        lastName: 'Alemu',
+        username: 'mekdes_sa',
+        role: UserRole.ADMIN,
+        adminCredential: { email: 'mekdes@orojackpot.com' },
+      },
+    ]);
+
+    const overviewResp = await getJson('/admin/overview');
+    expect(overviewResp.status).toBe(200);
+    expect(overviewResp.json.recentApprovedPayments).toHaveLength(2);
+    expect(overviewResp.json.recentApprovedPayments[0]).toMatchObject({
+      id: 'sub-ov-1',
+      publicReference: 'RES-OV-001',
+      lotteryTitle: 'Abbaa Carraa',
+      ticketCount: 4,
+      approvedBy: {
+        id: 'sa-1',
+        displayName: 'Lami Getch',
+        role: 'SUPERADMIN',
+      },
+    });
+    expect(overviewResp.json.recentApprovedPayments[1]).toMatchObject({
+      id: 'sub-ov-2',
+      publicReference: 'RES-OV-002',
+      approvedBy: {
+        id: 'sa-2',
+        displayName: 'Mekdes Alemu',
+        role: 'ADMIN',
+      },
     });
   });
 });

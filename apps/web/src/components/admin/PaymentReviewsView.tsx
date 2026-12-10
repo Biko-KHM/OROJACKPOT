@@ -115,21 +115,39 @@ export const PaymentReviewsView: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const lastFetchedStatusRef = useRef<'SUBMITTED' | 'ALL' | null>(null);
+
   const fetchSubmissions = useCallback(async (useCache = false) => {
-    const queryKey = statusFilter === 'ALL' ? 'admin_submissions_' : 'admin_submissions_?status=SUBMITTED';
-    const cachedSubs = useCache ? peekCached<PaymentSubmissionReviewItem[]>(queryKey) : null;
+    const requestedStatus = statusFilter;
+    const queryKey =
+      requestedStatus === 'ALL'
+        ? 'admin_submissions_?limit=100&page=1'
+        : 'admin_submissions_?status=SUBMITTED&limit=100&page=1';
+    const fallbackKey = requestedStatus === 'ALL' ? 'admin_submissions_' : 'admin_submissions_?status=SUBMITTED';
+    const cachedSubs = useCache
+      ? (peekCached<PaymentSubmissionReviewItem[]>(queryKey) ?? peekCached<PaymentSubmissionReviewItem[]>(fallbackKey))
+      : null;
+
+    const switchedTab = lastFetchedStatusRef.current !== null && lastFetchedStatusRef.current !== requestedStatus;
+    lastFetchedStatusRef.current = requestedStatus;
+
     if (cachedSubs) {
       setSubmissions(cachedSubs);
       setIsLoading(false);
-    }
-
-    if (!useCache && submissions.length === 0) {
+    } else if (switchedTab || (!useCache && submissions.length === 0)) {
+      // Clear stale rows from the previous tab so To Be Approved rows never masquerade as Payment History
+      if (switchedTab) {
+        setSubmissions([]);
+      }
       setIsLoading(true);
     }
+
     setError(null);
     try {
       const [submissionsData, lotteriesData] = await Promise.all([
-        api.getAdminSubmissions(statusFilter === 'ALL' ? undefined : 'SUBMITTED', undefined, undefined, undefined, { forceRefresh: !useCache }),
+        api.getAdminSubmissions(requestedStatus === 'ALL' ? undefined : 'SUBMITTED', undefined, 100, 1, {
+          forceRefresh: !useCache,
+        }),
         api.getAdminLotteries(undefined, { forceRefresh: !useCache }).catch(() => []),
       ]);
       setSubmissions(Array.isArray(submissionsData) ? submissionsData : []);
@@ -137,9 +155,7 @@ export const PaymentReviewsView: React.FC = () => {
         setLotteries(lotteriesData);
       }
     } catch (err: unknown) {
-      if (submissions.length === 0) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch payment submissions');
-      }
+      setError(err instanceof Error ? err.message : 'Failed to fetch payment submissions');
     } finally {
       setIsLoading(false);
     }
@@ -861,6 +877,7 @@ export const PaymentReviewsView: React.FC = () => {
                 <th className="py-2.5 px-3 whitespace-nowrap">Receipt</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Tickets & Total</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Status & Flags</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Approved / Reviewed By</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Submitted At</th>
               </tr>
             </thead>
@@ -971,27 +988,7 @@ export const PaymentReviewsView: React.FC = () => {
                           </span>
                         )}
 
-                        {/* Fraud flags & Signed Reviewer Stamp */}
-                        {submissionReviewer && (
-                          <ReviewerBadge
-                            reviewer={submissionReviewer}
-                            prefix={
-                              sub.status === 'APPROVED'
-                                ? 'Approved by'
-                                : sub.status === 'REJECTED'
-                                  ? 'Rejected by'
-                                  : 'Checked by'
-                            }
-                            compact
-                            active={selectedReviewerId === submissionReviewer.id}
-                            onClick={() =>
-                              setSelectedReviewerId((prev) =>
-                                prev === submissionReviewer.id ? 'ALL' : submissionReviewer.id,
-                              )
-                            }
-                          />
-                        )}
-
+                        {/* Fraud flags */}
                         {isDuplicateHash && (
                           <span
                             className="inline-flex items-center gap-1 px-1 py-0.5 rounded text-[8px] font-extrabold bg-rose-950/50 text-rose-300 border border-rose-800/60 truncate max-w-full"
@@ -1002,6 +999,48 @@ export const PaymentReviewsView: React.FC = () => {
                           </span>
                         )}
                       </div>
+                    </td>
+
+                    {/* Dedicated Approved / Reviewed By Column (Desktop & Mobile Table) */}
+                    <td className="py-2 px-3 align-middle">
+                      {submissionReviewer ? (
+                        <div className="flex flex-col items-start gap-0.5">
+                          <ReviewerBadge
+                            reviewer={submissionReviewer}
+                            prefix={
+                              sub.status === 'APPROVED'
+                                ? 'Approved by'
+                                : sub.status === 'REJECTED'
+                                  ? 'Rejected by'
+                                  : 'Checked by'
+                            }
+                            active={selectedReviewerId === submissionReviewer.id}
+                            onClick={() =>
+                              setSelectedReviewerId((prev) =>
+                                prev === submissionReviewer.id ? 'ALL' : submissionReviewer.id,
+                              )
+                            }
+                          />
+                          {submissionReviewer.reviewedAt && (
+                            <span className="text-[9px] text-slate-400 font-mono">
+                              {new Date(submissionReviewer.reviewedAt).toLocaleString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      ) : sub.status === 'APPROVED' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0c251b] text-emerald-300 border border-[#123c2a] text-[9.5px] font-semibold">
+                          Verified • Legacy
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-500 font-medium italic whitespace-nowrap">
+                          Awaiting review
+                        </span>
+                      )}
                     </td>
 
                     {/* Submitted At */}
