@@ -14,6 +14,8 @@ import {
   generateCsrfToken,
 } from './crypto.js';
 import { logger } from '../../logger/index.js';
+import { cache, CACHE_KEYS } from '../cache/index.js';
+import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
 
 export class AuthError extends Error {
   constructor(
@@ -255,6 +257,24 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
       },
     },
   });
+
+  const isProfileChanged = Boolean(
+    existingUser &&
+      user.role === UserRole.CUSTOMER &&
+      (existingUser.username !== user.username ||
+        existingUser.firstName !== user.firstName ||
+        existingUser.lastName !== user.lastName),
+  );
+  if (!existingUser || isProfileChanged) {
+    if (!existingUser) {
+      void cache.del(CACHE_KEYS.ADMIN_OVERVIEW || 'cache:admin:overview');
+    }
+    emitAdminCustomersUpdated({
+      userId: user.id,
+      source: 'miniapp',
+      isNew: !existingUser,
+    });
+  }
 
   const token = signCustomerToken(user);
 

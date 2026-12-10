@@ -506,6 +506,18 @@ export function applyRealtimeEvent(
       }
       return;
     }
+
+    case 'customers:updated': {
+      if (!context.isAdmin) return;
+      clearMemoryOnly('admin_customers');
+      clearMemoryOnly('admin_overview');
+      void client.invalidateQueries({
+        queryKey: queryKeys.admin.overview(),
+        refetchType: 'active',
+      });
+      notifyAdminTopics(['customers']);
+      return;
+    }
   }
 }
 
@@ -643,6 +655,7 @@ class RealtimeSyncManager {
       'lottery:winner-announced',
       'wallet:updated',
       'notification:new',
+      'customers:updated',
     ] as const;
 
     socket.on('connect', () => {

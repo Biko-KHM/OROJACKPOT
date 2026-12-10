@@ -27,11 +27,15 @@ import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 
 interface CustomersViewProps {
   onNavigateToAudit?: (userId: string, userName?: string) => void;
+  isActive?: boolean;
 }
 
-const DEFAULT_CUSTOMERS_CACHE_KEY = 'admin_customers_?sortBy=createdAt&sortOrder=desc';
+const DEFAULT_CUSTOMERS_CACHE_KEY = 'admin_customers_?sortBy=createdAt&sortOrder=desc&limit=500';
 
-export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit }) => {
+export const CustomersView: React.FC<CustomersViewProps> = ({
+  onNavigateToAudit,
+  isActive = true,
+}) => {
   const initialCachedCustomers = peekCached<AdminCustomerItem[]>(DEFAULT_CUSTOMERS_CACHE_KEY) ?? [];
   const [customers, setCustomers] = useState<AdminCustomerItem[]>(initialCachedCustomers);
   const [isLoading, setIsLoading] = useState(initialCachedCustomers.length === 0);
@@ -67,6 +71,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
         status: statusFilter,
         sortBy,
         sortOrder,
+        limit: 500,
       }, { forceRefresh: !useCache });
       setCustomers(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
@@ -79,7 +84,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
   }, [searchQuery, statusFilter, sortBy, sortOrder, customers.length]);
 
   useEffect(() => {
-    // Only debounce free-text search; mount, filters, and sort transitions execute immediately via cache
+    if (!isActive) return;
+    // Only debounce free-text search; mount, tab return, filters, and sort transitions use cache when warm
     if (searchQuery.trim()) {
       const timer = setTimeout(() => {
         void fetchCustomers(true);
@@ -87,7 +93,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({ onNavigateToAudit 
       return () => clearTimeout(timer);
     }
     void fetchCustomers(true);
-  }, [searchQuery, statusFilter, sortBy, sortOrder]);
+  }, [isActive, searchQuery, statusFilter, sortBy, sortOrder]);
 
   useRealtimeAdminSync(['customers'], () => {
     void fetchCustomers(false);

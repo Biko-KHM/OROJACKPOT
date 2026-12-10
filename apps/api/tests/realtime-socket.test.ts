@@ -39,6 +39,7 @@ vi.mock('../src/modules/auth/crypto.js', () => ({
 
 import {
   closeRealtimeSocket,
+  emitAdminCustomersUpdated,
   emitDrawStarted,
   emitLotteryNumbersChanged,
   emitLotteryUpdated,
@@ -113,10 +114,13 @@ describe('Socket.IO Real-Time Sync Gateway', () => {
     const clientBPaymentEvents: unknown[] = [];
     const clientBWalletEvents: unknown[] = [];
     const clientAAdminNotifs: unknown[] = [];
+    const customerRoomCustomerEvents: unknown[] = [];
 
     clientB.on('payment:approved', (p) => clientBPaymentEvents.push(p));
     clientB.on('wallet:updated', (p) => clientBWalletEvents.push(p));
     clientA.on('notification:new', (p) => clientAAdminNotifs.push(p));
+    clientA.on('customers:updated', (p) => customerRoomCustomerEvents.push(p));
+    clientB.on('customers:updated', (p) => customerRoomCustomerEvents.push(p));
 
     try {
       const paymentApprovedA = expectEvent<any>(clientA, 'payment:approved');
@@ -169,11 +173,20 @@ describe('Socket.IO Real-Time Sync Gateway', () => {
         status: 'REJECTED',
       });
 
+      const adminCustomerEventP = expectEvent<any>(adminClient, 'customers:updated');
+      emitAdminCustomersUpdated({ userId: 'cust-live-1', source: 'bot', isNew: true });
+      expect(await adminCustomerEventP).toMatchObject({
+        userId: 'cust-live-1',
+        source: 'bot',
+        isNew: true,
+      });
+
       // Wait briefly to confirm cross-user and admin-only isolation held
       await new Promise((r) => setTimeout(r, 100));
       expect(clientBPaymentEvents).toHaveLength(0);
       expect(clientBWalletEvents).toHaveLength(0);
       expect(clientAAdminNotifs).toHaveLength(0);
+      expect(customerRoomCustomerEvents).toHaveLength(0);
     } finally {
       clientA.close();
       clientB.close();

@@ -267,6 +267,39 @@ describe('Step 8: Outbox, Bot, and Channel Integration Tests', () => {
 
   afterAll(async () => {
     resetTelegramClient();
+    try {
+      if (lotteryId) {
+        const resIds = (
+          await prisma.reservation.findMany({
+            where: { lotteryId },
+            select: { id: true },
+          })
+        ).map((r) => r.id);
+        if (resIds.length > 0) {
+          const subIds = (
+            await prisma.paymentSubmission.findMany({
+              where: { reservationId: { in: resIds } },
+              select: { id: true },
+            })
+          ).map((s) => s.id);
+          if (subIds.length > 0) {
+            await prisma.paymentReview.deleteMany({ where: { paymentSubmissionId: { in: subIds } } });
+            await prisma.paymentSubmission.deleteMany({ where: { id: { in: subIds } } });
+          }
+          await prisma.numberClaim.deleteMany({ where: { reservationId: { in: resIds } } });
+          await prisma.reservationItem.deleteMany({ where: { reservationId: { in: resIds } } });
+          await prisma.reservation.deleteMany({ where: { id: { in: resIds } } });
+        }
+        await prisma.lotteryNumber.deleteMany({ where: { lotteryId } });
+        await prisma.draw.deleteMany({ where: { lotteryId } });
+        await prisma.lottery.deleteMany({ where: { id: lotteryId } });
+      }
+      if (createdUserIds.length > 0) {
+        await prisma.auditLog.deleteMany({ where: { actorUserId: { in: createdUserIds } } });
+        await prisma.adminCredential.deleteMany({ where: { userId: { in: createdUserIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+    } catch { /* ignore */ }
     await prisma.$disconnect();
   });
 

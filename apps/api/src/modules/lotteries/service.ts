@@ -17,6 +17,7 @@ import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../p
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 import {
+  emitAdminCustomersUpdated,
   emitLotteryNumbersChanged,
   emitLotteryUpdated,
   emitWinnerAnnounced,
@@ -1431,6 +1432,7 @@ export async function manualReserveNumber(
     });
   }
 
+  const isNewCustomerUser = !customerUser;
   if (!customerUser) {
     const syntheticTgId = isNumericTgId
       ? BigInt(rawId)
@@ -1594,6 +1596,11 @@ export async function manualReserveNumber(
   triggerAutopostInProduction(lotteryId);
   emitLotteryNumbersChanged({ lotteryId, numbers: [numberValue], status: 'RESERVED' });
   emitLotteryUpdated({ lotteryId, action: 'MANUAL_RESERVE' });
+  emitAdminCustomersUpdated({
+    userId: result.customerUser.id,
+    source: 'manual_reserve',
+    isNew: isNewCustomerUser,
+  });
 
   return {
     success: true,

@@ -311,6 +311,29 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
       { userId: 'u-1' },
     );
     expect(appQueryClient.getQueryData<Array<{ id: string }>>(queryKeys.notifications('u-1'))).toHaveLength(1);
+
+    // Real-time customer arrival event clears cached admin customer list only for admins
+    appQueryClient.setQueryData(queryKeys.admin.overview(), { activeCampaignsCount: 1 });
+    const invalidateSpy = vi.spyOn(appQueryClient, 'invalidateQueries');
+    applyRealtimeEvent(
+      appQueryClient,
+      'customers:updated',
+      { userId: 'cust-new-1', source: 'bot', isNew: true },
+      { isAdmin: false },
+    );
+    expect(invalidateSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: queryKeys.admin.overview() }),
+    );
+    applyRealtimeEvent(
+      appQueryClient,
+      'customers:updated',
+      { userId: 'cust-new-1', source: 'bot', isNew: true },
+      { isAdmin: true },
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: queryKeys.admin.overview() }),
+    );
+    invalidateSpy.mockRestore();
   });
 
   it('re-mounting NumberGrid serves warm cache immediately without flashing spinner and AdminDashboard avoids startup request stampede', async () => {

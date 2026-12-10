@@ -39,6 +39,7 @@ describe('Step 2: Authentication Module', () => {
   const totpSecret = generateSecret();
   let testAdminUserId: string;
   let testCustomerToken: string;
+  const createdCustomerTgIds: bigint[] = [888777666n];
 
   beforeAll(async () => {
     // Create an Admin user with TOTP enrolled
@@ -64,8 +65,18 @@ describe('Step 2: Authentication Module', () => {
   });
 
   afterAll(async () => {
-    try { await prisma.adminCredential.deleteMany({ where: { userId: testAdminUserId } }); } catch { /* ignore */ }
-    try { await prisma.user.deleteMany({ where: { id: testAdminUserId } }); } catch { /* ignore */ }
+    try {
+      const createdCustomers = await prisma.user.findMany({
+        where: { telegramUserId: { in: createdCustomerTgIds } },
+        select: { id: true },
+      });
+      const userIdsToDelete = [testAdminUserId, ...createdCustomers.map((u) => u.id)].filter(Boolean);
+      if (userIdsToDelete.length > 0) {
+        await prisma.auditLog.deleteMany({ where: { actorUserId: { in: userIdsToDelete } } });
+        await prisma.adminCredential.deleteMany({ where: { userId: { in: userIdsToDelete } } });
+        await prisma.user.deleteMany({ where: { id: { in: userIdsToDelete } } });
+      }
+    } catch { /* ignore */ }
     await prisma.$disconnect();
   });
 
@@ -138,6 +149,7 @@ describe('Step 2: Authentication Module', () => {
 
     it('rejects blocked customer with 403', async () => {
       const blockedTgId = BigInt(Math.floor(Math.random() * 1000000000) + 3000000);
+      createdCustomerTgIds.push(blockedTgId);
       await prisma.user.create({
         data: {
           telegramUserId: blockedTgId,

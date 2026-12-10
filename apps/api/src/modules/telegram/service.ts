@@ -14,9 +14,10 @@ import {
   approvePaymentSubmission,
   rejectPaymentSubmission,
 } from '../admin-review/service.js';
-import { NumberStatus, ReservationStatus, PaymentStatus } from '@prisma/client';
+import { NumberStatus, ReservationStatus, PaymentStatus, UserRole } from '@prisma/client';
 import { clearSummaryCache, extractApprovedMemberContact } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
+import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
 
 export interface TelegramUser {
   id: number | bigint;
@@ -507,7 +508,116 @@ export function getCleanMiniAppUrl(path = ''): string {
   return cleanPath ? `${cleanBase}/${cleanPath}` : cleanBase;
 }
 
-export async function handleStartCommand(chatId: number | string | bigint): Promise<void> {
+export async function registerBotUserIfPresent(from?: TelegramUser | null): Promise<void> {
+  if (!from || from.id === undefined || from.id === null || from.is_bot) return;
+  if (typeof prisma?.user?.findUnique !== 'function' || typeof prisma?.user?.upsert !== 'function') {
+    return;
+  }
+
+  try {
+    const tgId = BigInt(from.id);
+    if (tgId <= 0n) return;
+
+    const cleanUsername = from.username?.trim() || null;
+    const cleanFirstName = from.first_name?.trim() || null;
+    const cleanLastName = from.last_name?.trim() || null;
+
+    let existingUser = await prisma.user.findUnique({
+      where: { telegramUserId: tgId },
+      select: {
+        id: true,
+        role: true,
+        username: true,
+        firstName: true,
+        lastName: true,
+      },
+    });
+
+    if (!existingUser && cleanUsername && typeof prisma.user.findFirst === 'function') {
+      const syntheticMatch = await prisma.user.findFirst({
+        where: {
+          telegramUserId: { gte: 990000000000000n },
+          username: { equals: cleanUsername, mode: 'insensitive' },
+        },
+        select: {
+          id: true,
+          role: true,
+          username: true,
+          firstName: true,
+          lastName: true,
+        },
+      });
+      if (syntheticMatch) {
+        existingUser = await prisma.user.update({
+          where: { id: syntheticMatch.id },
+          data: { telegramUserId: tgId },
+          select: {
+            id: true,
+            role: true,
+            username: true,
+            firstName: true,
+            lastName: true,
+          },
+        });
+      }
+    }
+
+    const preserveStaffProfile = Boolean(
+      existingUser &&
+        (existingUser.role === UserRole.ADMIN || existingUser.role === UserRole.SUPERADMIN),
+    );
+
+    const savedUser = await prisma.user.upsert({
+      where: { telegramUserId: tgId },
+      create: {
+        telegramUserId: tgId,
+        username: cleanUsername,
+        firstName: cleanFirstName,
+        lastName: cleanLastName,
+        role: UserRole.CUSTOMER,
+      },
+      update: {
+        username: cleanUsername ?? (preserveStaffProfile ? existingUser?.username : null),
+        firstName:
+          preserveStaffProfile && existingUser?.firstName?.trim()
+            ? existingUser.firstName
+            : cleanFirstName,
+        lastName:
+          preserveStaffProfile && existingUser?.lastName?.trim()
+            ? existingUser.lastName
+            : cleanLastName,
+      },
+    });
+
+    const isNew = !existingUser;
+    const profileChanged = Boolean(
+      existingUser &&
+        savedUser.role === UserRole.CUSTOMER &&
+        (existingUser.username !== savedUser.username ||
+          existingUser.firstName !== savedUser.firstName ||
+          existingUser.lastName !== savedUser.lastName),
+    );
+
+    if (isNew || profileChanged) {
+      if (isNew && CACHE_KEYS.ADMIN_OVERVIEW) {
+        void cache.del(CACHE_KEYS.ADMIN_OVERVIEW);
+      }
+      emitAdminCustomersUpdated({
+        userId: savedUser.id,
+        source: 'bot',
+        isNew,
+      });
+    }
+  } catch (err) {
+    logger.warn({ err, telegramUserId: from?.id }, 'Non-blocking Telegram bot user registration failed');
+  }
+}
+
+export async function handleStartCommand(
+  chatId: number | string | bigint,
+  from?: TelegramUser | null,
+): Promise<void> {
+  await registerBotUserIfPresent(from);
   const client = getTelegramClient();
   const miniAppUrl = getCleanMiniAppUrl();
 
@@ -758,24 +868,27 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     // Check if it's a customer command button callback: cmd:start, cmd:mytickets, cmd:status, cmd:help
     if (data === 'cmd:start') {
       await client.answerCallbackQuery(cb.id);
-      await handleStartCommand(chatId);
+      await handleStartCommand(chatId, cb.from);
       return { ok: true, status: 'START_CALLBACK_HANDLED' };
     }
 
     if (data === 'cmd:mytickets') {
       await client.answerCallbackQuery(cb.id);
+      await registerBotUserIfPresent(cb.from);
       await handleMyTicketsCommand(chatId, fromId);
       return { ok: true, status: 'MYTICKETS_CALLBACK_HANDLED' };
     }
 
     if (data === 'cmd:status') {
       await client.answerCallbackQuery(cb.id);
+      await registerBotUserIfPresent(cb.from);
       await handleStatusCommand(chatId, fromId);
       return { ok: true, status: 'STATUS_CALLBACK_HANDLED' };
     }
 
     if (data === 'cmd:help') {
       await client.answerCallbackQuery(cb.id);
+      await registerBotUserIfPresent(cb.from);
       await handleHelpCommand(chatId);
       return { ok: true, status: 'HELP_CALLBACK_HANDLED' };
     }
@@ -1079,21 +1192,24 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     const fromId = msg.from ? BigInt(msg.from.id) : null;
 
     if (text === '/start' || text.startsWith('/start')) {
-      await handleStartCommand(chatId);
+      await handleStartCommand(chatId, msg.from);
       return { ok: true, status: 'START_COMMAND_HANDLED' };
     }
 
     if (text === '/mytickets' || text.startsWith('/mytickets')) {
+      await registerBotUserIfPresent(msg.from);
       await handleMyTicketsCommand(chatId, fromId);
       return { ok: true, status: 'MYTICKETS_SHOWN' };
     }
 
     if (text === '/status' || text.startsWith('/status')) {
+      await registerBotUserIfPresent(msg.from);
       await handleStatusCommand(chatId, fromId);
       return { ok: true, status: 'STATUS_SHOWN' };
     }
 
     if (text === '/help' || text.startsWith('/help')) {
+      await registerBotUserIfPresent(msg.from);
       await handleHelpCommand(chatId);
       return { ok: true, status: 'HELP_SHOWN' };
     }

@@ -183,6 +183,41 @@ describe('Step 7: Admin Review Module', () => {
   });
 
   afterAll(async () => {
+    try {
+      if (createdLotteryIds.length > 0) {
+        const resIds = (
+          await prisma.reservation.findMany({
+            where: { lotteryId: { in: createdLotteryIds } },
+            select: { id: true },
+          })
+        ).map((r) => r.id);
+        if (resIds.length > 0) {
+          const subIds = (
+            await prisma.paymentSubmission.findMany({
+              where: { reservationId: { in: resIds } },
+              select: { id: true },
+            })
+          ).map((s) => s.id);
+          if (subIds.length > 0) {
+            await prisma.paymentReview.deleteMany({ where: { paymentSubmissionId: { in: subIds } } });
+            await prisma.paymentSubmission.deleteMany({ where: { id: { in: subIds } } });
+          }
+          await prisma.numberClaim.deleteMany({ where: { reservationId: { in: resIds } } });
+          await prisma.reservationItem.deleteMany({ where: { reservationId: { in: resIds } } });
+          await prisma.reservation.deleteMany({ where: { id: { in: resIds } } });
+        }
+        await prisma.lotteryNumber.deleteMany({ where: { lotteryId: { in: createdLotteryIds } } });
+        await prisma.draw.deleteMany({ where: { lotteryId: { in: createdLotteryIds } } });
+        await prisma.lottery.deleteMany({ where: { id: { in: createdLotteryIds } } });
+      }
+      if (createdUserIds.length > 0) {
+        await prisma.auditLog.deleteMany({
+          where: { OR: [{ actorUserId: { in: createdUserIds } }, { entityId: { in: createdUserIds } }] },
+        });
+        await prisma.adminCredential.deleteMany({ where: { userId: { in: createdUserIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+    } catch { /* ignore */ }
     await prisma.$disconnect();
   });
 

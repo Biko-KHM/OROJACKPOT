@@ -29,6 +29,7 @@ import {
   ensureTelegramWebhookAllowedUpdates,
   getCleanMiniAppUrl,
 } from '../telegram/service.js';
+import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
 
 const uuidSchema = z.string().uuid();
 
@@ -710,7 +711,7 @@ adminReviewRouter.get('/customers', async (req: Request, res: Response) => {
   const statusFilter = (req.query.status as string) || 'ALL';
   const sortBy = (req.query.sortBy as string) || 'createdAt';
   const sortOrder = (req.query.sortOrder as string)?.toLowerCase() === 'asc' ? 'asc' : 'desc';
-  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 300);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 500, 1), 1000);
 
   const isNumeric = /^\d+$/.test(search);
 
@@ -1100,6 +1101,12 @@ adminReviewRouter.post('/customers/:id/toggle-block', async (req: Request, res: 
       },
       requestId,
     },
+  });
+
+  emitAdminCustomersUpdated({
+    userId: updatedCustomer.id,
+    source: 'status',
+    isNew: false,
   });
 
   res.status(200).json({

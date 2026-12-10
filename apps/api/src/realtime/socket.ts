@@ -300,3 +300,14 @@ export function emitNotificationNew(
     createdAt: new Date().toISOString(),
   });
 }
+
+export function emitAdminCustomersUpdated(payload: {
+  userId?: string;
+  source: 'miniapp' | 'bot' | 'manual_reserve' | 'status';
+  isNew?: boolean;
+}): void {
+  safeEmit('admin', 'customers:updated', {
+    ...payload,
+    updatedAt: new Date().toISOString(),
+  });
+}

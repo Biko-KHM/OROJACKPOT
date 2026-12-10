@@ -640,7 +640,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedTabs.reviews && <PaymentReviewsView />}
               </div>
               <div className={activeTab === 'customers' ? 'block' : 'hidden'}>
-                {visitedTabs.customers && <CustomersView />}
+                {visitedTabs.customers && <CustomersView isActive={activeTab === 'customers'} />}
               </div>
               <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
                 {visitedTabs.settings && <SettingsView currentAdmin={admin} />}
