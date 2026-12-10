@@ -32,6 +32,8 @@ import {
   Activity,
 } from 'lucide-react';
 import { api, peekCached } from '../../api/client.js';
+import { appQueryClient } from '../../lib/queryClient.js';
+import { queryKeys } from '../../lib/queryKeys.js';
 import {
   AdminUser,
   AdminTeamMember,
@@ -57,7 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
     dualApprovalThresholdMinor: '1000000',
     reviewEscalationDelayMinutes: 120,
     maintenanceMode: false,
-    customerSupportTelegram: '@EthiopianLotterySupport',
+    customerSupportTelegram: '@orojackpotsupport',
     telegramChannelId: '',
     autoDeleteJoinLeave: true,
     autoDeleteLinks: true,
@@ -169,6 +171,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         maintenanceMode: settings.maintenanceMode,
       });
       setSettings((prev) => ({ ...prev, ...updated }));
+      appQueryClient.setQueryData<{
+        botUsername?: string;
+        telegramChannelId?: string;
+        customerSupportTelegram?: string;
+        appTitle?: string;
+      }>(queryKeys.publicConfig(), (prev) => ({
+        botUsername: prev?.botUsername || 'OrojackpotBot',
+        ...prev,
+        customerSupportTelegram: updated.customerSupportTelegram,
+        telegramChannelId: updated.telegramChannelId,
+      }));
+      void appQueryClient.invalidateQueries({ queryKey: queryKeys.publicConfig() });
       setActionSuccess('System settings updated and audited successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');

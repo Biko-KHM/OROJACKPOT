@@ -71,16 +71,39 @@ export function normalizeTelegramChannelTarget(raw?: string | null): {
   };
 }
 
+export function normalizeCustomerSupportTelegram(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+
+  const inviteMatch = trimmed.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(\+.+|joinchat\/.+)$/i);
+  if (inviteMatch && inviteMatch[1]) {
+    return `https://t.me/${inviteMatch[1].replace(/^\/+/, '')}`;
+  }
+
+  const linkMatch = trimmed.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/@?([a-zA-Z0-9_]{3,64})/i);
+  if (linkMatch && linkMatch[1]) {
+    return `@${linkMatch[1]}`;
+  }
+
+  const cleaned = trimmed.replace(/^@+/, '').replace(/[^a-zA-Z0-9_]/g, '');
+  return cleaned ? `@${cleaned}` : '';
+}
+
 function applySettingsSnapshot(
   snapshot: Partial<PlatformSettingsState> & { explicitChannelUpdate?: boolean },
 ): void {
   const prevChannel = platformSettings.telegramChannelId || '';
   const hasChannelField = Object.prototype.hasOwnProperty.call(snapshot, 'telegramChannelId');
+  const hasSupportField = Object.prototype.hasOwnProperty.call(snapshot, 'customerSupportTelegram');
 
   platformSettings = {
     ...platformSettings,
     ...snapshot,
   };
+
+  if (hasSupportField && typeof snapshot.customerSupportTelegram === 'string') {
+    platformSettings.customerSupportTelegram = normalizeCustomerSupportTelegram(snapshot.customerSupportTelegram);
+  }
 
   if (hasChannelField && typeof snapshot.telegramChannelId === 'string') {
     const { target } = normalizeTelegramChannelTarget(snapshot.telegramChannelId);

@@ -6,6 +6,7 @@ import React from 'react';
 import App from '../src/App.js';
 import { CampaignSummary } from '../src/types/index.js';
 import { clearClientCache } from '../src/api/client.js';
+import { appQueryClient } from '../src/lib/queryClient.js';
 
 const mockCampaign: CampaignSummary = {
   id: 'camp-123',
@@ -802,76 +803,109 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect((screen.getByPlaceholderText(/0912 345 678/i) as HTMLInputElement).value).toBe('0911223344');
   });
 
-  it('11. Bilingual About View switches between EN and OM, links @Milk2992, and uses logoah-128 branding', async () => {
-    global.fetch = vi.fn().mockImplementation((url: string) => {
-      const urlStr = url.toString();
-      if (urlStr.includes('/auth/telegram')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            token: 'mock-jwt-token',
-            user: { id: 'user-11', telegramUserId: '112233', firstName: 'Biko', role: 'CUSTOMER' },
-          }),
-        } as Response);
-      }
-      if (urlStr.includes('/lotteries')) {
-        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
-      }
-      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
-    });
+  it('11. Bilingual About View switches between EN and OM, wires Settings support handle, and uses logoah-128 branding', async () => {
+    appQueryClient.clear();
+    const openTelegramLinkSpy = vi.fn();
+    const prevTelegram = (window as unknown as { Telegram?: unknown }).Telegram;
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: {
+        initData: 'mock-tg-init',
+        platform: 'android',
+        openTelegramLink: openTelegramLinkSpy,
+      },
+    };
 
-    const { container } = render(<App />);
-    const continueBtn = screen.queryByText('Continue to Mini App');
-    if (continueBtn) fireEvent.click(continueBtn);
+    try {
+      global.fetch = vi.fn().mockImplementation((url: string) => {
+        const urlStr = url.toString();
+        if (urlStr.includes('/public-config')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              botUsername: 'OrojackpotBot',
+              customerSupportTelegram: '@orojackpotsupport',
+              telegramChannelId: '@bikoandlami',
+            }),
+          } as Response);
+        }
+        if (urlStr.includes('/auth/telegram')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              token: 'mock-jwt-token',
+              user: { id: 'user-11', telegramUserId: '112233', firstName: 'Biko', role: 'CUSTOMER' },
+            }),
+          } as Response);
+        }
+        if (urlStr.includes('/lotteries')) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+      });
 
-    await screen.findAllByText('Ethiopian New Year Grand Draw');
+      const { container } = render(<App />);
+      const continueBtn = screen.queryByText('Continue to Mini App');
+      if (continueBtn) fireEvent.click(continueBtn);
 
-    // Header + landing hero card logos must point to logoah-128.png (not old ablogo) and share 44x44 size
-    const logoImgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
-    expect(logoImgs.some((src) => src === '/logoah-128.png')).toBe(true);
-    expect(logoImgs.some((src) => src === '/ablogo.png' || src === '/ablogo-128.png')).toBe(false);
-    const headerLogo = container.querySelector('header img');
-    expect(headerLogo).toHaveAttribute('width', '44');
-    expect(headerLogo).toHaveAttribute('height', '44');
-    expect(headerLogo?.parentElement?.className).toContain('w-11 h-11');
-    const headerTitle = container.querySelector('header h1');
-    expect(headerTitle?.className).toContain('text-sm');
-    expect(headerTitle?.className).toContain('sm:text-base');
-    expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
-    expect(screen.getByText('Equb')).toBeInTheDocument();
+      await screen.findAllByText('Ethiopian New Year Grand Draw');
 
-    // Interactive language switcher shows ENG pill and opens flag menu displaying AO for Afaan Oromoo
-    const langTrigger = screen.getByRole('button', { name: /Language Selector/i });
-    expect(langTrigger).toHaveTextContent('ENG');
-    fireEvent.click(langTrigger);
-    const aoBtn = screen.getByRole('menuitem', { name: /Select Afaan Oromoo/i });
-    expect(aoBtn).toHaveTextContent('AO');
+      // Header + landing hero card logos must point to logoah-128.png (not old ablogo) and share 44x44 size
+      const logoImgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
+      expect(logoImgs.some((src) => src === '/logoah-128.png')).toBe(true);
+      expect(logoImgs.some((src) => src === '/ablogo.png' || src === '/ablogo-128.png')).toBe(false);
+      const headerLogo = container.querySelector('header img');
+      expect(headerLogo).toHaveAttribute('width', '44');
+      expect(headerLogo).toHaveAttribute('height', '44');
+      expect(headerLogo?.parentElement?.className).toContain('w-11 h-11');
+      const headerTitle = container.querySelector('header h1');
+      expect(headerTitle?.className).toContain('text-sm');
+      expect(headerTitle?.className).toContain('sm:text-base');
+      expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
+      expect(screen.getByText('Equb')).toBeInTheDocument();
 
-    // Navigate to About tab (outside click closes menu cleanly)
-    fireEvent.click(screen.getByRole('button', { name: /About/i }));
+      // Interactive language switcher shows ENG pill and opens flag menu displaying AO for Afaan Oromoo
+      const langTrigger = screen.getByRole('button', { name: /Language Selector/i });
+      expect(langTrigger).toHaveTextContent('ENG');
+      fireEvent.click(langTrigger);
+      const aoBtn = screen.getByRole('menuitem', { name: /Select Afaan Oromoo/i });
+      expect(aoBtn).toHaveTextContent('AO');
 
-    // English About content: support username is hidden on page, Contact button links to Telegram account
-    expect(await screen.findByText('How it works')).toBeInTheDocument();
-    expect(screen.getByText(/Need help\?/i)).toBeInTheDocument();
-    expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
-    const supportLink = screen.getByRole('link', { name: /^Contact$/i });
-    expect(supportLink).toHaveAttribute('href', 'https://t.me/Milk2992');
+      // Navigate to About tab (outside click closes menu cleanly)
+      fireEvent.click(screen.getByRole('button', { name: /About/i }));
 
-    // Open language menu and switch language to Afaan Oromoo (AO)
-    fireEvent.click(screen.getByRole('button', { name: /Language Selector/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Select Afaan Oromoo/i }));
-    expect(await screen.findByText('Akkaataa Itti Hojjetu')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('AO');
-    expect(screen.getByText(/Gargaarsa barbaadduu\?/i)).toBeInTheDocument();
-    expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^Quunnamaa$/i })).toHaveAttribute('href', 'https://t.me/Milk2992');
+      // English About content: support handle comes from Settings (/public-config) and redirects to Telegram on click
+      expect(await screen.findByText('How it works')).toBeInTheDocument();
+      expect(screen.getByText(/Need help\?/i)).toBeInTheDocument();
+      expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
+      const supportLink = screen.getByRole('link', { name: /^Contact$/i });
+      await waitFor(() => {
+        expect(supportLink).toHaveAttribute('href', 'https://t.me/orojackpotsupport');
+      });
+      fireEvent.click(supportLink);
+      expect(openTelegramLinkSpy).toHaveBeenCalledWith('https://t.me/orojackpotsupport');
 
-    // Open language menu and switch back to English cleanly
-    fireEvent.click(screen.getByRole('button', { name: /Language Selector/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Select English/i }));
-    expect(await screen.findByText('How it works')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('ENG');
+      // Open language menu and switch language to Afaan Oromoo (AO)
+      fireEvent.click(screen.getByRole('button', { name: /Language Selector/i }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Select Afaan Oromoo/i }));
+      expect(await screen.findByText('Akkaataa Itti Hojjetu')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('AO');
+      expect(screen.getByText(/Gargaarsa barbaadduu\?/i)).toBeInTheDocument();
+      expect(screen.queryByText(/@Milk2992/i)).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^Quunnamaa$/i })).toHaveAttribute(
+        'href',
+        'https://t.me/orojackpotsupport',
+      );
+
+      // Open language menu and switch back to English cleanly
+      fireEvent.click(screen.getByRole('button', { name: /Language Selector/i }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Select English/i }));
+      expect(await screen.findByText('How it works')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('ENG');
+    } finally {
+      (window as unknown as { Telegram?: unknown }).Telegram = prevTelegram;
+    }
   });
 
   it('12. Completed Campaign Card renders Superadmin-added winner name(s) alongside winning number', async () => {

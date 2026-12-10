@@ -29,7 +29,7 @@ import {
   ensureTelegramWebhookAllowedUpdates,
   getCleanMiniAppUrl,
 } from '../telegram/service.js';
-import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
+import { emitAdminCustomersUpdated, emitPublicConfigUpdated } from '../../realtime/socket.js';
 
 const uuidSchema = z.string().uuid();
 
@@ -1930,6 +1930,11 @@ adminReviewRouter.patch('/settings', async (req: Request, res: Response) => {
       ),
       requestId,
     },
+  });
+
+  emitPublicConfigUpdated({
+    customerSupportTelegram: updatedSettings.customerSupportTelegram,
+    telegramChannelId: updatedSettings.telegramChannelId,
   });
 
   res.status(200).json(updatedSettings);

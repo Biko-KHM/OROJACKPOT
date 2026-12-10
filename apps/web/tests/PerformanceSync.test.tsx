@@ -333,6 +333,16 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     expect(invalidateSpy).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: queryKeys.admin.overview() }),
     );
+
+    applyRealtimeEvent(
+      appQueryClient,
+      'public-config:updated',
+      { customerSupportTelegram: '@newsupport', telegramChannelId: '@bikoandlami' },
+      { isAdmin: false },
+    );
+    expect(appQueryClient.getQueryData<{ customerSupportTelegram?: string }>(queryKeys.publicConfig())).toMatchObject({
+      customerSupportTelegram: '@newsupport',
+    });
     invalidateSpy.mockRestore();
   });
 

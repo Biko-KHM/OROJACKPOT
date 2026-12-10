@@ -2,28 +2,70 @@ import React from 'react';
 import { ShieldCheck, CheckCircle, HelpCircle, MessageCircle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext.js';
 
-export const AboutView: React.FC = () => {
+export function buildTelegramSupportUrl(
+  supportHandle?: string | null,
+  fallbackBotUsername = 'OrojackpotBot',
+): string {
+  const raw = (supportHandle || '').trim();
+  if (raw) {
+    const inviteMatch = raw.match(
+      /^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/(\+.+|joinchat\/.+)$/i,
+    );
+    if (inviteMatch && inviteMatch[1]) {
+      return `https://t.me/${inviteMatch[1].replace(/^\/+/, '')}`;
+    }
+    const linkMatch = raw.match(
+      /^(?:https?:\/\/)?(?:t\.me|telegram\.me|telegram\.dog)\/@?([a-zA-Z0-9_]{3,64})/i,
+    );
+    if (linkMatch && linkMatch[1]) {
+      return `https://t.me/${linkMatch[1]}`;
+    }
+    const cleanHandle = raw.replace(/^@+/, '').replace(/[^a-zA-Z0-9_]/g, '');
+    if (cleanHandle) {
+      return `https://t.me/${cleanHandle}`;
+    }
+  }
+
+  const cleanBot =
+    (fallbackBotUsername || 'OrojackpotBot').replace(/^@+/, '').replace(/[^a-zA-Z0-9_]/g, '') ||
+    'OrojackpotBot';
+  return `https://t.me/${cleanBot}`;
+}
+
+interface AboutViewProps {
+  supportHandle?: string | null;
+  botUsername?: string;
+}
+
+export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername }) => {
   const { t } = useLanguage();
+  const supportUrl = buildTelegramSupportUrl(supportHandle, botUsername);
 
   const handleContactSupport = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    const supportUrl = 'https://t.me/Milk2992';
     try {
       const tg = (
         window as unknown as {
           Telegram?: {
             WebApp?: {
+              initData?: string;
+              platform?: string;
               openTelegramLink?: (url: string) => void;
               openLink?: (url: string) => void;
             };
           };
         }
       )?.Telegram?.WebApp;
-      if (tg?.openTelegramLink) {
+
+      const isInsideTelegram = Boolean(
+        tg && (tg.initData || (tg.platform && tg.platform !== 'unknown')),
+      );
+
+      if (isInsideTelegram && tg?.openTelegramLink) {
         e.preventDefault();
         tg.openTelegramLink(supportUrl);
         return;
       }
-      if (tg?.openLink) {
+      if (isInsideTelegram && tg?.openLink) {
         e.preventDefault();
         tg.openLink(supportUrl);
       }
@@ -99,7 +141,7 @@ export const AboutView: React.FC = () => {
         </div>
 
         <a
-          href="https://t.me/Milk2992"
+          href={supportUrl}
           target="_blank"
           rel="noopener noreferrer"
           onClick={handleContactSupport}

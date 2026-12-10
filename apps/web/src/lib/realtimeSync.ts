@@ -518,6 +518,29 @@ export function applyRealtimeEvent(
       notifyAdminTopics(['customers']);
       return;
     }
+
+    case 'public-config:updated': {
+      client.setQueryData<{
+        botUsername?: string;
+        telegramChannelId?: string;
+        customerSupportTelegram?: string;
+        appTitle?: string;
+      }>(queryKeys.publicConfig(), (prev) => ({
+        botUsername: prev?.botUsername || 'OrojackpotBot',
+        ...prev,
+        ...(typeof payload.customerSupportTelegram === 'string'
+          ? { customerSupportTelegram: payload.customerSupportTelegram }
+          : {}),
+        ...(typeof payload.telegramChannelId === 'string'
+          ? { telegramChannelId: payload.telegramChannelId }
+          : {}),
+      }));
+      void client.invalidateQueries({
+        queryKey: queryKeys.publicConfig(),
+        refetchType: 'active',
+      });
+      return;
+    }
   }
 }
 
@@ -656,6 +679,7 @@ class RealtimeSyncManager {
       'wallet:updated',
       'notification:new',
       'customers:updated',
+      'public-config:updated',
     ] as const;
 
     socket.on('connect', () => {

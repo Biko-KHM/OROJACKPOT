@@ -311,3 +311,13 @@ export function emitAdminCustomersUpdated(payload: {
     updatedAt: new Date().toISOString(),
   });
 }
+
+export function emitPublicConfigUpdated(payload: {
+  customerSupportTelegram?: string;
+  telegramChannelId?: string;
+}): void {
+  safeEmit(['lotteries', 'admin'], 'public-config:updated', {
+    ...payload,
+    updatedAt: new Date().toISOString(),
+  });
+}

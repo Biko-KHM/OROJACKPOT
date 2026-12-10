@@ -96,6 +96,11 @@ vi.mock('../src/modules/auth/middleware.js', () => ({
 import { handleStartCommand } from '../src/modules/telegram/service.js';
 import { authenticateTelegramCustomer } from '../src/modules/auth/service.js';
 import { adminReviewRouter } from '../src/modules/admin-review/routes.js';
+import {
+  normalizeCustomerSupportTelegram,
+  updatePlatformSettingsState,
+  getPlatformSettings,
+} from '../src/modules/platform/settings.js';
 
 describe('Real Customer Registration via Bot /start & Mini App + Admin Sync', () => {
   beforeEach(() => {
@@ -240,5 +245,15 @@ describe('Real Customer Registration via Bot /start & Mini App + Admin Sync', ()
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('normalizes Customer Support Telegram handle saved in settings for Contact redirect links', () => {
+    expect(normalizeCustomerSupportTelegram('orojackpotsupport')).toBe('@orojackpotsupport');
+    expect(normalizeCustomerSupportTelegram('@orojackpotsupport')).toBe('@orojackpotsupport');
+    expect(normalizeCustomerSupportTelegram('https://t.me/abera_support')).toBe('@abera_support');
+    expect(normalizeCustomerSupportTelegram('https://t.me/+InviteHash123')).toBe('https://t.me/+InviteHash123');
+
+    updatePlatformSettingsState({ customerSupportTelegram: 'https://t.me/custom_equb_help' });
+    expect(getPlatformSettings().customerSupportTelegram).toBe('@custom_equb_help');
   });
 });

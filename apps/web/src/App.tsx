@@ -180,6 +180,9 @@ const MainApp: React.FC = () => {
   // Sync mode with browser history and popstate
   const switchMode = (newMode: 'app' | 'admin') => {
     setMode(newMode);
+    if (newMode === 'app') {
+      void appQueryClient.invalidateQueries({ queryKey: queryKeys.publicConfig() });
+    }
     if (typeof window !== 'undefined') {
       const targetPath = newMode === 'admin' ? '/admin' : '/app';
       if (window.location.pathname !== targetPath) {
@@ -780,7 +783,12 @@ const MainApp: React.FC = () => {
 
         {/* About Tab (Lazily mounted on first tap, then preserved) */}
         <div className={currentScreen === 'about' ? 'block' : 'hidden'}>
-          {visitedTabs.about && <AboutView />}
+          {visitedTabs.about && (
+            <AboutView
+              supportHandle={publicConfig?.customerSupportTelegram}
+              botUsername={botUsername}
+            />
+          )}
         </div>
 
         {/* Action / Checkout Flow Screens (Mounted only when active) */}

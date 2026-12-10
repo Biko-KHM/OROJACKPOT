@@ -446,13 +446,23 @@ async function dedupedCachedFetch<T>(
 }
 
 export const api = {
-  // Public App Configuration (Dynamic bot username from Bot Token via getMe, channel from Superadmin settings)
-  async getPublicConfig(): Promise<{ botUsername: string; telegramChannelId?: string; appTitle?: string }> {
+  // Public App Configuration (Dynamic bot username from Bot Token via getMe, channel & support from Superadmin settings)
+  async getPublicConfig(): Promise<{
+    botUsername: string;
+    telegramChannelId?: string;
+    customerSupportTelegram?: string;
+    appTitle?: string;
+  }> {
     try {
-      const res = await request<{ botUsername: string; telegramChannelId?: string; appTitle?: string }>('/public-config');
+      const res = await request<{
+        botUsername: string;
+        telegramChannelId?: string;
+        customerSupportTelegram?: string;
+        appTitle?: string;
+      }>('/public-config');
       return res;
     } catch {
-      return { botUsername: 'OrojackpotBot' };
+      return { botUsername: 'OrojackpotBot', customerSupportTelegram: '@OrojackpotBot' };
     }
   },
 
