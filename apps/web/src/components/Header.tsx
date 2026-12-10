@@ -46,7 +46,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
             />
           </div>
           <div className="min-w-0">
-            <h1 className="text-[11.5px] sm:text-sm md:text-base font-black tracking-tight text-white flex items-center gap-1 sm:gap-1.5 leading-none font-display">
+            <h1 className="text-sm sm:text-base md:text-lg font-black tracking-tight text-white flex items-center gap-1 sm:gap-1.5 leading-none font-display">
               <span className="truncate">{t('appTitle')}</span>
               <span className="text-[9px] sm:text-[10px] px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full bg-[#0c251b] text-fulus-green font-black border border-[#123c2a] shrink-0">
                 ETB

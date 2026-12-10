@@ -826,6 +826,9 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(headerLogo).toHaveAttribute('width', '44');
     expect(headerLogo).toHaveAttribute('height', '44');
     expect(headerLogo?.parentElement?.className).toContain('w-11 h-11');
+    const headerTitle = container.querySelector('header h1');
+    expect(headerTitle?.className).toContain('text-sm');
+    expect(headerTitle?.className).toContain('sm:text-base');
 
     // Header button displays AO (not OM) for Afaan Oromoo
     const aoBtn = screen.getByRole('button', { name: /Select Afaan Oromoo/i });
