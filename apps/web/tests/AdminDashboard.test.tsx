@@ -1087,12 +1087,16 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       });
     });
 
-    // Inventory updates to RESERVED / SOLD showing customer name & phone
+    // Inventory updates to RESERVED / SOLD showing customer name & phone without Active Claim / Reservation column
     await waitFor(() => {
       expect(screen.getByText('RESERVED / SOLD')).toBeInTheDocument();
       expect(screen.getByText('Abebe Kebede')).toBeInTheDocument();
       expect(screen.getByText('0912345678')).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Active Claim \/ Reservation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('RES-MANUAL-123456')).not.toBeInTheDocument();
+    const columnHeaders = screen.getAllByRole('columnheader').map((header) => header.textContent?.trim());
+    expect(columnHeaders).toEqual(['Number', 'Status', 'Customer', 'Hold / Expiry Time', 'Action']);
   });
 
   it('12. CampaignsView card hides Campaign Slug / mini app link path while keeping Ticket Range, Hold Timeout, and action groups structured', async () => {
@@ -1229,24 +1233,24 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
           json: async () => [
             completed
               ? {
-                  ...openCamp,
-                  status: 'COMPLETED',
-                  latestDraw: {
-                    id: 'draw-99',
-                    winningNumber: capturedDrawPayload.winningNumber,
-                    winnerName: capturedDrawPayload.winnerName,
-                    winners: [
-                      {
-                        ticketNumber: capturedDrawPayload.winningNumber,
-                        winnerName: capturedDrawPayload.winnerName,
-                        prizeLabel: capturedDrawPayload.prizeLabel,
-                      },
-                      ...(capturedDrawPayload.winners || []),
-                    ],
-                    prizeLabel: capturedDrawPayload.prizeLabel,
-                    createdAt: new Date().toISOString(),
-                  },
-                }
+                ...openCamp,
+                status: 'COMPLETED',
+                latestDraw: {
+                  id: 'draw-99',
+                  winningNumber: capturedDrawPayload.winningNumber,
+                  winnerName: capturedDrawPayload.winnerName,
+                  winners: [
+                    {
+                      ticketNumber: capturedDrawPayload.winningNumber,
+                      winnerName: capturedDrawPayload.winnerName,
+                      prizeLabel: capturedDrawPayload.prizeLabel,
+                    },
+                    ...(capturedDrawPayload.winners || []),
+                  ],
+                  prizeLabel: capturedDrawPayload.prizeLabel,
+                  createdAt: new Date().toISOString(),
+                },
+              }
               : openCamp,
           ],
         } as Response);
