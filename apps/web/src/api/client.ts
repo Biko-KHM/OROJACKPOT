@@ -84,6 +84,43 @@ export function clearStoredCsrf(): void {
   safeLocalStorage.removeItem(CSRF_KEY);
 }
 
+export const ADMIN_LAST_ACTIVITY_KEY = 'tg_admin_last_activity';
+export const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+export const ADMIN_SESSION_EXPIRED_EVENT = 'orojackpot:admin-session-expired';
+export const ADMIN_SESSION_IDLE_MESSAGE =
+  'Session expired after 30 minutes of inactivity. Please sign in again.';
+
+export function recordAdminActivity(timestamp = Date.now()): void {
+  const val = String(timestamp);
+  safeSessionStorage.setItem(ADMIN_LAST_ACTIVITY_KEY, val);
+  safeLocalStorage.setItem(ADMIN_LAST_ACTIVITY_KEY, val);
+}
+
+export function getAdminLastActivity(): number | null {
+  const raw =
+    safeLocalStorage.getItem(ADMIN_LAST_ACTIVITY_KEY) ||
+    safeSessionStorage.getItem(ADMIN_LAST_ACTIVITY_KEY);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function clearAdminActivity(): void {
+  safeSessionStorage.removeItem(ADMIN_LAST_ACTIVITY_KEY);
+  safeLocalStorage.removeItem(ADMIN_LAST_ACTIVITY_KEY);
+}
+
+export function isAdminSessionIdleExpired(idleTimeoutMs = ADMIN_IDLE_TIMEOUT_MS): boolean {
+  const lastActivity = getAdminLastActivity();
+  if (lastActivity === null) return false;
+  return Date.now() - lastActivity >= idleTimeoutMs;
+}
+
+export function dispatchAdminSessionExpired(message = ADMIN_SESSION_IDLE_MESSAGE): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ADMIN_SESSION_EXPIRED_EVENT, { detail: { message } }));
+}
+
 export function getStoredAdminSession(): string | null {
   // Support both session-scoped and persistent mobile storage to survive Android WebView pause/resume
   return safeSessionStorage.getItem(ADMIN_SESSION_KEY) || safeLocalStorage.getItem(ADMIN_SESSION_KEY);
@@ -91,6 +128,7 @@ export function getStoredAdminSession(): string | null {
 
 export function setStoredAdminSession(token: string): void {
   safeSessionStorage.setItem(ADMIN_SESSION_KEY, token);
+  recordAdminActivity();
   try {
     safeLocalStorage.setItem(ADMIN_SESSION_KEY, token);
     if (token && token.includes('.')) {
@@ -111,6 +149,7 @@ export function setStoredAdminSession(token: string): void {
 export function clearStoredAdminSession(): void {
   safeSessionStorage.removeItem(ADMIN_SESSION_KEY);
   safeLocalStorage.removeItem(ADMIN_SESSION_KEY);
+  clearAdminActivity();
 }
 
 export class ApiError extends Error {
@@ -283,6 +322,17 @@ async function request<T>(endpoint: string, options: InternalRequestInit = {}): 
   if (!response.ok) {
     const code = data?.error?.code || `HTTP_${response.status}`;
     let message = data?.error?.message || response.statusText || 'Request failed';
+    if (
+      response.status === 401 &&
+      isAdminEndpoint &&
+      !endpoint.startsWith('/admin/auth/login') &&
+      !endpoint.startsWith('/admin/auth/totp') &&
+      !endpoint.startsWith('/admin/auth/logout')
+    ) {
+      clearStoredAdminSession();
+      clearStoredCsrf();
+      dispatchAdminSessionExpired(data?.error?.message || ADMIN_SESSION_IDLE_MESSAGE);
+    }
     if (data?.error?.details && typeof data.error.details === 'object') {
       const fieldErrors: string[] = [];
       for (const [key, val] of Object.entries(data.error.details as Record<string, any>)) {

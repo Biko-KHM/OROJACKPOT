@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import { AdminLogin } from '../src/components/admin/AdminLogin.js';
 import { AdminDashboard } from '../src/components/admin/AdminDashboard.js';
@@ -11,7 +11,13 @@ import { SettingsView } from '../src/components/admin/SettingsView.js';
 import { InventoryView } from '../src/components/admin/InventoryView.js';
 import { ForceChangePassword } from '../src/components/admin/ForceChangePassword.js';
 import { AdminUser, AdminOverview, AdminLottery, PaymentSubmissionReviewItem } from '../src/types/index.js';
-import { clearClientCache } from '../src/api/client.js';
+import {
+  clearClientCache,
+  setStoredAdminSession,
+  getStoredAdminSession,
+  ADMIN_IDLE_TIMEOUT_MS,
+  ADMIN_SESSION_EXPIRED_EVENT,
+} from '../src/api/client.js';
 
 const mockSuperadmin: AdminUser = {
   id: 'admin-uuid-1',
@@ -1414,8 +1420,16 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('Approved / Reviewed By:')).toBeInTheDocument();
     });
 
-    // Click Lami's approver filter chip -> hides Mekdes's approval row cleanly
-    fireEvent.click(screen.getAllByRole('button', { name: /LG.*Lami Getch/i })[0]!);
+    // Approver filter uses an enlarged <select> dropdown next to Approved / Reviewed By: defaulting to All Admins
+    const approverSelect = screen.getByLabelText('Approved / Reviewed By') as HTMLSelectElement;
+    expect(approverSelect.tagName).toBe('SELECT');
+    expect(approverSelect.value).toBe('ALL');
+    expect(approverSelect.className).toContain('py-2.5');
+    expect(approverSelect.className).toContain('sm:text-sm');
+    expect(screen.getByRole('option', { name: /All Admins \(2\)/i })).toBeInTheDocument();
+
+    // Selecting Lami from dropdown filters table to only Lami's approved row
+    fireEvent.change(approverSelect, { target: { value: 'sa-1' } });
     await waitFor(() => {
       expect(screen.getByText('RES-LAMI-1001')).toBeInTheDocument();
       expect(screen.queryByText('RES-MEKD-2002')).not.toBeInTheDocument();
@@ -1428,6 +1442,82 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('laml@gmail.com')).toBeInTheDocument();
       expect(screen.getByText('Matched CBE branch transfer TX-1001')).toBeInTheDocument();
     });
+  });
+
+  it('17. Auto-expires Admin/Superadmin session after 30 minutes of inactivity while resetting on user activity', async () => {
+    vi.useFakeTimers();
+    try {
+      setStoredAdminSession('header.eyJjc3JmVG9rZW4iOiJjc3JmLTEyMyJ9.sig');
+      let logoutCalls = 0;
+
+      global.fetch = vi.fn().mockImplementation((url: RequestInfo | URL, options?: RequestInit) => {
+        const urlStr = url.toString();
+        if (urlStr.includes('/admin/auth/logout') && options?.method === 'POST') {
+          logoutCalls += 1;
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) } as Response);
+        }
+        if (urlStr.includes('/admin/overview')) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => mockOverview } as Response);
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => [] } as Response);
+      });
+
+      const onLogoutMock = vi.fn();
+      const expiredEvents: string[] = [];
+      const eventHandler = (e: Event) => {
+        expiredEvents.push((e as CustomEvent<{ message?: string }>).detail?.message || '');
+      };
+      window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, eventHandler);
+
+      render(
+        <AdminDashboard
+          admin={mockSuperadmin}
+          onLogout={onLogoutMock}
+          onSwitchToMiniApp={vi.fn()}
+        />,
+      );
+
+      // Advance 20 minutes -> still active; then user taps/clicks (resets idle countdown!)
+      await act(async () => {
+        vi.advanceTimersByTime(20 * 60 * 1000);
+        fireEvent.pointerDown(window);
+      });
+      expect(onLogoutMock).not.toHaveBeenCalled();
+
+      // Advance 25 minutes from click -> total 45m since login, only 25m idle -> MUST stay logged in
+      await act(async () => {
+        vi.advanceTimersByTime(25 * 60 * 1000);
+      });
+      expect(onLogoutMock).not.toHaveBeenCalled();
+
+      // Advance final 5 minutes -> hits full 30 minutes idle -> auto-logs out & revokes session
+      await act(async () => {
+        vi.advanceTimersByTime(5 * 60 * 1000 + 100);
+        await Promise.resolve();
+      });
+
+      expect(onLogoutMock).toHaveBeenCalledTimes(1);
+      expect(logoutCalls).toBe(1);
+      expect(getStoredAdminSession()).toBeNull();
+      expect(expiredEvents[0]).toMatch(/30 minutes of inactivity/i);
+
+      window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, eventHandler);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('18. AdminLogin renders visible idle session expiry notice when passed', () => {
+    render(
+      <AdminLogin
+        onLoginSuccess={vi.fn()}
+        sessionNotice="Session expired after 30 minutes of inactivity. Please sign in again."
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Session expired after 30 minutes of inactivity/i,
+    );
+    expect(ADMIN_IDLE_TIMEOUT_MS).toBe(30 * 60 * 1000);
   });
 });
 

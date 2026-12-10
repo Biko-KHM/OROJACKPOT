@@ -40,6 +40,7 @@ export interface AdminLoginProps {
   onLoginSuccess: (admin: AdminUser) => void;
   onBackToApp?: () => void;
   initialEmail?: string;
+  sessionNotice?: string | null;
   telegramUser?: {
     telegramUserId: string;
     username?: string;
@@ -52,6 +53,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   onLoginSuccess,
   onBackToApp,
   initialEmail = '',
+  sessionNotice = null,
   telegramUser,
 }) => {
   const [email, setEmail] = useState(initialEmail);
@@ -298,6 +300,17 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Session Expiry / Idle Timeout Notice */}
+        {sessionNotice && !errorMessage && (
+          <div
+            role="status"
+            className="mb-5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-amber-200 text-xs flex items-center gap-2.5 animate-in fade-in"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+            <span className="flex-1">{sessionNotice}</span>
           </div>
         )}
 

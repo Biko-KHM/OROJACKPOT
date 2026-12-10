@@ -15,6 +15,7 @@ export interface AdminSessionPayload extends JwtPayload {
   email: string;
   role: UserRole;
   csrfToken: string;
+  jti?: string;
   type: 'admin_session';
 }
 
@@ -120,10 +121,11 @@ export function signAdminSessionToken(admin: { id: string; email: string; role: 
       email: admin.email,
       role: admin.role,
       csrfToken,
+      jti: crypto.randomUUID(),
       type: 'admin_session',
     },
     config.ADMIN_SESSION_SECRET,
-    { expiresIn: '12h' }, // 12-hour session lifetime
+    { expiresIn: '12h' }, // 12-hour absolute max session lifetime (sliding idle enforced separately)
   );
 }
 

@@ -12,7 +12,18 @@ import { CustomLoader } from './components/CustomLoader.js';
 import { LanguageProvider, useLanguage } from './context/LanguageContext.js';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { CampaignSummary, ReservationDetails, AdminUser } from './types/index.js';
-import { api, ApiError, getStoredAdminSession, clearStoredAdminSession } from './api/client.js';
+import {
+  api,
+  ApiError,
+  getStoredAdminSession,
+  clearStoredAdminSession,
+  clearStoredCsrf,
+  isAdminSessionIdleExpired,
+  recordAdminActivity,
+  ADMIN_SESSION_EXPIRED_EVENT,
+  ADMIN_SESSION_IDLE_MESSAGE,
+} from './api/client.js';
+import { useAdminIdleTimeout } from './hooks/useAdminIdleTimeout.js';
 import { AlertTriangle } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics.js';
 import { safeLocalStorage, safeSessionStorage } from './utils/safeStorage.js';
@@ -103,8 +114,16 @@ const MainApp: React.FC = () => {
   // Mode state: 'app' (Customer Mini App) | 'admin' (Admin Dashboard Portal)
   const [mode, setMode] = useState<'app' | 'admin'>(getInitialMode);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [adminSessionNotice, setAdminSessionNotice] = useState<string | null>(() => {
+    if (getInitialMode() === 'admin' && getStoredAdminSession() && isAdminSessionIdleExpired()) {
+      clearStoredAdminSession();
+      clearStoredCsrf();
+      return ADMIN_SESSION_IDLE_MESSAGE;
+    }
+    return null;
+  });
   const [isAdminChecking, setIsAdminChecking] = useState<boolean>(() => {
-    return getInitialMode() === 'admin' && Boolean(getStoredAdminSession());
+    return getInitialMode() === 'admin' && Boolean(getStoredAdminSession()) && !isAdminSessionIdleExpired();
   });
 
   const initialCachedHold = React.useMemo(() => {
@@ -185,14 +204,24 @@ const MainApp: React.FC = () => {
         setIsAdminChecking(false);
         return;
       }
+      if (isAdminSessionIdleExpired()) {
+        clearStoredAdminSession();
+        clearStoredCsrf();
+        setAdminUser(null);
+        setAdminSessionNotice(ADMIN_SESSION_IDLE_MESSAGE);
+        setIsAdminChecking(false);
+        return;
+      }
       setIsAdminChecking(true);
       void api
         .getAdminMe()
         .then((res) => {
+          recordAdminActivity();
           setAdminUser(res.admin);
         })
         .catch(() => {
           clearStoredAdminSession();
+          clearStoredCsrf();
           setAdminUser(null);
         })
         .finally(() => {
@@ -200,6 +229,37 @@ const MainApp: React.FC = () => {
         });
     }
   }, [mode, adminUser]);
+
+  // Listen for server 401 or idle timeout session-expired events
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleAdminSessionExpired = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      clearStoredAdminSession();
+      clearStoredCsrf();
+      appQueryClient.removeQueries({ queryKey: ['admin'] });
+      setAdminUser(null);
+      setAdminSessionNotice(detail?.message || ADMIN_SESSION_IDLE_MESSAGE);
+    };
+    window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, handleAdminSessionExpired);
+    return () => {
+      window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, handleAdminSessionExpired);
+    };
+  }, []);
+
+  // Also enforce 30-min inactivity expiry while stuck on ForceChangePassword
+  useAdminIdleTimeout({
+    enabled: mode === 'admin' && Boolean(adminUser?.mustChangePassword),
+    onIdleExpire: () => {
+      void api.adminLogout().catch(() => {
+        clearStoredAdminSession();
+        clearStoredCsrf();
+      });
+      appQueryClient.removeQueries({ queryKey: ['admin'] });
+      setAdminUser(null);
+      setAdminSessionNotice(ADMIN_SESSION_IDLE_MESSAGE);
+    },
+  });
 
   // Synchronously record staff status without triggering disruptive screen redirection or layout thrashing
   useEffect(() => {
@@ -466,8 +526,11 @@ const MainApp: React.FC = () => {
         {!adminUser ? (
           <AdminLogin
             onLoginSuccess={(admin) => {
+              recordAdminActivity();
+              setAdminSessionNotice(null);
               setAdminUser(admin);
             }}
+            sessionNotice={adminSessionNotice}
             onBackToApp={() => {
               safeSessionStorage.removeItem('preferred_admin_mode');
               switchMode('app');
@@ -479,6 +542,7 @@ const MainApp: React.FC = () => {
           <ForceChangePassword
             admin={adminUser}
             onSuccess={() => {
+              recordAdminActivity();
               setAdminUser({ ...adminUser, mustChangePassword: false });
             }}
             onLogout={async () => {
@@ -487,6 +551,7 @@ const MainApp: React.FC = () => {
               } catch {
                 // ignore
               }
+              setAdminSessionNotice(null);
               setAdminUser(null);
             }}
           />

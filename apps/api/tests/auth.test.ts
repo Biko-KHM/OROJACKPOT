@@ -7,7 +7,8 @@ import { app } from '../src/app.js';
 import { prisma } from '../src/db/index.js';
 import { config } from '../src/config/index.js';
 import { UserRole } from '@prisma/client';
-import { hashPassword, encryptTotpSecret } from '../src/modules/auth/crypto.js';
+import { hashPassword, encryptTotpSecret, signAdminSessionToken, verifyAdminSessionToken } from '../src/modules/auth/crypto.js';
+import { validateAdminSessionActivity } from '../src/modules/auth/session.js';
 
 function createMockTelegramInitData(
   botToken: string,
@@ -280,6 +281,47 @@ describe('Step 2: Authentication Module', () => {
 
       expect(validCsrfRes.status).toBe(200);
       expect(validCsrfRes.body.success).toBe(true);
+
+      // Replaying the logged-out session cookie must now be rejected immediately
+      const replayedRes = await request(app)
+        .get('/admin/me')
+        .set('Cookie', adminSessionCookie);
+
+      expect(replayedRes.status).toBe(401);
+      expect(replayedRes.body.error.code).toBe('SESSION_REVOKED');
+    });
+
+    it('rejects admin sessions after 30 minutes of inactivity while sliding active sessions', async () => {
+      const freshToken = signAdminSessionToken(
+        { id: testAdminUserId, email: testAdminEmail, role: UserRole.ADMIN },
+        'csrf-idle-test',
+      );
+      const payload = verifyAdminSessionToken(freshToken);
+      const t0 = Date.now();
+
+      // Active request at t0+20m touches and keeps session alive
+      const activeAt20m = await validateAdminSessionActivity(payload, {
+        touch: true,
+        now: t0 + 20 * 60 * 1000,
+      });
+      expect(activeAt20m.ok).toBe(true);
+
+      // Passive check at t0+40m (only 20m idle since 20m activity) remains valid without sliding clock
+      const passiveAt40m = await validateAdminSessionActivity(payload, {
+        touch: false,
+        now: t0 + 40 * 60 * 1000,
+      });
+      expect(passiveAt40m.ok).toBe(true);
+
+      // Next request at t0+51m (31m idle since last active touch at 20m!) must expire with SESSION_IDLE_EXPIRED
+      const expiredAt51m = await validateAdminSessionActivity(payload, {
+        touch: true,
+        now: t0 + 51 * 60 * 1000,
+      });
+      expect(expiredAt51m.ok).toBe(false);
+      if (!expiredAt51m.ok) {
+        expect(expiredAt51m.code).toBe('SESSION_IDLE_EXPIRED');
+      }
     });
 
     it('proves customer token cannot call admin routes (acceptance test)', async () => {

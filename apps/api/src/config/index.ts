@@ -30,6 +30,7 @@ const envSchema = z.object({
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   ADMIN_SESSION_SECRET: z.string().min(32, 'ADMIN_SESSION_SECRET must be at least 32 characters'),
+  ADMIN_SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).default(30),
   TOTP_ENCRYPTION_KEY: z.string().min(32, 'TOTP_ENCRYPTION_KEY must be at least 32 characters'),
 
   TELEGRAM_BOT_TOKEN: z.string().default('dummy_bot_token'),

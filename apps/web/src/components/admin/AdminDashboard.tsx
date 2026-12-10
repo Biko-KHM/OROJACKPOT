@@ -13,8 +13,16 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { AdminUser } from '../../types/index.js';
-import { api } from '../../api/client.js';
+import {
+  ADMIN_IDLE_TIMEOUT_MS,
+  ADMIN_SESSION_IDLE_MESSAGE,
+  api,
+  clearStoredAdminSession,
+  clearStoredCsrf,
+  dispatchAdminSessionExpired,
+} from '../../api/client.js';
 import { triggerHaptic } from '../../utils/haptics.js';
+import { useAdminIdleTimeout } from '../../hooks/useAdminIdleTimeout.js';
 import { appQueryClient, useAppQuery } from '../../lib/queryClient.js';
 import { queryKeys } from '../../lib/queryKeys.js';
 import { AdminOverviewView } from './AdminOverviewView.js';
@@ -29,6 +37,7 @@ interface AdminDashboardProps {
   admin: AdminUser;
   onLogout: () => void;
   onSwitchToMiniApp: () => void;
+  idleTimeoutMs?: number;
 }
 
 export type AdminTab =
@@ -157,6 +166,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   admin,
   onLogout,
   onSwitchToMiniApp,
+  idleTimeoutMs = ADMIN_IDLE_TIMEOUT_MS,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ overview: true });
@@ -214,9 +224,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } catch {
       // ignore
     } finally {
+      appQueryClient.removeQueries({ queryKey: ['admin'] });
       onLogout();
     }
   };
+
+  useAdminIdleTimeout({
+    enabled: true,
+    idleTimeoutMs,
+    onIdleExpire: () => {
+      void api.adminLogout().catch(() => {
+        clearStoredAdminSession();
+        clearStoredCsrf();
+      });
+      appQueryClient.removeQueries({ queryKey: ['admin'] });
+      dispatchAdminSessionExpired(ADMIN_SESSION_IDLE_MESSAGE);
+      onLogout();
+    },
+  });
 
   const currentItem = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
 

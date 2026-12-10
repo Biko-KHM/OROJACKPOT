@@ -4,6 +4,7 @@ import { UserRole } from '@prisma/client';
 import { config } from '../config/index.js';
 import { logger } from '../logger/index.js';
 import { verifyAdminSessionToken, verifyCustomerToken } from '../modules/auth/crypto.js';
+import { validateAdminSessionActivity } from '../modules/auth/session.js';
 
 export interface SocketAuthData {
   userId: string;
@@ -41,12 +42,16 @@ function isOriginAllowed(origin: string | undefined): boolean {
   return config.NODE_ENV !== 'production';
 }
 
-function authenticateSocketToken(rawToken: string): SocketAuthData | null {
+async function authenticateSocketToken(rawToken: string): Promise<SocketAuthData | null> {
   const token = rawToken.replace(/^Bearer\s+/i, '').trim();
   if (!token) return null;
 
   try {
     const adminPayload = verifyAdminSessionToken(token);
+    const sessionCheck = await validateAdminSessionActivity(adminPayload, { touch: false });
+    if (!sessionCheck.ok) {
+      return null;
+    }
     return {
       userId: adminPayload.sub,
       role: adminPayload.role,
@@ -89,7 +94,7 @@ export function initRealtimeSocket(httpServer: HttpServer): SocketIOServer {
     pingInterval: 20000,
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const handshakeAuth = (socket.handshake.auth || {}) as { token?: string; adminToken?: string };
     const authHeader = socket.handshake.headers.authorization;
     const candidateTokens = [
@@ -100,7 +105,7 @@ export function initRealtimeSocket(httpServer: HttpServer): SocketIOServer {
 
     let verified: SocketAuthData | null = null;
     for (const candidate of candidateTokens) {
-      verified = authenticateSocketToken(candidate);
+      verified = await authenticateSocketToken(candidate);
       if (verified) break;
     }
 

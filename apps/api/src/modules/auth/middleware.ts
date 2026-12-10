@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../db/index.js';
 import { UserRole } from '@prisma/client';
 import { verifyCustomerToken, verifyAdminSessionToken } from './crypto.js';
+import { validateAdminSessionActivity } from './session.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { logger } from '../../logger/index.js';
 
@@ -32,6 +33,7 @@ declare global {
     interface Request {
       user?: AuthenticatedCustomer;
       admin?: AuthenticatedAdmin;
+      adminSessionJti?: string;
     }
   }
 }
@@ -178,6 +180,19 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
   }
 
   try {
+    const isPassiveRequest = req.headers['x-admin-passive'] === '1';
+    const sessionCheck = await validateAdminSessionActivity(payload, { touch: !isPassiveRequest });
+    if (!sessionCheck.ok) {
+      res.status(401).json({
+        error: {
+          code: sessionCheck.code,
+          message: sessionCheck.message,
+          requestId,
+        },
+      });
+      return;
+    }
+    req.adminSessionJti = payload.jti;
 
     // CSRF verification on state-changing requests
     const stateChangingMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];

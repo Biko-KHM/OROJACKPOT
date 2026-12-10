@@ -12,6 +12,7 @@ import {
   TelegramAuthError,
 } from './service.js';
 import { authenticateCustomer, authenticateAdmin } from './middleware.js';
+import { revokeAdminSession } from './session.js';
 import { hashPassword, verifyPassword } from './crypto.js';
 import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
@@ -167,7 +168,8 @@ adminAuthRouter.post('/totp', async (req: Request, res: Response) => {
 });
 
 // 5. POST /admin/auth/logout
-adminAuthRouter.post('/logout', authenticateAdmin, (_req: Request, res: Response) => {
+adminAuthRouter.post('/logout', authenticateAdmin, async (req: Request, res: Response) => {
+  await revokeAdminSession(req.adminSessionJti);
   res.clearCookie('admin_session', {
     httpOnly: true,
     secure: config.NODE_ENV === 'production',
