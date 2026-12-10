@@ -3,6 +3,7 @@ import { Ticket, History, User as UserIcon, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext.js';
 import { useAuth } from '../context/AuthContext.js';
 import { triggerHaptic } from '../utils/haptics.js';
+import { LanguageSwitcher } from './LanguageSwitcher.js';
 
 interface HeaderProps {
   currentTab: 'campaigns' | 'history' | 'my-tickets';
@@ -14,17 +15,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
   const { language, setLanguage, t } = useLanguage();
   const { user } = useAuth();
 
-  const handleSelectLanguage = (lang: 'en' | 'om' | 'am') => {
-    triggerHaptic('selection');
-    setLanguage(lang);
-  };
-
   const handleTabClick = (tab: 'campaigns' | 'history') => {
     triggerHaptic('light');
     onSelectTab(tab);
   };
 
   const displayName = user?.firstName || user?.username || 'Player';
+  const rawTitle = t('appTitle').trim();
+  const titleMatch = rawTitle.match(/^(.*)\s+(Equb|Ekub)$/i);
+  const primaryTitle = titleMatch ? titleMatch[1] : rawTitle;
+  const secondaryTitle = titleMatch ? titleMatch[2] : null;
 
   return (
     <header className="sticky top-0 z-40 bg-[#080b10]/95 backdrop-blur-xl border-b border-[#1a2230] shadow-xl pt-safe select-none">
@@ -46,61 +46,21 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
             />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base md:text-lg font-black tracking-tight text-white flex items-center gap-1 sm:gap-1.5 leading-none font-display">
-              <span className="truncate">{t('appTitle')}</span>
-              <span className="text-[9px] sm:text-[10px] px-1 py-0.2 sm:px-1.5 sm:py-0.5 rounded-full bg-[#0c251b] text-fulus-green font-black border border-[#123c2a] shrink-0">
-                ETB
+            <h1 className="text-sm sm:text-base md:text-lg font-black tracking-tight text-white leading-[1.12] font-display flex flex-col items-start">
+              <span className="truncate max-w-full">{primaryTitle}</span>
+              <span className="inline-flex items-center gap-1.5 mt-0.5">
+                {secondaryTitle && <span>{secondaryTitle}</span>}
+                <span className="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-full bg-[#0c251b] text-fulus-green font-black border border-[#123c2a] shrink-0 leading-none">
+                  ETB
+                </span>
               </span>
             </h1>
-            <p className="text-[10px] sm:text-xs text-fulus-muted font-medium items-center gap-1 mt-0.5 hidden xs:flex">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00d26a] animate-ping inline-block" />
-              <span className="truncate max-w-[120px] sm:max-w-none">{t('appMotto')}</span>
-            </p>
           </div>
         </div>
 
-        {/* Right side: Minimized trilingual switcher + User badge + Operator shortcut */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* Minimized segmented language selector */}
-          <div
-            className="flex items-center rounded-lg bg-[#0e131b] border border-[#1a2230] p-0.5 shadow-xs text-[10px] sm:text-xs font-bold"
-            role="group"
-            aria-label="Language Selector"
-          >
-            <button
-              onClick={() => handleSelectLanguage('en')}
-              className={`px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-[5px] transition-all ${
-                language === 'en'
-                  ? 'bg-fulus-green text-white font-black shadow-xs'
-                  : 'text-fulus-muted hover:text-white hover:bg-[#131923]'
-              }`}
-              aria-label="Select English"
-            >
-              EN
-            </button>
-            <button
-              onClick={() => handleSelectLanguage('om')}
-              className={`px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-[5px] transition-all ${
-                language === 'om'
-                  ? 'bg-fulus-green text-white font-black shadow-xs'
-                  : 'text-fulus-muted hover:text-white hover:bg-[#131923]'
-              }`}
-              aria-label="Select Afaan Oromoo"
-            >
-              AO
-            </button>
-            <button
-              onClick={() => handleSelectLanguage('am')}
-              className={`px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-[5px] transition-all ${
-                language === 'am'
-                  ? 'bg-fulus-green text-white font-black shadow-xs'
-                  : 'text-fulus-muted hover:text-white hover:bg-[#131923]'
-              }`}
-              aria-label="Select Amharic"
-            >
-              አማ
-            </button>
-          </div>
+        {/* Right side: Interactive flag-pill language switcher + User badge + Operator shortcut */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <LanguageSwitcher language={language} onChangeLanguage={setLanguage} />
 
           {/* User badge */}
           <div className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-[#0e131b] border border-[#1a2230] text-[11px] sm:text-xs text-slate-300">
