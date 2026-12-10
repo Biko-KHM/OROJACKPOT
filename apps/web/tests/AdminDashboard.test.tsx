@@ -1094,9 +1094,10 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('0912345678')).toBeInTheDocument();
     });
     expect(screen.queryByText(/Active Claim \/ Reservation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Hold \/ Expiry Time/i)).not.toBeInTheDocument();
     expect(screen.queryByText('RES-MANUAL-123456')).not.toBeInTheDocument();
     const columnHeaders = screen.getAllByRole('columnheader').map((header) => header.textContent?.trim());
-    expect(columnHeaders).toEqual(['Number', 'Status', 'Customer', 'Hold / Expiry Time', 'Action']);
+    expect(columnHeaders).toEqual(['Number', 'Status', 'Customer', 'Action']);
   });
 
   it('12. CampaignsView card hides Campaign Slug / mini app link path while keeping Ticket Range, Hold Timeout, and action groups structured', async () => {

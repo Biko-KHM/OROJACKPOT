@@ -492,20 +492,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       ) : (
         <>
           <div className="overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-xl shadow-black/20 custom-scrollbar">
-            <table className="w-full min-w-[760px] table-fixed text-left text-xs border-collapse">
+            <table className="w-full min-w-[640px] table-fixed text-left text-xs border-collapse">
               <colgroup>
-                <col className="w-[12%]" />
-                <col className="w-[23%]" />
-                <col className="w-[32%]" />
-                <col className="w-[17%]" />
-                <col className="w-[16%]" />
+                <col className="w-[14%]" />
+                <col className="w-[28%]" />
+                <col className="w-[40%]" />
+                <col className="w-[18%]" />
               </colgroup>
               <thead>
                 <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-slate-400 font-bold uppercase tracking-wider text-[10px] divide-x divide-[#1a2230]/50">
                   <th className="py-3 px-3.5 whitespace-nowrap">Number</th>
                   <th className="py-3 px-3.5 whitespace-nowrap">Status</th>
                   <th className="py-3 px-3.5 whitespace-nowrap">Customer</th>
-                  <th className="py-3 px-3.5 whitespace-nowrap">Hold / Expiry Time</th>
                   <th className="py-3 px-3.5 whitespace-nowrap text-right">Action</th>
                 </tr>
               </thead>
@@ -549,15 +547,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <span className="text-slate-600 font-mono">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3.5 align-middle text-slate-400 text-[11px] whitespace-nowrap">
-                      {item.activeClaim?.heldUntil ? (
-                        <span className="text-amber-400 font-mono tabular-nums">
-                          {new Date(item.activeClaim.heldUntil).toLocaleTimeString()}
-                        </span>
                       ) : (
                         <span className="text-slate-600 font-mono">—</span>
                       )}
