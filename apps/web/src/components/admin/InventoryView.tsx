@@ -29,11 +29,13 @@ import { ReviewerBadge } from './ReviewerBadge.js';
 interface InventoryViewProps {
   initialLotteryId?: string;
   initialLotteryTitle?: string;
+  isActive?: boolean;
 }
 
 export const InventoryView: React.FC<InventoryViewProps> = ({
   initialLotteryId,
   initialLotteryTitle: _initialLotteryTitle,
+  isActive = true,
 }) => {
   const cachedCampaigns = peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [];
   const defaultLotteryId = initialLotteryId || cachedCampaigns[0]?.id || '';
@@ -123,10 +125,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   }, [selectedLotteryId]);
 
   useEffect(() => {
-    if (selectedLotteryId) {
+    if (isActive && selectedLotteryId) {
       void fetchInventory(false);
     }
-  }, [selectedLotteryId, fetchInventory]);
+  }, [isActive, selectedLotteryId, fetchInventory]);
 
   useRealtimeAdminSync(['inventory'], () => {
     if (selectedLotteryId) {
@@ -538,11 +540,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             )}
                           </div>
                           {item.status === 'RESERVED' && item.activeClaim.approvedBy && (
-                            <div className="pt-0.5">
+                            <div className="pt-1">
                               <ReviewerBadge
                                 reviewer={item.activeClaim.approvedBy}
                                 prefix="Approved by"
-                                compact
                               />
                             </div>
                           )}

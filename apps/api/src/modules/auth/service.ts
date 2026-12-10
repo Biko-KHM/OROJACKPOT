@@ -189,8 +189,12 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
 
   const configuredTgId = process.env.INITIAL_SUPERADMIN_TG_ID || process.env.SUPERADMIN_TELEGRAM_ID;
   const isSuperAdmin = Boolean(configuredTgId && BigInt(configuredTgId) === verified.telegramUserId);
+  const preserveStaffProfile = Boolean(
+    existingUser &&
+      (existingUser.role === UserRole.ADMIN || existingUser.role === UserRole.SUPERADMIN),
+  );
 
-  // Upsert user profile
+  // Upsert user profile (preserve official First/Last Name configured for ADMIN/SUPERADMIN reviewers)
   const user = await prisma.user.upsert({
     where: { telegramUserId: verified.telegramUserId },
     create: {
@@ -201,9 +205,15 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
       role: isSuperAdmin ? UserRole.SUPERADMIN : UserRole.CUSTOMER,
     },
     update: {
-      username: verified.username,
-      firstName: verified.firstName,
-      lastName: verified.lastName,
+      username: verified.username ?? (preserveStaffProfile ? existingUser?.username : null),
+      firstName:
+        preserveStaffProfile && existingUser?.firstName?.trim()
+          ? existingUser.firstName
+          : verified.firstName,
+      lastName:
+        preserveStaffProfile && existingUser?.lastName?.trim()
+          ? existingUser.lastName
+          : verified.lastName,
       role: isSuperAdmin ? UserRole.SUPERADMIN : undefined,
     },
     include: { adminCredential: true },

@@ -138,6 +138,8 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
       id: 'new-sa-1',
       telegramUserId: 6488956493n,
       username: 'lami_tg',
+      firstName: 'Lami',
+      lastName: 'Getch',
       role: UserRole.SUPERADMIN,
       adminCredential: { email: 'laml@gmail.com' },
     });
@@ -155,6 +157,8 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
     expect(json).toMatchObject({
       id: 'new-sa-1',
       email: 'laml@gmail.com',
+      firstName: 'Lami',
+      lastName: 'Getch',
       telegramUserId: '6488956493',
       role: 'SUPERADMIN',
       mustChangePassword: true,
@@ -167,6 +171,8 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
       id: 'new-sa-username',
       telegramUserId: data.telegramUserId,
       username: data.username,
+      firstName: data.firstName,
+      lastName: data.lastName,
       role: data.role,
       adminCredential: { email: 'op@orojackpot.com' },
     }));
@@ -176,44 +182,77 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
       email: 'op@orojackpot.com',
       password: 'Password123',
       role: 'ADMIN',
+      firstName: 'Lami',
+      lastName: 'Operator',
     });
 
     expect(status).toBe(201);
     expect(json.username).toBe('lami_operator');
+    expect(json.firstName).toBe('Lami');
+    expect(json.lastName).toBe('Operator');
     expect(BigInt(json.telegramUserId) >= 990000000000000n).toBe(true);
   });
 
-  it('elevates an existing customer matched case-insensitively by @username', async () => {
+  it('elevates an existing customer matched case-insensitively by @username and applies mandatory first/last name', async () => {
     mocks.userFindFirst.mockResolvedValue({
       id: 'existing-cust-1',
       telegramUserId: 777666555n,
       username: 'AbebeOp',
-      firstName: 'Abebe',
-      lastName: 'K',
+      firstName: 'M',
+      lastName: '',
       adminCredential: null,
     });
-    mocks.userUpdate.mockResolvedValue({
+    mocks.userUpdate.mockImplementation(async ({ data }: any) => ({
       id: 'existing-cust-1',
       telegramUserId: 777666555n,
-      username: 'abebeop',
+      username: data.username,
+      firstName: data.firstName,
+      lastName: data.lastName,
       role: UserRole.SUPERADMIN,
-    });
+    }));
 
     const { status, json } = await postJson({
       telegramIdentifier: '@abebeop',
       email: 'abebe@orojackpot.com',
       password: 'Password123',
       role: 'SUPERADMIN',
+      firstName: 'Abebe',
+      lastName: 'Kebede',
     });
 
     expect(status).toBe(201);
     expect(json).toMatchObject({
       id: 'existing-cust-1',
       telegramUserId: '777666555',
+      firstName: 'Abebe',
+      lastName: 'Kebede',
       role: 'SUPERADMIN',
     });
     expect(mocks.adminCredCreate).toHaveBeenCalledTimes(1);
     expect(mocks.cacheDel).toHaveBeenCalledWith('user:profile:existing-cust-1');
+  });
+
+  it('rejects missing or whitespace-only firstName or lastName with 400 VALIDATION_ERROR', async () => {
+    const missingBoth = await postJson({
+      telegramIdentifier: '@op_noname',
+      email: 'noname@orojackpot.com',
+      password: 'Password123',
+      role: 'ADMIN',
+    });
+    expect(missingBoth.status).toBe(400);
+    expect(missingBoth.json.error.code).toBe('VALIDATION_ERROR');
+    expect(missingBoth.json.error.message).toMatch(/First name and last name are required/i);
+
+    const blankLastName = await postJson({
+      telegramIdentifier: '@op_noname',
+      email: 'noname@orojackpot.com',
+      password: 'Password123',
+      role: 'SUPERADMIN',
+      firstName: 'Dawit',
+      lastName: '   ',
+    });
+    expect(blankLastName.status).toBe(400);
+    expect(blankLastName.json.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('rejects malformed Telegram identifiers with 400 VALIDATION_ERROR', async () => {
@@ -222,6 +261,8 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
       email: 'bad@orojackpot.com',
       password: 'Password123',
       role: 'ADMIN',
+      firstName: 'Invalid',
+      lastName: 'User',
     });
 
     expect(status).toBe(400);

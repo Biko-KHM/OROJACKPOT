@@ -1194,13 +1194,6 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
     return;
   }
 
-  if (String(password).length < 8) {
-    res.status(400).json({
-      error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 8 characters long', requestId },
-    });
-    return;
-  }
-
   // Allowed roles for administrative creation: ADMIN and SUPERADMIN
   const allowedRoles = [UserRole.ADMIN, UserRole.SUPERADMIN, 'ADMIN', 'SUPERADMIN'];
   if (!allowedRoles.includes(role)) {
@@ -1210,6 +1203,26 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
         message: 'Invalid role. Only ADMIN or SUPERADMIN accounts can be created.',
         requestId,
       },
+    });
+    return;
+  }
+
+  const trimmedFirstName = typeof firstName === 'string' ? firstName.trim() : '';
+  const trimmedLastName = typeof lastName === 'string' ? lastName.trim() : '';
+  if (!trimmedFirstName || !trimmedLastName) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'First name and last name are required',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  if (String(password).length < 8) {
+    res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 8 characters long', requestId },
     });
     return;
   }
@@ -1325,8 +1338,8 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
         where: { id: existingUserMatch.id },
         data: {
           role: targetRole,
-          firstName: firstName || existingUserMatch.firstName,
-          lastName: lastName || existingUserMatch.lastName,
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
           username: cleanUsername || existingUserMatch.username,
         },
         include: { adminCredential: true },
@@ -1336,8 +1349,8 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
         data: {
           telegramUserId: targetTgId,
           username: cleanUsername || normalizedEmail.split('@')[0],
-          firstName: firstName || (targetRole === UserRole.SUPERADMIN ? 'Superadmin' : 'Admin'),
-          lastName: lastName || '',
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
           role: targetRole,
           adminCredential: {
             create: {
@@ -1360,6 +1373,8 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
         entityId: userRecord.id,
         details: {
           email: normalizedEmail,
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
           telegramUserId: targetTgId.toString(),
           username: userRecord.username,
           role: targetRole,
@@ -1378,6 +1393,8 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
   res.status(201).json({
     id: createdUser.id,
     email: normalizedEmail,
+    firstName: createdUser.firstName || trimmedFirstName,
+    lastName: createdUser.lastName || trimmedLastName,
     telegramUserId: targetTgId.toString(),
     username: createdUser.username || undefined,
     role: createdUser.role,
@@ -1769,7 +1786,15 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
               reviewedAt: true,
               user: { select: { username: true, firstName: true, telegramUserId: true } },
               paymentSubmissions: {
-                select: { paymentReference: true },
+                select: {
+                  paymentReference: true,
+                  reviews: {
+                    where: { decision: 'APPROVED' },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                    select: { reviewerId: true, createdAt: true },
+                  },
+                },
                 orderBy: { createdAt: 'desc' },
                 take: 1,
               },
@@ -1783,16 +1808,30 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
     take: limit,
   });
 
+  const resolveInventoryReviewerId = (
+    reservation?: {
+      reviewedBy?: string | null;
+      paymentSubmissions?: Array<{ reviews?: Array<{ reviewerId?: string | null }> }>;
+    } | null,
+  ) =>
+    reservation?.reviewedBy ||
+    reservation?.paymentSubmissions?.[0]?.reviews?.[0]?.reviewerId ||
+    null;
+
   const inventoryReviewerMap = await batchLoadReviewersById(
-    numbers.map((n) => n.claims[0]?.reservation?.reviewedBy),
+    numbers.map((n) => resolveInventoryReviewerId(n.claims[0]?.reservation)),
   );
 
   const serialized = numbers.map((n) => {
     const activeClaim = n.claims[0];
-    const payRef = activeClaim?.reservation.paymentSubmissions?.[0]?.paymentReference || '';
+    const latestSubmission = activeClaim?.reservation.paymentSubmissions?.[0];
+    const payRef = latestSubmission?.paymentReference || '';
     const phoneMatch = payRef.match(/Phone:\s*([^•]+)/i);
-    const approver = activeClaim?.reservation.reviewedBy
-      ? inventoryReviewerMap.get(activeClaim.reservation.reviewedBy) ?? null
+    const resolvedReviewerId = resolveInventoryReviewerId(activeClaim?.reservation);
+    const resolvedReviewedAt =
+      activeClaim?.reservation.reviewedAt || latestSubmission?.reviews?.[0]?.createdAt || null;
+    const approver = resolvedReviewerId
+      ? inventoryReviewerMap.get(resolvedReviewerId) ?? null
       : null;
     return {
       id: n.id,
@@ -1807,14 +1846,12 @@ adminReviewRouter.get('/lotteries/:id/inventory', async (req: Request, res: Resp
           customerPhone: phoneMatch?.[1]?.trim() || null,
           customerTelegramId: activeClaim.reservation.user.telegramUserId.toString(),
           heldUntil: activeClaim.expiresAt ? activeClaim.expiresAt.toISOString() : null,
-          reviewedAt: activeClaim.reservation.reviewedAt
-            ? activeClaim.reservation.reviewedAt.toISOString()
-            : null,
+          reviewedAt: resolvedReviewedAt ? new Date(resolvedReviewedAt).toISOString() : null,
           approvedBy: approver
             ? {
                 ...approver,
-                reviewedAt: activeClaim.reservation.reviewedAt
-                  ? activeClaim.reservation.reviewedAt.toISOString()
+                reviewedAt: resolvedReviewedAt
+                  ? new Date(resolvedReviewedAt).toISOString()
                   : undefined,
               }
             : null,

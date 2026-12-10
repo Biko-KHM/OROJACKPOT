@@ -724,6 +724,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // Mobile bottom navigation bar MUST be rendered
     const mobileNav = screen.getByRole('navigation', { name: /Admin Mobile Navigation/i });
     expect(mobileNav).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Collapse sidebar|Expand sidebar/i })).not.toBeInTheDocument();
 
     // Verify quick action buttons exist on mobile header with informative labels (only App + Logout)
     const customerViewBtn = screen.getByRole('button', { name: /Customer View/i });
@@ -742,6 +743,68 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // Reset window width back to desktop
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     window.dispatchEvent(new Event('resize'));
+  });
+
+  it('6c. Desktop Viewport: collapses desktop sidebar into icon-only rail when toggle clicked and restores labels on expand', async () => {
+    window.localStorage.removeItem('admin_sidebar_collapsed');
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+    window.dispatchEvent(new Event('resize'));
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/overview')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => mockOverview,
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaignDraft],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => [] } as Response);
+    });
+
+    try {
+      render(
+        <AdminDashboard
+          admin={mockSuperadmin}
+          onLogout={vi.fn()}
+          onSwitchToMiniApp={vi.fn()}
+        />,
+      );
+
+      const desktopSidebar = await screen.findByRole('navigation', { name: /Admin Desktop Sidebar/i });
+      expect(desktopSidebar).toHaveAttribute('data-collapsed', 'false');
+      expect(desktopSidebar).toHaveTextContent('Campaigns');
+      expect(desktopSidebar).toHaveTextContent('Customer View');
+
+      // Click Collapse sidebar icon button
+      const collapseBtn = screen.getByRole('button', { name: /Collapse sidebar/i });
+      fireEvent.click(collapseBtn);
+
+      expect(desktopSidebar).toHaveAttribute('data-collapsed', 'true');
+      expect(desktopSidebar.className).toContain('w-[68px]');
+      // Text labels are hidden in icon-only rail, while icon buttons keep accessible labels & work cleanly
+      expect(desktopSidebar).not.toHaveTextContent('Customer View');
+      expect(desktopSidebar).not.toHaveTextContent('Settings');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Campaigns$/i }));
+      expect(await screen.findByText('Campaign Manager')).toBeInTheDocument();
+
+      // Click Expand sidebar to restore full labels
+      const expandBtn = screen.getByRole('button', { name: /Expand sidebar/i });
+      fireEvent.click(expandBtn);
+      expect(desktopSidebar).toHaveAttribute('data-collapsed', 'false');
+      expect(desktopSidebar).toHaveTextContent('Campaigns');
+      expect(desktopSidebar).toHaveTextContent('Customer View');
+    } finally {
+      window.localStorage.removeItem('admin_sidebar_collapsed');
+    }
   });
 
   it('7. SettingsView Add Admin Modal provides role selection for both ADMIN and SUPERADMIN', async () => {
@@ -787,6 +850,25 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('Full Platform & Settings Control')).toBeInTheDocument();
       expect(screen.getByText('SUPERADMIN')).toBeInTheDocument();
     });
+
+    // First Name & Last Name must be mandatory before calling POST /admin/users
+    const firstNameInput = screen.getByPlaceholderText('e.g. Dawit') as HTMLInputElement;
+    const lastNameInput = screen.getByPlaceholderText('e.g. Bekele') as HTMLInputElement;
+    expect(firstNameInput).toBeRequired();
+    expect(lastNameInput).toBeRequired();
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. 6488956493 or @username'), {
+      target: { value: '6488956493' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('operator@lottery.et'), {
+      target: { value: 'dawit@lottery.et' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('At least 8 characters'), {
+      target: { value: 'Secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Create Staff Account/i }));
+
+    expect(await screen.findByText(/Please enter both First Name and Last Name\./i)).toBeInTheDocument();
   });
 
   it('8. ForceChangePassword renders mandatory update screen, enforces password validation, and calls change-password API', async () => {
@@ -1030,6 +1112,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
                     customerPhone: '0912345678',
                     customerTelegramId: '99123456789',
                     heldUntil: null,
+                    approvedBy: {
+                      id: 'sa-dawit',
+                      displayName: 'Dawit Bekele',
+                      username: 'dawit_sa',
+                      email: 'dawit@lottery.et',
+                      role: 'SUPERADMIN',
+                    },
                   }
                   : null,
             },
@@ -1087,11 +1176,12 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       });
     });
 
-    // Inventory updates to RESERVED / SOLD showing customer name & phone without Active Claim / Reservation column
+    // Inventory updates to RESERVED / SOLD showing customer name, phone & approver badge without removed columns
     await waitFor(() => {
       expect(screen.getByText('RESERVED / SOLD')).toBeInTheDocument();
       expect(screen.getByText('Abebe Kebede')).toBeInTheDocument();
       expect(screen.getByText('0912345678')).toBeInTheDocument();
+      expect(screen.getByText('Dawit Bekele')).toBeInTheDocument();
     });
     expect(screen.queryByText(/Active Claim \/ Reservation/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Hold \/ Expiry Time/i)).not.toBeInTheDocument();

@@ -265,6 +265,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
     const identifier = newTelegramId.trim();
     const emailTrimmed = newEmail.trim();
+    const trimmedFirstName = newFirstName.trim();
+    const trimmedLastName = newLastName.trim();
     setCreateUserError(null);
 
     if (!identifier) {
@@ -282,6 +284,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
       setCreateUserError(
         'Enter either a numerical Telegram ID (e.g. 6488956493) or a valid Telegram @username (3-32 letters, numbers, or underscores).',
       );
+      return;
+    }
+
+    if (!trimmedFirstName || !trimmedLastName) {
+      setCreateUserError('Please enter both First Name and Last Name.');
       return;
     }
 
@@ -303,8 +310,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         email: emailTrimmed,
         password: newPassword,
         role: newRole,
-        firstName: newFirstName.trim() || undefined,
-        lastName: newLastName.trim() || undefined,
+        firstName: trimmedFirstName,
+        lastName: trimmedLastName,
       });
 
       const optimisticMember: AdminTeamMember = {
@@ -315,8 +322,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         heldRole: null,
         telegramUserId: res.telegramUserId || (isNumericId ? identifier : null),
         username: res.username || (isNumericId ? emailTrimmed.split('@')[0] : cleanedUsername),
-        firstName: newFirstName.trim() || (newRole === 'SUPERADMIN' ? 'Superadmin' : 'Admin'),
-        lastName: newLastName.trim() || '',
+        firstName: res.firstName || trimmedFirstName,
+        lastName: res.lastName || trimmedLastName,
         isBlocked: false,
         email: res.email,
         lockedUntil: null,
@@ -1719,21 +1726,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">First Name</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    First Name <span className="text-rose-400">*</span>
+                  </label>
                   <input
                     type="text"
+                    required
                     value={newFirstName}
-                    onChange={(e) => setNewFirstName(e.target.value)}
+                    onChange={(e) => {
+                      setNewFirstName(e.target.value);
+                      if (createUserError) setCreateUserError(null);
+                    }}
                     placeholder="e.g. Dawit"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">Last Name</label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                    Last Name <span className="text-rose-400">*</span>
+                  </label>
                   <input
                     type="text"
+                    required
                     value={newLastName}
-                    onChange={(e) => setNewLastName(e.target.value)}
+                    onChange={(e) => {
+                      setNewLastName(e.target.value);
+                      if (createUserError) setCreateUserError(null);
+                    }}
                     placeholder="e.g. Bekele"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
                   />

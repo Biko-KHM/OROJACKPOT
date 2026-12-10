@@ -246,6 +246,41 @@ describe('Admin-Only Payment Approver Accountability', () => {
       displayName: 'Mekdes Alemu',
       role: 'SUPERADMIN',
     });
+
+    // Also verifies review fallback when reservation.reviewedBy is absent on an approved ticket
+    mocks.lotteryNumberFindMany.mockResolvedValue([
+      {
+        id: 'num-45',
+        numberValue: 45,
+        status: 'RESERVED',
+        claims: [
+          {
+            expiresAt: null,
+            reservation: {
+              publicReference: 'RES-8823',
+              status: 'CONFIRMED',
+              reviewedBy: null,
+              reviewedAt: null,
+              user: { username: 'player3', firstName: 'Chaltu', telegramUserId: 654322n },
+              paymentSubmissions: [
+                {
+                  paymentReference: 'Phone: 0911223355',
+                  reviews: [{ reviewerId: 'sa-3', createdAt: new Date('2026-12-09T11:08:00.000Z') }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ]);
+
+    const invFallbackResp = await getJson('/admin/lotteries/lot-1/inventory');
+    expect(invFallbackResp.status).toBe(200);
+    expect(invFallbackResp.json[0].activeClaim.approvedBy).toMatchObject({
+      id: 'sa-3',
+      displayName: 'Mekdes Alemu',
+      role: 'SUPERADMIN',
+    });
   });
 
   it('includes recentApprovedPayments with approver attribution and fallback in GET /admin/overview', async () => {

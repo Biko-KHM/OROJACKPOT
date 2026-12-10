@@ -453,12 +453,14 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Operators/i }));
     fireEvent.click(await screen.findByText(/Add Admin \/ Operator/i));
 
-    // Toggle to @Username mode and test inline error inside modal
+    // Toggle to @Username mode, fill mandatory First/Last Name, and test inline error inside modal
     fireEvent.click(screen.getByRole('button', { name: '@Username' }));
     const idInput = screen.getByPlaceholderText('e.g. @lami_operator');
     fireEvent.change(idInput, { target: { value: '@taken_user' } });
     fireEvent.change(screen.getByPlaceholderText('operator@lottery.et'), { target: { value: 'lami@test.com' } });
     fireEvent.change(screen.getByPlaceholderText('At least 8 characters'), { target: { value: 'llllllll' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Dawit'), { target: { value: 'Lami' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Bekele'), { target: { value: 'Getch' } });
     fireEvent.click(screen.getByRole('button', { name: /Create Staff Account/i }));
 
     await waitFor(() => {
@@ -480,6 +482,8 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
       json: async () => ({
         id: 'new-op-1',
         email: 'lami@test.com',
+        firstName: 'Lami',
+        lastName: 'Getch',
         telegramUserId: '990000000000123',
         username: 'lami_fresh',
         role: 'ADMIN',

@@ -567,6 +567,8 @@ describe('Step 7: Admin Review Module', () => {
         email: operatorEmail,
         password: initialTempPassword,
         role: 'ADMIN',
+        firstName: 'Flow',
+        lastName: 'Operator',
       });
 
     expect(createRes.status).toBe(201);

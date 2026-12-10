@@ -11,6 +11,7 @@ import {
   Search,
   Smartphone,
   AlertTriangle,
+  PanelLeft,
 } from 'lucide-react';
 import { AdminUser } from '../../types/index.js';
 import {
@@ -176,6 +177,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Dynamic desktop check: sidebar is rendered exclusively on desktop PC viewports (>= 1024px)
   const isDesktop = useIsDesktop();
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('admin_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebar = () => {
+    triggerHaptic('light');
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('admin_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors on privacy-restricted WebViews
+      }
+      return next;
+    });
+  };
 
   // Shared overview query kept live by Socket.IO admin room events (eliminates blind 45s polling and 6-call startup stampede)
   const { data: overviewData } = useAppQuery({
@@ -274,55 +296,128 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     <div className="h-screen w-full bg-[#080b10] text-slate-100 flex p-0 lg:p-3.5 lg:gap-3 overflow-hidden font-sans selection:bg-[#00d26a]/30">
       {/* -------------------------------------------------------------------------- */}
       {/* Desktop Sidebar: ONLY shown when user logs into website through desktop/PC */}
+      {/* Supports collapsing into a clean icon-only rail matching desktop layout     */}
       {/* -------------------------------------------------------------------------- */}
       {isDesktop && (
         <aside
           role="navigation"
           aria-label="Admin Desktop Sidebar"
-          className="hidden lg:flex w-60 xl:w-64 bg-[#0e131b] border border-[#1a2230] rounded-3xl flex-col justify-between p-3 sm:p-3.5 shadow-2xl backdrop-blur-xl shrink-0"
+          data-collapsed={isSidebarCollapsed ? 'true' : 'false'}
+          className={`hidden lg:flex bg-[#0e131b] border border-[#1a2230] flex-col justify-between shadow-2xl backdrop-blur-xl shrink-0 transition-all duration-200 ease-out ${
+            isSidebarCollapsed
+              ? 'w-[68px] rounded-2xl py-3 px-2 items-center'
+              : 'w-60 xl:w-64 rounded-3xl p-3 sm:p-3.5'
+          }`}
         >
           {/* Top: Logo & Brand */}
-          <div className="flex flex-col min-h-0">
-            <div className="flex items-center justify-between px-1.5 pt-0.5 pb-2">
-              <div className="flex items-center gap-2.5">
+          <div className="flex flex-col min-h-0 w-full">
+            <div
+              className={`flex items-center pb-2.5 ${
+                isSidebarCollapsed
+                  ? 'justify-center pt-0.5'
+                  : 'justify-between px-1.5 pt-0.5'
+              }`}
+            >
+              <div
+                className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-2.5'}`}
+                title={isSidebarCollapsed ? 'Abera Hailu House Equb Portal' : undefined}
+              >
                 {/* Luxury Logo Badge */}
-                <div className="relative w-9 h-9 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/50 via-amber-400/30 to-[#00d26a]/40 shadow-md shadow-[#00d26a]/15 shrink-0">
-                  <img src="/logoah-128.png" alt="Abera Hailu House Equb" width={36} height={36} className="w-full h-full object-cover rounded-[12px]" />
+                <div
+                  className={`relative rounded-2xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/50 via-amber-400/30 to-[#00d26a]/40 shadow-md shadow-[#00d26a]/15 shrink-0 ${
+                    isSidebarCollapsed ? 'w-10 h-10' : 'w-9 h-9'
+                  }`}
+                >
+                  <img
+                    src="/logoah-128.png"
+                    alt="Abera Hailu House Equb"
+                    width={isSidebarCollapsed ? 40 : 36}
+                    height={isSidebarCollapsed ? 40 : 36}
+                    className="w-full h-full object-cover rounded-[12px]"
+                  />
                 </div>
 
-                <div className="min-w-0">
-                  <h1 className="text-[11.5px] font-extrabold font-display tracking-tight text-white flex items-center gap-1.5 leading-tight">
-                    <span className="truncate">Abera Hailu House Equb</span>
-                    <span className="text-[9.5px] px-1.5 py-0.5 rounded-md bg-[#0c251b] text-[#00d26a] font-bold border border-[#123c2a] shrink-0">
-                      Portal
-                    </span>
-                  </h1>
-                  <p className="text-[9.5px] text-[#00d26a] font-semibold tracking-wide uppercase mt-0.5 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#00d26a] animate-pulse" />
-                    <span>{admin.role === 'SUPERADMIN' ? 'Superadmin' : 'Coordinator'}</span>
-                  </p>
-                </div>
+                {!isSidebarCollapsed && (
+                  <div className="min-w-0">
+                    <h1 className="text-[11.5px] font-extrabold font-display tracking-tight text-white flex items-center gap-1.5 leading-tight">
+                      <span className="truncate">Abera Hailu House Equb</span>
+                      <span className="text-[9.5px] px-1.5 py-0.5 rounded-md bg-[#0c251b] text-[#00d26a] font-bold border border-[#123c2a] shrink-0">
+                        Portal
+                      </span>
+                    </h1>
+                    <p className="text-[9.5px] text-[#00d26a] font-semibold tracking-wide uppercase mt-0.5 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#00d26a] animate-pulse" />
+                      <span>{admin.role === 'SUPERADMIN' ? 'Superadmin' : 'Coordinator'}</span>
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Divider line under brand */}
-            <div className="h-px bg-[#1a2230] mx-1 mb-2" />
+            <div className={`h-px bg-[#1a2230] mb-2.5 ${isSidebarCollapsed ? 'mx-1.5' : 'mx-1'}`} />
 
             {/* Navigation Items */}
-            <nav className="space-y-0.5 xl:space-y-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <nav
+              className={`overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                isSidebarCollapsed ? 'space-y-1.5 flex flex-col items-center' : 'space-y-0.5 xl:space-y-1'
+              }`}
+            >
               {filteredNavItems.length === 0 ? (
-                <div className="py-4 px-2 text-center text-xs text-[#64748b]">
-                  No matching views
-                </div>
+                !isSidebarCollapsed && (
+                  <div className="py-4 px-2 text-center text-xs text-[#64748b]">
+                    No matching views
+                  </div>
+                )
               ) : (
                 filteredNavItems.map(({ id, label, icon: Icon, badge }) => {
                   const isActive = activeTab === id;
+                  if (isSidebarCollapsed) {
+                    return (
+                      <button
+                        key={`desktop-${id}`}
+                        type="button"
+                        onClick={() => handleSelectTab(id)}
+                        onMouseEnter={() => handlePrefetchTab(id)}
+                        onFocus={() => handlePrefetchTab(id)}
+                        aria-label={label}
+                        aria-current={isActive ? 'page' : undefined}
+                        title={badge ? `${label} (${badge})` : label}
+                        className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all group active:scale-95 ${
+                          isActive
+                            ? 'bg-[#00d26a] text-white shadow-md shadow-[#00d26a]/20'
+                            : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'
+                        }`}
+                      >
+                        <Icon
+                          className={`w-[18px] h-[18px] shrink-0 transition-colors ${
+                            isActive ? 'text-white' : 'text-[#94a3b8] group-hover:text-white'
+                          }`}
+                        />
+                        {badge && id === 'reviews' && (
+                          <span
+                            className={`absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[8.5px] font-black flex items-center justify-center leading-none border ${
+                              isActive
+                                ? 'bg-black/80 text-white border-white/40'
+                                : 'bg-amber-500 text-black border-[#0e131b]'
+                            }`}
+                          >
+                            {badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  }
+
                   return (
                     <button
                       key={`desktop-${id}`}
+                      type="button"
                       onClick={() => handleSelectTab(id)}
                       onMouseEnter={() => handlePrefetchTab(id)}
                       onFocus={() => handlePrefetchTab(id)}
+                      aria-label={label}
+                      aria-current={isActive ? 'page' : undefined}
                       className={`w-full flex items-center justify-between px-3 py-1.5 xl:py-2 rounded-xl font-semibold text-xs transition-all text-left group ${isActive
                         ? 'bg-[#00d26a] text-white font-bold shadow-md shadow-[#00d26a]/20'
                         : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'
@@ -362,29 +457,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* Bottom Section: Customer View & Logout Button */}
-          <div className="pt-2.5 border-t border-[#1a2230] space-y-1.5 px-1 mt-2">
+          <div
+            className={`pt-2.5 border-t border-[#1a2230] space-y-1.5 mt-2 w-full ${
+              isSidebarCollapsed ? 'flex flex-col items-center px-0' : 'px-1'
+            }`}
+          >
             {/* Quick link to Customer Mini App */}
-            <button
-              onClick={onSwitchToMiniApp}
-              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white text-[11px] font-medium transition-all border border-[#1a2230]"
-              title="Open Customer Mini App View"
-            >
-              <span className="flex items-center gap-2">
-                <Smartphone className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
-                <span>Customer View</span>
-              </span>
-              <ExternalLink className="w-3 h-3 text-[#64748b] shrink-0" />
-            </button>
+            {isSidebarCollapsed ? (
+              <button
+                type="button"
+                onClick={onSwitchToMiniApp}
+                aria-label="Customer View"
+                title="Customer View"
+                className="w-10 h-10 rounded-xl flex items-center justify-center bg-[#131923] hover:bg-[#1a2230] text-[#00d26a] border border-[#1a2230] transition-all active:scale-95"
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSwitchToMiniApp}
+                aria-label="Customer View"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white text-[11px] font-medium transition-all border border-[#1a2230]"
+                title="Open Customer Mini App View"
+              >
+                <span className="flex items-center gap-2">
+                  <Smartphone className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
+                  <span>Customer View</span>
+                </span>
+                <ExternalLink className="w-3 h-3 text-[#64748b] shrink-0" />
+              </button>
+            )}
 
             {/* Minimalist Logout Button */}
-            <button
-              onClick={() => void handleLogout()}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 rounded-xl text-[11px] font-semibold transition-all group"
-              title="Log Out"
-            >
-              <LogOut className="w-3.5 h-3.5 text-[#64748b] group-hover:text-rose-400 transition-colors transform -rotate-180 shrink-0" />
-              <span>Logout</span>
-            </button>
+            {isSidebarCollapsed ? (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                aria-label="Logout"
+                title="Log Out"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 transition-all active:scale-95"
+              >
+                <LogOut className="w-4 h-4 shrink-0 transform -rotate-180" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                aria-label="Logout"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 rounded-xl text-[11px] font-semibold transition-all group"
+                title="Log Out"
+              >
+                <LogOut className="w-3.5 h-3.5 text-[#64748b] group-hover:text-rose-400 transition-colors transform -rotate-180 shrink-0" />
+                <span>Logout</span>
+              </button>
+            )}
           </div>
         </aside>
       )}
@@ -394,8 +521,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* -------------------------------------------------------------------------- */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#0e131b] border-0 lg:border border-[#1a2230] rounded-none lg:rounded-3xl overflow-hidden shadow-2xl relative">
         {/* Top App Header */}
-        <header className="h-16 flex-shrink-0 bg-[#0e131b] border-b border-[#1a2230] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3 z-20">
+        <header className="h-16 flex-shrink-0 bg-[#0e131b] border-b border-[#1a2230] px-3 sm:px-6 lg:px-6 flex items-center justify-between gap-3 z-20">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {/* Desktop-Only Sidebar Collapse Toggle */}
+            {isDesktop && (
+              <button
+                type="button"
+                onClick={handleToggleSidebar}
+                aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!isSidebarCollapsed}
+                title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] hover:border-[#243044] text-slate-300 hover:text-white transition-all active:scale-95 shrink-0"
+              >
+                <PanelLeft className="w-4 h-4" />
+              </button>
+            )}
+
             {/* Active Page Header with Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
@@ -491,6 +632,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <InventoryView
                     initialLotteryId={inspectLotteryId}
                     initialLotteryTitle={inspectLotteryTitle}
+                    isActive={activeTab === 'inventory'}
                   />
                 )}
               </div>
