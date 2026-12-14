@@ -116,8 +116,8 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     // Verify header two-row brand title and campaign card text changed to Afaan Oromoo
     await waitFor(() => {
-      expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
-      expect(screen.getByText('Equb')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu')).toBeInTheDocument();
+      expect(screen.getByText('Online House')).toBeInTheDocument();
       expect(screen.getByText('Lootoriiwwan Hojii Irra Jiran')).toBeInTheDocument();
       expect(screen.getAllByText('Lakkoofsa Filadhu').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('AO');
@@ -128,8 +128,8 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     const amBtn = screen.getByRole('menuitem', { name: /Select Amharic/i });
     fireEvent.click(amBtn);
     await waitFor(() => {
-      expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
-      expect(screen.getByText('Equb')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu')).toBeInTheDocument();
+      expect(screen.getByText('Online House')).toBeInTheDocument();
       expect(screen.getByText('ንቁ ሎተሪዎች')).toBeInTheDocument();
       expect(screen.getByText('እድለኛ ቁጥሮችን ይምረጡ')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'ቁጥር ይምረጡ' })).toBeInTheDocument();
@@ -141,8 +141,8 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     const enBtn = screen.getByRole('menuitem', { name: /Select English/i });
     fireEvent.click(enBtn);
     await waitFor(() => {
-      expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
-      expect(screen.getByText('Equb')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu')).toBeInTheDocument();
+      expect(screen.getByText('Online House')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('ENG');
       expect(screen.getByRole('button', { name: 'Pick Number' })).toBeInTheDocument();
       expect(screen.getByText('150/2000')).toBeInTheDocument();
@@ -862,8 +862,8 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       const headerTitle = container.querySelector('header h1');
       expect(headerTitle?.className).toContain('text-sm');
       expect(headerTitle?.className).toContain('sm:text-base');
-      expect(screen.getByText('Abera Hailu House')).toBeInTheDocument();
-      expect(screen.getByText('Equb')).toBeInTheDocument();
+      expect(screen.getByText('Abera Hailu')).toBeInTheDocument();
+      expect(screen.getByText('Online House')).toBeInTheDocument();
 
       // Interactive language switcher shows ENG pill and opens flag menu displaying AO for Afaan Oromoo
       const langTrigger = screen.getByRole('button', { name: /Language Selector/i });

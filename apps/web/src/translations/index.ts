@@ -3,7 +3,7 @@ export type Language = 'en' | 'om' | 'am';
 export const translations = {
   en: {
     // Header & Nav
-    appTitle: 'Abera Hailu House Equb',
+    appTitle: 'Abera Hailu Online House',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'Campaigns',
     myTickets: 'My Tickets',
@@ -156,7 +156,7 @@ export const translations = {
   },
   om: {
     // Header & Nav
-    appTitle: 'Abera Hailu House Equb',
+    appTitle: 'Abera Hailu Online House',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'Lootoriiwwan',
     myTickets: 'Tikkeettii Kiyya',
@@ -309,7 +309,7 @@ export const translations = {
   },
   am: {
     // Header & Nav
-    appTitle: 'Abera Hailu House Equb',
+    appTitle: 'Abera Hailu Online House',
     appMotto: 'Your chance. Your destiny.',
     campaigns: 'ሎተሪዎች',
     myTickets: 'ትኬቶቼ',

@@ -22,7 +22,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
 
   const displayName = user?.firstName || user?.username || 'Player';
   const rawTitle = t('appTitle').trim();
-  const titleMatch = rawTitle.match(/^(.*)\s+(Equb|Ekub)$/i);
+  const titleMatch = rawTitle.match(/^(.*?)\s+(Online House|Equb|Ekub)$/i);
   const primaryTitle = titleMatch ? titleMatch[1] : rawTitle;
   const secondaryTitle = titleMatch ? titleMatch[2] : null;
 
@@ -37,7 +37,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
           <div className="relative w-11 h-11 rounded-xl overflow-hidden p-0.5 bg-gradient-to-tr from-[#00d26a]/70 via-amber-400/50 to-[#00d26a]/50 shadow-md shadow-[#00d26a]/15 shrink-0">
             <img
               src="/logoah-128.png"
-              alt="Abera Hailu House Equb"
+              alt="Abera Hailu Online House"
               loading="eager"
               decoding="async"
               width={44}
