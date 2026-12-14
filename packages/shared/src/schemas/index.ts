@@ -52,6 +52,16 @@ export const AdminLoginRequestSchema = z.object({
 });
 export type AdminLoginRequest = z.infer<typeof AdminLoginRequestSchema>;
 
+export const AdminChangePasswordRequestSchema = z.object({
+  currentPassword: z.string().optional(),
+  newPassword: z
+    .string()
+    .min(4, 'New password must be at least 4 characters long')
+    .max(256, 'New password must not exceed 256 characters'),
+  revokeOtherSessions: z.boolean().optional().default(true),
+});
+export type AdminChangePasswordRequest = z.infer<typeof AdminChangePasswordRequestSchema>;
+
 export const AdminTotpRequestSchema = z.object({
   tempToken: z.string().min(1, 'tempToken is required'),
   code: z.string().regex(/^\d{6}$/, 'TOTP code must be 6 digits'),

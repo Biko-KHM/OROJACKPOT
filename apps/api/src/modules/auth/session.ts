@@ -16,6 +16,20 @@ export function getAdminRevokedCacheKey(jti: string): string {
   return `admin_session:revoked:${jti}`;
 }
 
+export function getAdminPwdGraceKey(jti: string): string {
+  return `admin_session:pwd_grace:${jti}`;
+}
+
+export async function grantPasswordChangeCallerGrace(jti?: string): Promise<void> {
+  if (!jti) return;
+  await cache.set(getAdminPwdGraceKey(jti), true, 15 * 60);
+}
+
+export async function hasPasswordChangeCallerGrace(jti?: string): Promise<boolean> {
+  if (!jti) return false;
+  return Boolean(await cache.get<boolean>(getAdminPwdGraceKey(jti)));
+}
+
 export async function touchAdminSessionActivity(jti: string, now = Date.now()): Promise<void> {
   const idleTimeoutSeconds = Math.max(60, Math.ceil(getAdminIdleTimeoutMs() / 1000));
   await cache.set(getAdminIdleCacheKey(jti), now, idleTimeoutSeconds);

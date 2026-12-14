@@ -1134,6 +1134,7 @@ adminReviewRouter.get('/users', async (_req: Request, res: Response) => {
           lockedUntil: true,
           mustChangePassword: true,
           totpSecretEncrypted: true,
+          passwordUpdatedAt: true,
         },
       },
     },
@@ -1164,6 +1165,9 @@ adminReviewRouter.get('/users', async (_req: Request, res: Response) => {
       lockedUntil: isDeactivated ? null : (a.adminCredential?.lockedUntil ? a.adminCredential.lockedUntil.toISOString() : null),
       failedAttempts: a.adminCredential?.failedAttempts ?? 0,
       mustChangePassword: a.adminCredential?.mustChangePassword ?? false,
+      passwordUpdatedAt: a.adminCredential?.passwordUpdatedAt
+        ? a.adminCredential.passwordUpdatedAt.toISOString()
+        : null,
       createdAt: a.createdAt.toISOString(),
     };
   });
@@ -1748,6 +1752,7 @@ adminReviewRouter.post('/users/:id/reset-password', async (req: Request, res: Re
       mustChangePassword: true,
       failedAttempts: 0,
       lockedUntil: isDeactivated ? credential.lockedUntil : null,
+      passwordUpdatedAt: new Date(),
     },
   });
 

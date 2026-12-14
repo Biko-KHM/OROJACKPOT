@@ -144,6 +144,10 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     render(<AdminLogin onLoginSuccess={vi.fn()} />);
 
+    const card = screen.getByTestId('admin-login-card');
+    expect(card.className).toContain('max-w-[400px]');
+    expect(card.className).toContain('p-4');
+
     // Check saved accounts section
     expect(screen.getAllByText(/Saved Accounts/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('operator@lottery.et')).toBeInTheDocument();
@@ -1644,6 +1648,114 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       /Session expired after 30 minutes of inactivity/i,
     );
     expect(ADMIN_IDLE_TIMEOUT_MS).toBe(30 * 60 * 1000);
+  });
+
+  it('19. Settings Security tab: lets ADMIN and SUPERADMIN change password with 4+ chars (no strong complexity rules) and updates session tokens', async () => {
+    const changeCalls: Array<Record<string, unknown>> = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/users')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response);
+      }
+      if (urlStr.includes('/admin/auth/change-password') && options?.method === 'POST') {
+        const body = JSON.parse(String(options.body || '{}')) as Record<string, unknown>;
+        changeCalls.push(body);
+        if (body.currentPassword === 'wrong') {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            json: async () => ({
+              error: { code: 'INVALID_CREDENTIALS', message: 'Current password does not match' },
+            }),
+          } as Response);
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            message: 'Password updated cleanly. All other active sessions have been signed out.',
+            passwordUpdatedAt: '2026-12-14T08:00:00.000Z',
+            sessionToken: 'rotated-session-jwt-123',
+            csrfToken: 'rotated-csrf-123',
+            sessionsRevoked: true,
+          }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    const onAdminUpdatedMock = vi.fn();
+    render(<SettingsView currentAdmin={mockOperator} onAdminUpdated={onAdminUpdatedMock} />);
+
+    // Open Security tab (available even for ADMIN despite Read-Only platform settings badge)
+    const securityTab = await screen.findByRole('tab', { name: /Security/i });
+    fireEvent.click(securityTab);
+
+    expect(screen.getByText(/Account Password & Compromise Protection/i)).toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: /Update Account Password/i });
+    expect(submitBtn).toBeDisabled();
+
+    const curInput = screen.getByLabelText(/Current Password \*/i);
+    const newInput = screen.getByLabelText(/^New Password \*/i);
+    const confirmInput = screen.getByLabelText(/Confirm New Password \*/i);
+
+    // 3 chars stays disabled (< 4 chars min)
+    fireEvent.change(curInput, { target: { value: 'wrong' } });
+    fireEvent.change(newInput, { target: { value: 'abc' } });
+    fireEvent.change(confirmInput, { target: { value: 'abc' } });
+    expect(submitBtn).toBeDisabled();
+
+    // 4 lowercase chars ('pass', zero numbers/uppercase/symbols) enables submission & surfaces backend wrong currentPassword error
+    fireEvent.change(newInput, { target: { value: 'pass' } });
+    fireEvent.change(confirmInput, { target: { value: 'pass' } });
+    expect(submitBtn).toBeEnabled();
+
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/Current password does not match/i);
+    });
+
+    // Valid currentPassword succeeds, rotates tokens, invokes onAdminUpdated, and clears inputs
+    fireEvent.change(curInput, { target: { value: 'oldpass' } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(changeCalls[changeCalls.length - 1]).toEqual({
+        newPassword: 'pass',
+        currentPassword: 'oldpass',
+        revokeOtherSessions: true,
+      });
+    });
+
+    expect(getStoredAdminSession()).toBe('rotated-session-jwt-123');
+    expect(onAdminUpdatedMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        passwordUpdatedAt: '2026-12-14T08:00:00.000Z',
+        mustChangePassword: false,
+      }),
+    );
+    expect((curInput as HTMLInputElement).value).toBe('');
+    expect((newInput as HTMLInputElement).value).toBe('');
+    expect((confirmInput as HTMLInputElement).value).toBe('');
   });
 });
 

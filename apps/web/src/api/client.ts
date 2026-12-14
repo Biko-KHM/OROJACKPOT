@@ -705,11 +705,39 @@ export const api = {
   async adminChangePassword(
     newPassword: string,
     currentPassword?: string,
-  ): Promise<{ success: boolean; message: string }> {
-    return request<{ success: boolean; message: string }>('/admin/auth/change-password', {
+    options?: { revokeOtherSessions?: boolean },
+  ): Promise<{
+    success: boolean;
+    message: string;
+    passwordUpdatedAt?: string | null;
+    sessionToken?: string;
+    csrfToken?: string;
+    sessionsRevoked?: boolean;
+  }> {
+    const res = await request<{
+      success: boolean;
+      message: string;
+      passwordUpdatedAt?: string | null;
+      sessionToken?: string;
+      csrfToken?: string;
+      sessionsRevoked?: boolean;
+    }>('/admin/auth/change-password', {
       method: 'POST',
-      body: JSON.stringify({ newPassword, currentPassword }),
+      body: JSON.stringify({
+        newPassword,
+        currentPassword,
+        ...(options?.revokeOtherSessions !== undefined
+          ? { revokeOtherSessions: options.revokeOtherSessions }
+          : {}),
+      }),
     });
+    if (res.csrfToken) {
+      setStoredCsrf(res.csrfToken);
+    }
+    if (res.sessionToken) {
+      setStoredAdminSession(res.sessionToken);
+    }
+    return res;
   },
 
   // 13. Admin Overview KPIs (Accelerated with in-memory SWR + in-flight dedup for 0ms transitions)

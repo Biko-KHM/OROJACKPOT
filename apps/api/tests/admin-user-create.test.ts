@@ -99,6 +99,7 @@ vi.mock('../src/modules/telegram/service.js', () => ({
 import { AdminLoginRequestSchema } from '@tg-lottery/shared';
 import { adminReviewRouter } from '../src/modules/admin-review/routes.js';
 import { adminAuthRouter } from '../src/modules/auth/routes.js';
+import { bootstrapSuperadmin } from '../src/modules/auth/service.js';
 
 async function postJson(
   body: Record<string, unknown>,
@@ -301,5 +302,88 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('enforces currentPassword when mustChangePassword is false, rejects identical password, and accepts 4-char simple passwords cleanly', async () => {
+    const { hashPassword } = await vi.importActual<typeof import('../src/modules/auth/crypto.js')>(
+      '../src/modules/auth/crypto.js',
+    );
+    const currentHash = await hashPassword('OldPass123');
+    const app = express();
+    app.use(express.json());
+    app.use('/admin/auth', adminAuthRouter);
+
+    mocks.adminCredFindUnique.mockResolvedValue({
+      userId: 'superadmin-1',
+      passwordHash: currentHash,
+      mustChangePassword: false,
+    });
+    mocks.adminCredUpdate.mockResolvedValue({});
+
+    const server: HttpServer = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      // 1. Missing currentPassword on active (mustChangePassword: false) account -> 400
+      const missingCurRes = await fetch(`http://127.0.0.1:${port}/admin/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: 'abcd' }),
+      });
+      expect(missingCurRes.status).toBe(400);
+      const missingJson = await missingCurRes.json();
+      expect(missingJson.error.code).toBe('CURRENT_PASSWORD_REQUIRED');
+
+      // 2. Reusing same password -> 400
+      const sameRes = await fetch(`http://127.0.0.1:${port}/admin/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'OldPass123', newPassword: 'OldPass123' }),
+      });
+      expect(sameRes.status).toBe(400);
+
+      // 3. Valid currentPassword + 4-character lowercase password ('test') -> 200 with rotated tokens
+      const okRes = await fetch(`http://127.0.0.1:${port}/admin/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'OldPass123', newPassword: 'test' }),
+      });
+      expect(okRes.status).toBe(200);
+      const okJson = await okRes.json();
+      expect(okJson.success).toBe(true);
+      expect(okJson.passwordUpdatedAt).toBeTruthy();
+      expect(okJson.sessionToken).toBeTruthy();
+      expect(okJson.csrfToken).toBeTruthy();
+      expect(okJson.sessionsRevoked).toBe(true);
+      expect(mocks.adminCredUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'superadmin-1' },
+          data: expect.objectContaining({
+            mustChangePassword: false,
+            failedAttempts: 0,
+            lockedUntil: null,
+            passwordUpdatedAt: expect.any(Date),
+          }),
+        }),
+      );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('bootstrapSuperadmin preserves a manually rotated passwordHash when passwordUpdatedAt is already set', async () => {
+    mocks.adminCredFindUnique.mockResolvedValue({
+      userId: 'root-id',
+      email: 'admin@orojackpot.com',
+      passwordHash: 'custom-rotated-hash',
+      passwordUpdatedAt: new Date('2026-12-14T08:00:00.000Z'),
+      user: { id: 'root-id', role: UserRole.SUPERADMIN },
+    });
+
+    await bootstrapSuperadmin();
+
+    expect(mocks.adminCredUpdate).not.toHaveBeenCalled();
   });
 });

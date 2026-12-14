@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { generateSecret, generateSync } from 'otplib';
 import { app } from '../src/app.js';
 import { prisma } from '../src/db/index.js';
+import { ensureAdminCredentialSecurityColumns } from '../src/db/schemaGuard.js';
 import { config } from '../src/config/index.js';
 import { UserRole } from '@prisma/client';
 import { hashPassword, encryptTotpSecret, signAdminSessionToken, verifyAdminSessionToken } from '../src/modules/auth/crypto.js';
@@ -42,6 +43,8 @@ describe('Step 2: Authentication Module', () => {
   const createdCustomerTgIds: bigint[] = [888777666n];
 
   beforeAll(async () => {
+    await ensureAdminCredentialSecurityColumns();
+
     // Create an Admin user with TOTP enrolled
     const hashedPassword = await hashPassword(testAdminPassword);
     const encryptedSecret = encryptTotpSecret(totpSecret);
@@ -343,5 +346,105 @@ describe('Step 2: Authentication Module', () => {
 
       expect(res.status).toBe(401); // Customer token is not an admin session token
     });
+
+    it(
+      'allows active ADMIN in Settings to rotate 4-char password securely, revoking compromised prior sessions',
+      async () => {
+        const opEmail = `settings_pwd_${crypto.randomUUID().slice(0, 8)}@example.com`;
+        const initialPassword = 'OldSecretPassword123!';
+        const createdAdmin = await prisma.user.create({
+          data: {
+            telegramUserId: BigInt(Math.floor(Math.random() * 1000000000) + 5000000),
+            username: 'settings_pwd_op',
+            firstName: 'Settings',
+            lastName: 'Admin',
+            role: UserRole.ADMIN,
+            adminCredential: {
+              create: {
+                email: opEmail,
+                passwordHash: await hashPassword(initialPassword),
+                mustChangePassword: false,
+              },
+            },
+          },
+        });
+
+        try {
+          // Mint a previously issued session (attacker's stolen session) & log in operator for Settings session
+          const stolenSessionToken = signAdminSessionToken(
+            { id: createdAdmin.id, email: opEmail, role: UserRole.ADMIN },
+            'stolen-csrf',
+          );
+
+          const loginRes = await request(app)
+            .post('/admin/auth/login')
+            .send({ email: opEmail, password: initialPassword });
+          expect(loginRes.status).toBe(200);
+          const operatorToken = loginRes.body.sessionToken as string;
+          const operatorCsrf = loginRes.body.csrfToken as string;
+
+          // Missing currentPassword & wrong currentPassword -> both rejected cleanly
+          const [missingCur, wrongCur] = await Promise.all([
+            request(app)
+              .post('/admin/auth/change-password')
+              .set('x-admin-session', operatorToken)
+              .set('x-csrf-token', operatorCsrf)
+              .send({ newPassword: 'ab12' }),
+            request(app)
+              .post('/admin/auth/change-password')
+              .set('x-admin-session', operatorToken)
+              .set('x-csrf-token', operatorCsrf)
+              .send({ currentPassword: 'WrongPassword!', newPassword: 'ab12' }),
+          ]);
+          expect(missingCur.status).toBe(400);
+          expect(missingCur.body.error.code).toBe('CURRENT_PASSWORD_REQUIRED');
+          expect(wrongCur.status).toBe(400);
+          expect(wrongCur.body.error.code).toBe('INVALID_CREDENTIALS');
+
+          // Valid currentPassword + 4-character simple password ('ab12') -> succeeds & rotates session
+          const rotateRes = await request(app)
+            .post('/admin/auth/change-password')
+            .set('x-admin-session', operatorToken)
+            .set('x-csrf-token', operatorCsrf)
+            .send({ currentPassword: initialPassword, newPassword: 'ab12' });
+
+          expect(rotateRes.status).toBe(200);
+          expect(rotateRes.body.success).toBe(true);
+          expect(rotateRes.body.sessionsRevoked).toBe(true);
+          expect(rotateRes.body.passwordUpdatedAt).toBeTruthy();
+          expect(rotateRes.body.sessionToken).toBeTruthy();
+          expect(rotateRes.body.csrfToken).toBeTruthy();
+
+          // Stolen prior session AND old operator token MUST be rejected; new rotated token & password work
+          const [stolenMeRes, oldOperatorRes, rotatedMeRes, oldLoginRes, newLoginRes] =
+            await Promise.all([
+              request(app).get('/admin/me').set('x-admin-session', stolenSessionToken),
+              request(app).get('/admin/me').set('x-admin-session', operatorToken),
+              request(app).get('/admin/me').set('x-admin-session', rotateRes.body.sessionToken),
+              request(app)
+                .post('/admin/auth/login')
+                .send({ email: opEmail, password: initialPassword }),
+              request(app).post('/admin/auth/login').send({ email: opEmail, password: 'ab12' }),
+            ]);
+
+          expect(stolenMeRes.status).toBe(401);
+          expect(stolenMeRes.body.error.code).toBe('SESSION_REVOKED');
+          expect(oldOperatorRes.status).toBe(401);
+          expect(rotatedMeRes.status).toBe(200);
+          expect(rotatedMeRes.body.admin.passwordUpdatedAt).toBeTruthy();
+          expect(oldLoginRes.status).toBe(401);
+          expect(newLoginRes.status).toBe(200);
+        } finally {
+          try {
+            await prisma.auditLog.deleteMany({ where: { actorUserId: createdAdmin.id } });
+            await prisma.adminCredential.deleteMany({ where: { userId: createdAdmin.id } });
+            await prisma.user.deleteMany({ where: { id: createdAdmin.id } });
+          } catch {
+            // ignore cleanup
+          }
+        }
+      },
+      60000,
+    );
   });
 });

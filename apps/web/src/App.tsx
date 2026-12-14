@@ -564,6 +564,9 @@ const MainApp: React.FC = () => {
             onLogout={() => {
               setAdminUser(null);
             }}
+            onAdminUpdated={(patch) => {
+              setAdminUser((prev) => (prev ? { ...prev, ...patch } : prev));
+            }}
             onSwitchToMiniApp={() => {
               safeSessionStorage.removeItem('preferred_admin_mode');
               switchMode('app');

@@ -157,46 +157,49 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#080b10] text-slate-100 flex items-center justify-center p-4 selection:bg-[#00d26a]/30 font-sans">
-      <div className="w-full max-w-md fulus-card p-6 sm:p-8 shadow-2xl backdrop-blur-xl border border-[#1a2230]">
+    <div className="min-h-screen bg-[#080b10] text-slate-100 flex items-center justify-center p-2.5 sm:p-4 selection:bg-[#00d26a]/30 font-sans">
+      <div
+        data-testid="admin-login-card"
+        className="w-full max-w-[400px] fulus-card p-4 sm:p-5 rounded-2xl shadow-2xl backdrop-blur-xl border border-[#1a2230]"
+      >
         {/* Header Icon & Title */}
-        <div className="text-center mb-6 sm:mb-8">
-          <div className="relative w-20 h-20 mx-auto mb-4 rounded-3xl p-1 bg-gradient-to-tr from-[#00d26a]/40 via-amber-400/30 to-[#00d26a]/40 shadow-xl shadow-[#00d26a]/20">
+        <div className="text-center mb-3">
+          <div className="relative w-11 h-11 mx-auto mb-1.5 rounded-2xl p-0.5 bg-gradient-to-tr from-[#00d26a]/40 via-amber-400/30 to-[#00d26a]/40 shadow-lg shadow-[#00d26a]/15">
             <img
               src="/logoah.png"
               alt="Abera Hailu House Equb"
-              width={80}
-              height={80}
-              className="w-full h-full object-cover rounded-[22px] shadow-inner"
+              width={44}
+              height={44}
+              className="w-full h-full object-cover rounded-[14px] shadow-inner"
             />
           </div>
-          <h1 className="text-2xl font-bold font-display tracking-tight text-white">
+          <h1 className="text-base sm:text-lg font-bold font-display tracking-tight text-white leading-tight">
             Operator & Admin Portal
           </h1>
-          <p className="text-xs text-fulus-muted mt-1">
+          <p className="text-[10.5px] text-fulus-muted mt-0.5 leading-tight">
             Abera Hailu House Equb Management System • Secure Access
           </p>
         </div>
 
         {/* Telegram Verified Operator Identity Badge */}
         {telegramUser && (
-          <div className="mb-6 p-4 rounded-2xl bg-[#0c1925] border border-emerald-500/30 text-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-[#00d26a] flex items-center justify-center font-bold">
-                  <ShieldCheck className="w-5 h-5 text-[#00d26a]" />
+          <div className="mb-2.5 px-2.5 py-2 rounded-xl bg-[#0c1925] border border-emerald-500/30 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-[#00d26a] flex items-center justify-center font-bold shrink-0">
+                  <ShieldCheck className="w-4 h-4 text-[#00d26a]" />
                 </div>
-                <div>
-                  <span className="font-bold text-white block text-sm">
+                <div className="min-w-0 leading-tight">
+                  <span className="font-bold text-white block text-xs truncate">
                     {telegramUser.firstName || telegramUser.username || 'Operator'}
                   </span>
-                  <span className="font-mono text-[11px] text-[#00d26a]">
+                  <span className="font-mono text-[10px] text-[#00d26a]">
                     ID: <code>{telegramUser.telegramUserId}</code>
                   </span>
                 </div>
               </div>
               <span
-                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 ${
                   telegramUser.role === 'SUPERADMIN' || telegramUser.role === 'ADMIN'
                     ? 'bg-emerald-500/20 text-[#00d26a] border border-emerald-500/40'
                     : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
@@ -205,18 +208,15 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 {telegramUser.role || 'STAFF'}
               </span>
             </div>
-            <p className="mt-2.5 text-[11px] text-slate-400 leading-relaxed border-t border-slate-800/80 pt-2">
-              Identity verified. Please authenticate with your operator email and password below.
-            </p>
           </div>
         )}
 
         {/* Saved Repeated Accounts (Quick Switcher) */}
         {savedAccounts.length > 0 && (
-          <div className="mb-5">
-            <div className="flex items-center justify-between mb-2 px-0.5">
-              <span className="text-[11px] font-bold text-[#94a3b8] uppercase tracking-wider flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#00d26a]" />
+          <div className="mb-2.5">
+            <div className="flex items-center justify-between mb-1 px-0.5">
+              <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider flex items-center gap-1">
+                <UserCheck className="w-3 h-3 text-[#00d26a]" />
                 <span>Saved Accounts ({savedAccounts.length})</span>
               </span>
               {email && (
@@ -227,14 +227,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                     setEmail('');
                     setPassword('');
                   }}
-                  className="text-[10.5px] font-semibold text-[#00d26a] hover:underline transition-all"
+                  className="text-[10px] font-semibold text-[#00d26a] hover:underline transition-all"
                 >
                   + Different Account
                 </button>
               )}
             </div>
 
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+            <div className="space-y-1 max-h-[112px] overflow-y-auto pr-0.5">
               {savedAccounts.map((acc) => {
                 const isSelected = email.toLowerCase() === acc.email.toLowerCase();
                 const initials = getInitials(acc.email, acc.name);
@@ -243,15 +243,15 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   <div
                     key={acc.email}
                     onClick={() => handleSelectSavedAccount(acc)}
-                    className={`group relative p-2.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 active:scale-[0.99] ${
+                    className={`group relative px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 active:scale-[0.99] ${
                       isSelected
-                        ? 'bg-gradient-to-r from-[#0c251b] via-[#102e21] to-[#0c251b] border-[#00d26a]/60 shadow-md shadow-[#00d26a]/10 ring-1 ring-[#00d26a]/40'
+                        ? 'bg-gradient-to-r from-[#0c251b] via-[#102e21] to-[#0c251b] border-[#00d26a]/60 shadow-sm shadow-[#00d26a]/10 ring-1 ring-[#00d26a]/40'
                         : 'bg-[#131923] hover:bg-[#18212e] border-[#1a2230] hover:border-[#2a3749]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold font-mono text-xs shrink-0 border transition-all ${
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center font-bold font-mono text-[10px] shrink-0 border transition-all ${
                           isSelected
                             ? 'bg-[#00d26a] text-black border-[#00d26a] shadow-sm'
                             : 'bg-gradient-to-br from-[#1a2230] to-[#0d141f] text-[#00d26a] border-[#222e40] group-hover:border-[#00d26a]/40'
@@ -261,22 +261,18 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="text-xs font-bold text-white truncate leading-tight">
+                          <p className="text-[11px] font-bold text-white truncate leading-tight">
                             {acc.email}
                           </p>
                           {acc.role && (
-                            <span className="px-1.5 py-0.2 rounded text-[8.5px] font-black uppercase tracking-wider bg-[#00d26a]/20 text-[#00d26a] border border-[#00d26a]/30 shrink-0">
+                            <span className="px-1 py-0 rounded text-[8px] font-black uppercase tracking-wider bg-[#00d26a]/20 text-[#00d26a] border border-[#00d26a]/30 shrink-0">
                               {acc.role}
                             </span>
                           )}
                         </div>
-                        {acc.name ? (
-                          <p className="text-[10.5px] text-[#94a3b8] truncate mt-0.5">
+                        {acc.name && (
+                          <p className="text-[9.5px] text-[#94a3b8] truncate leading-tight">
                             {acc.name}
-                          </p>
-                        ) : (
-                          <p className="text-[10px] text-[#64748b] truncate mt-0.5">
-                            Tap to auto-fill
                           </p>
                         )}
                       </div>
@@ -284,16 +280,16 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
                     <div className="flex items-center gap-1 shrink-0">
                       {isSelected && (
-                        <span className="w-2 h-2 rounded-full bg-[#00d26a] shadow-sm shadow-[#00d26a] animate-pulse mr-1" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#00d26a] shadow-sm shadow-[#00d26a] animate-pulse mr-0.5" />
                       )}
                       <button
                         type="button"
                         onClick={(e) => handleRemoveSavedAccount(e, acc.email)}
                         aria-label={`Remove ${acc.email} from saved accounts`}
-                        className="p-1.5 rounded-lg text-[#64748b] hover:text-rose-400 hover:bg-rose-500/15 opacity-60 group-hover:opacity-100 transition-all active:scale-95"
+                        className="p-1 rounded-md text-[#64748b] hover:text-rose-400 hover:bg-rose-500/15 opacity-60 group-hover:opacity-100 transition-all active:scale-95"
                         title="Forget account"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
@@ -307,43 +303,43 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         {sessionNotice && !errorMessage && (
           <div
             role="status"
-            className="mb-5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-amber-200 text-xs flex items-center gap-2.5 animate-in fade-in"
+            className="mb-2.5 px-2.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/35 text-amber-200 text-[11px] leading-snug flex items-center gap-2 animate-in fade-in"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
             <span className="flex-1">{sessionNotice}</span>
           </div>
         )}
 
         {/* Error Notification */}
         {errorMessage && (
-          <div className="mb-5 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2.5 animate-in fade-in">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="mb-2.5 px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] leading-snug flex items-center gap-2 animate-in fade-in">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
             <span className="flex-1">{errorMessage}</span>
           </div>
         )}
 
         {/* Credentials Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-2.5">
           <div>
-            <label className="block text-xs font-bold text-[#94a3b8] mb-1.5 uppercase tracking-wider">
+            <label className="block text-[10px] font-bold text-[#94a3b8] mb-1 uppercase tracking-wider">
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Mail className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@lottery.et"
-                className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors"
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
                 Password
               </label>
               <button
@@ -353,24 +349,24 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   triggerHaptic('light');
                   setShowPassword((prev) => !prev);
                 }}
-                className="text-[11px] font-semibold text-[#00d26a] hover:text-[#00bf60] transition-colors flex items-center gap-1 select-none"
+                className="text-[10.5px] font-semibold text-[#00d26a] hover:text-[#00bf60] transition-colors flex items-center gap-1 select-none"
                 tabIndex={-1}
               >
                 {showPassword ? (
                   <>
-                    <EyeOff className="w-3.5 h-3.5" />
+                    <EyeOff className="w-3 h-3" />
                     <span>Hide</span>
                   </>
                 ) : (
                   <>
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3 h-3" />
                     <span>See</span>
                   </>
                 )}
               </button>
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={passwordInputRef}
                 type={showPassword ? 'text' : 'password'}
@@ -378,7 +374,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
+                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
               />
               <button
                 type="button"
@@ -387,17 +383,17 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   setShowPassword((prev) => !prev);
                 }}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#64748b] hover:text-[#00d26a] hover:bg-[#1a2230] transition-colors active:scale-95 focus:outline-none"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#64748b] hover:text-[#00d26a] hover:bg-[#1a2230] transition-colors active:scale-95 focus:outline-none"
                 tabIndex={-1}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
 
           {/* Remember this account toggle */}
-          <div className="pt-0.5">
-            <label className="flex items-center gap-2.5 cursor-pointer select-none text-xs text-[#94a3b8] hover:text-white transition-colors group">
+          <div>
+            <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] text-[#94a3b8] hover:text-white transition-colors group">
               <input
                 type="checkbox"
                 checked={rememberAccount}
@@ -405,7 +401,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   triggerHaptic('selection');
                   setRememberAccount(e.target.checked);
                 }}
-                className="w-4 h-4 rounded-md bg-[#131923] border border-[#1a2230] text-[#00d26a] focus:ring-0 focus:ring-offset-0 checked:bg-[#00d26a] accent-[#00d26a] cursor-pointer"
+                className="w-3.5 h-3.5 rounded bg-[#131923] border border-[#1a2230] text-[#00d26a] focus:ring-0 focus:ring-offset-0 checked:bg-[#00d26a] accent-[#00d26a] cursor-pointer"
               />
               <span className="group-hover:text-slate-200 transition-colors flex items-center gap-1.5">
                 <span>Remember this account for quick sign-in</span>
@@ -416,28 +412,28 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           <button
             type="submit"
             disabled={isLoading || !email || !password}
-            className="fulus-btn-primary w-full py-3.5 mt-2 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#00d26a]/20 active:scale-[0.99]"
+            className="fulus-btn-primary w-full py-2.5 mt-0.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-[#00d26a]/20 active:scale-[0.99]"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>Signing In...</span>
               </>
             ) : (
               <>
                 <span>Sign In</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3.5 h-3.5" />
               </>
             )}
           </button>
         </form>
 
         {onBackToApp && (
-          <div className="mt-4 text-center">
+          <div className="mt-2 text-center">
             <button
               type="button"
               onClick={onBackToApp}
-              className="text-xs text-[#94a3b8] hover:text-[#00d26a] transition-colors py-1.5 px-3 rounded-xl hover:bg-[#131923] inline-flex items-center gap-1.5 font-medium active:scale-95"
+              className="text-[11px] text-[#94a3b8] hover:text-[#00d26a] transition-colors py-1 px-2.5 rounded-lg hover:bg-[#131923] inline-flex items-center gap-1 font-medium active:scale-95"
             >
               <span>←</span>
               <span>Back to Customer App</span>
@@ -445,8 +441,8 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           </div>
         )}
 
-        <div className="mt-6 pt-5 border-t border-[#1a2230] text-center">
-          <p className="text-[11px] text-[#64748b]">
+        <div className="mt-2.5 pt-2.5 border-t border-[#1a2230] text-center">
+          <p className="text-[10px] leading-tight text-[#64748b]">
             Sessions auto-expire after 30 minutes of inactivity. All actions are logged to the immutable audit trail.
           </p>
         </div>

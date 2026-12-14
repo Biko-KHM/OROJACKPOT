@@ -3,6 +3,7 @@ import {
   TelegramAuthRequestSchema,
   AdminLoginRequestSchema,
   AdminTotpRequestSchema,
+  AdminChangePasswordRequestSchema,
 } from '@tg-lottery/shared';
 import {
   authenticateTelegramCustomer,
@@ -12,8 +13,18 @@ import {
   TelegramAuthError,
 } from './service.js';
 import { authenticateCustomer, authenticateAdmin } from './middleware.js';
-import { revokeAdminSession } from './session.js';
-import { hashPassword, verifyPassword } from './crypto.js';
+import {
+  revokeAdminSession,
+  grantPasswordChangeCallerGrace,
+  touchAdminSessionActivity,
+} from './session.js';
+import {
+  hashPassword,
+  verifyPassword,
+  signAdminSessionToken,
+  verifyAdminSessionToken,
+  generateCsrfToken,
+} from './crypto.js';
 import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 
@@ -187,18 +198,25 @@ adminAuthRouter.get('/me', authenticateAdmin, (req: Request, res: Response) => {
 adminAuthRouter.post('/change-password', authenticateAdmin, async (req: Request, res: Response) => {
   const currentAdmin = req.admin!;
   const requestId = req.headers['x-request-id'] as string;
-  const { currentPassword, newPassword } = req.body || {};
+  const parsed = AdminChangePasswordRequestSchema.safeParse(req.body || {});
 
-  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 4) {
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
     res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'New password must be at least 4 characters long',
+        message: firstIssue?.message || 'New password must be at least 4 characters long',
+        details: parsed.error.format(),
         requestId,
       },
     });
     return;
   }
+
+  const { currentPassword, newPassword, revokeOtherSessions } = parsed.data;
+  const hasExplicitRevokeFlag =
+    typeof (req.body as { revokeOtherSessions?: unknown } | undefined)?.revokeOtherSessions ===
+    'boolean';
 
   const credential = await prisma.adminCredential.findUnique({
     where: { userId: currentAdmin.id },
@@ -215,10 +233,32 @@ adminAuthRouter.post('/change-password', authenticateAdmin, async (req: Request,
     return;
   }
 
-  // If currentPassword is provided, verify it against existing hash
-  if (currentPassword) {
-    const isValid = await verifyPassword(credential.passwordHash, String(currentPassword));
+  // Require current password verification for active admins/superadmins changing their password in Settings
+  const requiresCurrentPassword = credential.mustChangePassword === false;
+  if (requiresCurrentPassword && (!currentPassword || currentPassword.length === 0)) {
+    res.status(400).json({
+      error: {
+        code: 'CURRENT_PASSWORD_REQUIRED',
+        message: 'Current password is required to verify your identity.',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  if (typeof currentPassword === 'string' && currentPassword.length > 0) {
+    const isValid = await verifyPassword(credential.passwordHash, currentPassword);
     if (!isValid) {
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: currentAdmin.id,
+          action: 'ADMIN_PASSWORD_CHANGE_FAILED',
+          entityType: 'USER',
+          entityId: currentAdmin.id,
+          requestId,
+          details: { email: currentAdmin.email, reason: 'invalid_current_password' },
+        },
+      });
       res.status(400).json({
         error: {
           code: 'INVALID_CREDENTIALS',
@@ -228,16 +268,70 @@ adminAuthRouter.post('/change-password', authenticateAdmin, async (req: Request,
       });
       return;
     }
+
+    if (newPassword === currentPassword) {
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'New password must be different from your current password',
+          requestId,
+        },
+      });
+      return;
+    }
   }
 
-  const newHash = await hashPassword(String(newPassword));
+  const newHash = await hashPassword(newPassword);
+  const now = new Date();
+  const wasForcedChange = credential.mustChangePassword === true;
 
   await prisma.adminCredential.update({
     where: { userId: currentAdmin.id },
     data: {
       passwordHash: newHash,
       mustChangePassword: false,
+      failedAttempts: 0,
+      lockedUntil: null,
+      passwordUpdatedAt: now,
     },
+  });
+
+  // On compromise-response / Settings changes, revoke all prior sessions (including old caller JTI)
+  // and issue a rotated session token & cookie seamlessly to this caller.
+  // For first-login mandatory password setup without explicit revoke flag, keep caller's cookie valid briefly.
+  const shouldRevokePriorSessions =
+    !wasForcedChange || (hasExplicitRevokeFlag && revokeOtherSessions);
+
+  if (shouldRevokePriorSessions) {
+    await revokeAdminSession(req.adminSessionJti);
+  } else if (req.adminSessionJti) {
+    await grantPasswordChangeCallerGrace(req.adminSessionJti);
+  }
+
+  const newCsrfToken = generateCsrfToken();
+  const newSessionToken = signAdminSessionToken(
+    {
+      id: currentAdmin.id,
+      email: currentAdmin.email,
+      role: currentAdmin.role,
+      passwordUpdatedAt: now,
+    },
+    newCsrfToken,
+  );
+
+  try {
+    const decoded = verifyAdminSessionToken(newSessionToken);
+    if (decoded.jti) {
+      await touchAdminSessionActivity(decoded.jti, now.getTime());
+    }
+  } catch {
+    // ignore decode issues in heavily mocked unit tests
+  }
+
+  res.cookie('admin_session', newSessionToken, {
+    httpOnly: true,
+    secure: config.NODE_ENV === 'production',
+    sameSite: config.NODE_ENV === 'production' ? 'none' : 'lax',
   });
 
   await prisma.auditLog.create({
@@ -247,12 +341,23 @@ adminAuthRouter.post('/change-password', authenticateAdmin, async (req: Request,
       entityType: 'USER',
       entityId: currentAdmin.id,
       requestId,
-      details: { email: currentAdmin.email },
+      details: {
+        email: currentAdmin.email,
+        role: currentAdmin.role,
+        flow: wasForcedChange ? 'first_login_reset' : 'settings_security',
+        sessionsRevoked: shouldRevokePriorSessions,
+      },
     },
   });
 
   res.status(200).json({
     success: true,
-    message: 'Password successfully updated.',
+    message: shouldRevokePriorSessions
+      ? 'Password updated cleanly. All other active sessions have been signed out.'
+      : 'Password successfully updated.',
+    passwordUpdatedAt: now.toISOString(),
+    sessionToken: newSessionToken,
+    csrfToken: newCsrfToken,
+    sessionsRevoked: shouldRevokePriorSessions,
   });
 });

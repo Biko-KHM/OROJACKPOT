@@ -1,8 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../db/index.js';
+import { ensureAdminCredentialSecurityColumns } from '../../db/schemaGuard.js';
 import { UserRole } from '@prisma/client';
 import { verifyCustomerToken, verifyAdminSessionToken } from './crypto.js';
-import { validateAdminSessionActivity } from './session.js';
+import { validateAdminSessionActivity, hasPasswordChangeCallerGrace } from './session.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { logger } from '../../logger/index.js';
 
@@ -26,6 +27,7 @@ export interface AuthenticatedAdmin {
   firstName: string | null;
   lastName: string | null;
   mustChangePassword: boolean;
+  passwordUpdatedAt?: string | null;
 }
 
 declare global {
@@ -66,6 +68,7 @@ export async function authenticateCustomer(req: Request, res: Response, next: Ne
     let customer = await cache.get<AuthenticatedCustomer>(cacheKey);
 
     if (!customer) {
+      await ensureAdminCredentialSecurityColumns();
       const user = await prisma.user.findUnique({
         where: { id: payload.sub },
         include: { adminCredential: true },
@@ -211,6 +214,7 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
     }
 
     // Verify admin exists and has valid role
+    await ensureAdminCredentialSecurityColumns();
     const admin = await prisma.adminCredential.findUnique({
       where: { userId: payload.sub },
       include: { user: true },
@@ -240,6 +244,32 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
       return;
     }
 
+    // Revoke any token minted before the admin's latest password rotation (compromise response)
+    const passwordUpdatedMs = admin.passwordUpdatedAt
+      ? new Date(admin.passwordUpdatedAt).getTime()
+      : 0;
+    if (passwordUpdatedMs > 0) {
+      const tokenPwdTs =
+        typeof payload.pwdTs === 'number'
+          ? payload.pwdTs
+          : typeof payload.iat === 'number'
+            ? payload.iat * 1000
+            : 0;
+      if (tokenPwdTs < passwordUpdatedMs) {
+        const hasGrace = await hasPasswordChangeCallerGrace(payload.jti);
+        if (!hasGrace) {
+          res.status(401).json({
+            error: {
+              code: 'SESSION_REVOKED',
+              message: 'Password was recently changed. Please sign in again.',
+              requestId,
+            },
+          });
+          return;
+        }
+      }
+    }
+
     req.admin = {
       id: admin.user.id,
       email: admin.email,
@@ -247,6 +277,7 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
       firstName: admin.user.firstName,
       lastName: admin.user.lastName,
       mustChangePassword: admin.mustChangePassword,
+      passwordUpdatedAt: admin.passwordUpdatedAt ? admin.passwordUpdatedAt.toISOString() : null,
     };
 
     // Strict First-Login Policy: If mustChangePassword is true, block all operations until password is changed

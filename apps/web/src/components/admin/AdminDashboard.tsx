@@ -38,6 +38,7 @@ interface AdminDashboardProps {
   admin: AdminUser;
   onLogout: () => void;
   onSwitchToMiniApp: () => void;
+  onAdminUpdated?: (patch: Partial<AdminUser>) => void;
   idleTimeoutMs?: number;
 }
 
@@ -167,6 +168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   admin,
   onLogout,
   onSwitchToMiniApp,
+  onAdminUpdated,
   idleTimeoutMs = ADMIN_IDLE_TIMEOUT_MS,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -643,7 +645,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {visitedTabs.customers && <CustomersView isActive={activeTab === 'customers'} />}
               </div>
               <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
-                {visitedTabs.settings && <SettingsView currentAdmin={admin} />}
+                {visitedTabs.settings && (
+                  <SettingsView currentAdmin={admin} onAdminUpdated={onAdminUpdated} />
+                )}
               </div>
             </AdminErrorBoundary>
           </div>

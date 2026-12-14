@@ -148,6 +148,7 @@ export interface AdminUser {
   firstName?: string;
   lastName?: string;
   mustChangePassword?: boolean;
+  passwordUpdatedAt?: string | null;
 }
 
 export interface AdminTeamMember {
@@ -165,6 +166,7 @@ export interface AdminTeamMember {
   lockedUntil: string | null;
   failedAttempts?: number;
   mustChangePassword?: boolean;
+  passwordUpdatedAt?: string | null;
   createdAt: string;
 }
 

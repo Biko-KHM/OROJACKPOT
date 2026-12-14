@@ -91,6 +91,7 @@ model AdminCredential {
   failedAttempts      Int       @default(0) @map("failed_attempts")
   lockedUntil         DateTime? @map("locked_until") @db.Timestamptz
   mustChangePassword  Boolean   @default(false) @map("must_change_password")
+  passwordUpdatedAt   DateTime? @map("password_updated_at") @db.Timestamptz
 
   @@map("admin_credentials")
 }

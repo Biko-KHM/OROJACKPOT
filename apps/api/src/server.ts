@@ -4,6 +4,7 @@ import { config } from './config/index.js';
 import { logger } from './logger/index.js';
 import { startWorker } from './worker/index.js';
 import { bootstrapSuperadmin } from './modules/auth/service.js';
+import { ensureAdminCredentialSecurityColumns } from './db/schemaGuard.js';
 import { ensureTelegramWebhookAllowedUpdates } from './modules/telegram/service.js';
 import { initRealtimeSocket, closeRealtimeSocket } from './realtime/socket.js';
 
@@ -25,8 +26,11 @@ process.on('unhandledRejection', (reason: unknown) => {
 
 const stopWorker = startWorker();
 
-// Automatically provision or synchronize Superadmin credentials on boot
-void bootstrapSuperadmin().catch((err) => {
+// Automatically ensure additive security columns & synchronize Superadmin credentials on boot
+void (async () => {
+  await ensureAdminCredentialSecurityColumns();
+  await bootstrapSuperadmin();
+})().catch((err) => {
   logger.error({ err }, '[Startup] Error bootstrapping superadmin credentials');
 });
 

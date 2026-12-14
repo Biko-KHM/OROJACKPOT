@@ -46,9 +46,10 @@ import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
 
 interface SettingsViewProps {
   currentAdmin: AdminUser;
+  onAdminUpdated?: (patch: Partial<AdminUser>) => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdminUpdated }) => {
   const isSuperadmin = currentAdmin.role === 'SUPERADMIN';
   const cachedSettings = peekCached<PlatformSettings>('admin_settings');
   const cachedUsers = peekCached<AdminTeamMember[]>('admin_users');
@@ -72,7 +73,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   const [isTestingChannel, setIsTestingChannel] = useState(false);
   const [channelTestResult, setChannelTestResult] = useState<TestChannelResult | null>(null);
   const [showWiringGuide, setShowWiringGuide] = useState(false);
-  const [activeSection, setActiveSection] = useState<'channels' | 'moderation' | 'operators'>('channels');
+  const [activeSection, setActiveSection] = useState<'channels' | 'moderation' | 'operators' | 'security'>('channels');
+
+  // Account Password Change State (Available to both SUPERADMIN & ADMIN)
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showCurrentPasswordInput, setShowCurrentPasswordInput] = useState(false);
+  const [showNewPasswordInput, setShowNewPasswordInput] = useState(false);
+  const [showConfirmPasswordInput, setShowConfirmPasswordInput] = useState(false);
+  const [isChangingOwnPassword, setIsChangingOwnPassword] = useState(false);
+  const [passwordChangeError, setPasswordChangeError] = useState<string | null>(null);
+  const [passwordChangeSuccess, setPasswordChangeSuccess] = useState<string | null>(null);
+  const [lastPasswordUpdatedAt, setLastPasswordUpdatedAt] = useState<string | null>(
+    currentAdmin.passwordUpdatedAt ?? null,
+  );
   const [showModerationDiagnostics, setShowModerationDiagnostics] = useState(false);
   const [isLoadingDiagnostics, setIsLoadingDiagnostics] = useState(false);
   const [diagnosticsData, setDiagnosticsData] = useState<ModerationDiagnosticsResult | null>(null);
@@ -482,6 +497,77 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
   };
 
   const safeUsers = Array.isArray(users) ? users : [];
+  const matchedCurrentMember = safeUsers.find((u) => u.id === currentAdmin.id);
+  const effectivePasswordUpdatedAt =
+    lastPasswordUpdatedAt ||
+    matchedCurrentMember?.passwordUpdatedAt ||
+    currentAdmin.passwordUpdatedAt ||
+    null;
+
+  const ownHasMinLength = newPasswordInput.length >= 4;
+  const ownPasswordsMatch =
+    newPasswordInput.length > 0 && newPasswordInput === confirmPasswordInput;
+  const ownSameAsCurrent =
+    currentPasswordInput.length > 0 && newPasswordInput === currentPasswordInput;
+  const isOwnPasswordFormValid =
+    currentPasswordInput.length > 0 &&
+    ownHasMinLength &&
+    ownPasswordsMatch &&
+    !ownSameAsCurrent;
+
+  const handleOwnPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isChangingOwnPassword) return;
+
+    setPasswordChangeError(null);
+    setPasswordChangeSuccess(null);
+
+    if (!currentPasswordInput) {
+      setPasswordChangeError('Please enter your current password.');
+      return;
+    }
+    if (!ownHasMinLength) {
+      setPasswordChangeError('New password must be at least 4 characters long.');
+      return;
+    }
+    if (newPasswordInput !== confirmPasswordInput) {
+      setPasswordChangeError('New password and confirmation do not match.');
+      return;
+    }
+    if (newPasswordInput === currentPasswordInput) {
+      setPasswordChangeError('New password must be different from your current password.');
+      return;
+    }
+
+    setIsChangingOwnPassword(true);
+    try {
+      const res = await api.adminChangePassword(newPasswordInput, currentPasswordInput, {
+        revokeOtherSessions: true,
+      });
+      const updatedIso = res.passwordUpdatedAt || new Date().toISOString();
+      setLastPasswordUpdatedAt(updatedIso);
+      onAdminUpdated?.({ passwordUpdatedAt: updatedIso, mustChangePassword: false });
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setConfirmPasswordInput('');
+      setShowCurrentPasswordInput(false);
+      setShowNewPasswordInput(false);
+      setShowConfirmPasswordInput(false);
+      setPasswordChangeSuccess(
+        res.message || 'Password updated. All other active sessions have been signed out.',
+      );
+      setActionSuccess(
+        res.message || 'Account password updated cleanly and older sessions invalidated.',
+      );
+      void fetchData(false);
+    } catch (err) {
+      setPasswordChangeError(
+        err instanceof Error ? err.message : 'Failed to update password',
+      );
+    } finally {
+      setIsChangingOwnPassword(false);
+    }
+  };
 
   const filteredUsers = safeUsers.filter((u) => {
     const isLocked = Boolean(u.lockedUntil && new Date(u.lockedUntil) > new Date() && !u.isDeactivated);
@@ -711,7 +797,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         <div>
           <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Platform Settings &amp; Security</h2>
           <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
-            Switch between Channels, Group Moderation, and Operators without scrolling
+            Switch between Channels, Group Moderation, Operators, and Password Security
           </p>
         </div>
         {!isSuperadmin && (
@@ -722,11 +808,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
         )}
       </div>
 
-      {/* Creative 3-Button Top Section Switcher */}
+      {/* Creative 4-Button Top Section Switcher */}
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#090d14] border border-[#1a2230] shadow-inner"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#090d14] border border-[#1a2230] shadow-inner"
       >
         <button
           type="button"
@@ -821,6 +907,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
           </div>
           <span className="self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
             {safeUsers.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'security'}
+          onClick={() => setActiveSection('security')}
+          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+            activeSection === 'security'
+              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
+              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                activeSection === 'security'
+                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
+                  : 'bg-[#131923] text-slate-400'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold truncate">Security</span>
+          </div>
+          <span className="self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            {effectivePasswordUpdatedAt ? 'Rotated' : 'Password'}
           </span>
         </button>
       </div>
@@ -1561,6 +1675,239 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin }) => {
           </div>
         )}
       </div>
+      )}
+
+      {/* Panel 4: Account Password & Security (Available for both SUPERADMIN and ADMIN) */}
+      {activeSection === 'security' && (
+        <div
+          id="settings-security"
+          role="tabpanel"
+          className="p-3.5 sm:p-5 rounded-2xl bg-[#0e131b] border border-[#1a2230] space-y-4 shadow-xl"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-800/80">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a] shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight">
+                  Account Password &amp; Compromise Protection
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Change your password anytime if you suspect unauthorized access. Older sessions are signed out automatically.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-[10.5px] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
+              <span className="font-mono text-slate-300">{currentAdmin.email}</span>
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
+                {currentAdmin.role}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <form
+              onSubmit={handleOwnPasswordChange}
+              noValidate
+              className="lg:col-span-7 space-y-3 p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80"
+            >
+              {passwordChangeError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{passwordChangeError}</span>
+                </div>
+              )}
+
+              {passwordChangeSuccess && (
+                <div
+                  role="status"
+                  className="p-2.5 rounded-xl bg-[#0c251b] border border-[#123c2a] text-[#00d26a] text-xs flex items-start gap-2"
+                >
+                  <CheckCircle className="w-4 h-4 text-[#00d26a] shrink-0 mt-0.5" />
+                  <span className="font-semibold">{passwordChangeSuccess}</span>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="settings-current-password"
+                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                >
+                  Current Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="settings-current-password"
+                    type={showCurrentPasswordInput ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    disabled={isChangingOwnPassword}
+                    value={currentPasswordInput}
+                    onChange={(e) => {
+                      setCurrentPasswordInput(e.target.value);
+                      if (passwordChangeError) setPasswordChangeError(null);
+                    }}
+                    placeholder="Enter your current password"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPasswordInput((v) => !v)}
+                    aria-label={showCurrentPasswordInput ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                  >
+                    {showCurrentPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-new-password"
+                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                >
+                  New Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="settings-new-password"
+                    type={showNewPasswordInput ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={4}
+                    disabled={isChangingOwnPassword}
+                    value={newPasswordInput}
+                    onChange={(e) => {
+                      setNewPasswordInput(e.target.value);
+                      if (passwordChangeError) setPasswordChangeError(null);
+                    }}
+                    placeholder="Minimum 4 characters"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPasswordInput((v) => !v)}
+                    aria-label={showNewPasswordInput ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                  >
+                    {showNewPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="settings-confirm-password"
+                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                >
+                  Confirm New Password *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="settings-confirm-password"
+                    type={showConfirmPasswordInput ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    minLength={4}
+                    disabled={isChangingOwnPassword}
+                    value={confirmPasswordInput}
+                    onChange={(e) => {
+                      setConfirmPasswordInput(e.target.value);
+                      if (passwordChangeError) setPasswordChangeError(null);
+                    }}
+                    placeholder="Re-enter new password"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPasswordInput((v) => !v)}
+                    aria-label={showConfirmPasswordInput ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                  >
+                    {showConfirmPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Simple 2-Rule Password Requirements (4+ characters & match, no strict complexity rules) */}
+              <div className="p-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] space-y-1 text-[11px]">
+                <div className={`flex items-center gap-2 ${ownHasMinLength ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+                  <Check className={`w-3.5 h-3.5 ${ownHasMinLength ? 'opacity-100' : 'opacity-30'}`} />
+                  <span>At least 4 characters long</span>
+                </div>
+                <div className={`flex items-center gap-2 ${ownPasswordsMatch ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+                  <Check className={`w-3.5 h-3.5 ${ownPasswordsMatch ? 'opacity-100' : 'opacity-30'}`} />
+                  <span>New password and confirmation match</span>
+                </div>
+                {ownSameAsCurrent && (
+                  <p className="text-[10.5px] text-amber-400 pt-0.5">
+                    New password must differ from your current password.
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={isChangingOwnPassword || !isOwnPasswordFormValid}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-md shadow-[#00d26a]/20 flex items-center justify-center gap-2 transition-all disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99]"
+              >
+                {isChangingOwnPassword ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                    <span>Updating Password...</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-3.5 h-3.5 text-black" />
+                    <span>Update Account Password</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="lg:col-span-5 space-y-3">
+              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                  <ShieldCheck className="w-4 h-4 text-[#00d26a]" />
+                  <span>Credential Rotation Status</span>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-[11px] space-y-1">
+                  <span className="text-slate-400 block">Last Password Update</span>
+                  <span className="font-bold text-white block">
+                    {effectivePasswordUpdatedAt
+                      ? new Date(effectivePasswordUpdatedAt).toLocaleString()
+                      : 'Not rotated since initial account setup'}
+                  </span>
+                </div>
+
+                <ul className="space-y-1.5 text-[11px] text-slate-400 leading-snug">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
+                    <span>Existing tokens issued before this change are invalidated immediately across other devices.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
+                    <span>Every password rotation and invalid-password attempt is written to the immutable audit log.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
+                    <span>Simple 4+ character passwords are accepted with Argon2id hashing at rest.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Add Admin Modal (SUPERADMIN only) */}

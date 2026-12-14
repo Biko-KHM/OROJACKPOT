@@ -16,6 +16,7 @@ export interface AdminSessionPayload extends JwtPayload {
   role: UserRole;
   csrfToken: string;
   jti?: string;
+  pwdTs?: number;
   type: 'admin_session';
 }
 
@@ -114,7 +115,11 @@ export function verifyAdminTempTotpToken(token: string): AdminTempTotpPayload {
   return payload;
 }
 
-export function signAdminSessionToken(admin: { id: string; email: string; role: UserRole }, csrfToken: string): string {
+export function signAdminSessionToken(
+  admin: { id: string; email: string; role: UserRole; passwordUpdatedAt?: Date | string | null },
+  csrfToken: string,
+): string {
+  const pwdTs = admin.passwordUpdatedAt ? new Date(admin.passwordUpdatedAt).getTime() : 0;
   return jwt.sign(
     {
       sub: admin.id,
@@ -122,6 +127,7 @@ export function signAdminSessionToken(admin: { id: string; email: string; role: 
       role: admin.role,
       csrfToken,
       jti: crypto.randomUUID(),
+      pwdTs: Number.isFinite(pwdTs) ? pwdTs : 0,
       type: 'admin_session',
     },
     config.ADMIN_SESSION_SECRET,

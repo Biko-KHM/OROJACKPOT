@@ -1,4 +1,5 @@
 import { prisma } from '../../db/index.js';
+import { ensureAdminCredentialSecurityColumns } from '../../db/schemaGuard.js';
 import { config } from '../../config/index.js';
 import { UserRole } from '@prisma/client';
 import { verifySync } from 'otplib';
@@ -52,6 +53,7 @@ export async function bootstrapSuperadmin(): Promise<void> {
   logger.info({ email, tgId: String(tgId) }, '[Bootstrap] Verifying Superadmin credentials in database');
 
   try {
+    await ensureAdminCredentialSecurityColumns();
     const passwordHash = await hashPassword(password);
 
     // 1. Check if an admin credential already exists with this email
@@ -61,6 +63,21 @@ export async function bootstrapSuperadmin(): Promise<void> {
     });
 
     if (existingCred) {
+      // Never overwrite a manually rotated passwordHash (protects against leaked default env credentials)
+      if (existingCred.passwordUpdatedAt) {
+        if (existingCred.user.role !== UserRole.SUPERADMIN) {
+          await prisma.user.update({
+            where: { id: existingCred.userId },
+            data: { role: UserRole.SUPERADMIN },
+          });
+        }
+        logger.info(
+          { email, userId: existingCred.userId },
+          '[Bootstrap] Superadmin has manually rotated password; preserving database credentials',
+        );
+        return;
+      }
+
       // Update password hash, unlock account, ensure role is SUPERADMIN
       await prisma.adminCredential.update({
         where: { email },
@@ -96,16 +113,23 @@ export async function bootstrapSuperadmin(): Promise<void> {
 
     if (existingUser) {
       if (existingUser.adminCredential) {
-        await prisma.adminCredential.update({
-          where: { userId: existingUser.id },
-          data: {
-            email,
-            passwordHash,
-            failedAttempts: 0,
-            lockedUntil: null,
-            mustChangePassword: false,
-          },
-        });
+        if (!existingUser.adminCredential.passwordUpdatedAt) {
+          await prisma.adminCredential.update({
+            where: { userId: existingUser.id },
+            data: {
+              email,
+              passwordHash,
+              failedAttempts: 0,
+              lockedUntil: null,
+              mustChangePassword: false,
+            },
+          });
+        } else {
+          logger.info(
+            { email, userId: existingUser.id },
+            '[Bootstrap] Existing adminCredential already rotated password; preserving passwordHash',
+          );
+        }
       } else {
         await prisma.adminCredential.create({
           data: {
@@ -193,7 +217,7 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
   const isSuperAdmin = Boolean(configuredTgId && BigInt(configuredTgId) === verified.telegramUserId);
   const preserveStaffProfile = Boolean(
     existingUser &&
-      (existingUser.role === UserRole.ADMIN || existingUser.role === UserRole.SUPERADMIN),
+    (existingUser.role === UserRole.ADMIN || existingUser.role === UserRole.SUPERADMIN),
   );
 
   // Upsert user profile (preserve official First/Last Name configured for ADMIN/SUPERADMIN reviewers)
@@ -260,10 +284,10 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
 
   const isProfileChanged = Boolean(
     existingUser &&
-      user.role === UserRole.CUSTOMER &&
-      (existingUser.username !== user.username ||
-        existingUser.firstName !== user.firstName ||
-        existingUser.lastName !== user.lastName),
+    user.role === UserRole.CUSTOMER &&
+    (existingUser.username !== user.username ||
+      existingUser.firstName !== user.firstName ||
+      existingUser.lastName !== user.lastName),
   );
   if (!existingUser || isProfileChanged) {
     if (!existingUser) {
@@ -302,6 +326,7 @@ export async function authenticateTelegramCustomer(initData: string, requestId?:
 
 // 2. Admin Login (Stage 1: Credentials)
 export async function loginAdmin(email: string, password: string, requestId?: string) {
+  await ensureAdminCredentialSecurityColumns();
   const normalizedEmail = email.toLowerCase().trim();
   const envSuperadminEmail = (process.env.INITIAL_SUPERADMIN_EMAIL || 'admin@orojackpot.com').toLowerCase().trim();
   const envSuperadminPassword = process.env.INITIAL_SUPERADMIN_PASSWORD || 'OrojackpotAdmin2026!';
@@ -395,6 +420,7 @@ export async function loginAdmin(email: string, password: string, requestId?: st
       id: admin.userId,
       email: admin.email,
       role: admin.user.role,
+      passwordUpdatedAt: admin.passwordUpdatedAt,
     },
     csrfToken,
   );
@@ -423,6 +449,7 @@ export async function loginAdmin(email: string, password: string, requestId?: st
       firstName: admin.user.firstName,
       lastName: admin.user.lastName,
       mustChangePassword: admin.mustChangePassword,
+      passwordUpdatedAt: admin.passwordUpdatedAt ? admin.passwordUpdatedAt.toISOString() : null,
     },
   };
 }
@@ -477,6 +504,7 @@ export async function verifyAdminTotp(tempToken: string, code: string, requestId
       id: admin.userId,
       email: admin.email,
       role: admin.user.role,
+      passwordUpdatedAt: admin.passwordUpdatedAt,
     },
     csrfToken,
   );
@@ -501,6 +529,7 @@ export async function verifyAdminTotp(tempToken: string, code: string, requestId
       firstName: admin.user.firstName,
       lastName: admin.user.lastName,
       mustChangePassword: admin.mustChangePassword,
+      passwordUpdatedAt: admin.passwordUpdatedAt ? admin.passwordUpdatedAt.toISOString() : null,
     },
   };
 }
