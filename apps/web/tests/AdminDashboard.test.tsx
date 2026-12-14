@@ -984,7 +984,10 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getAllByText('Admin Review Campaign').length).toBeGreaterThanOrEqual(1);
     });
 
-    // 2. Verify Structured Table Headers
+    // 2. Verify Expected ETB Volume and Fraud Alerts summary cards are removed & Structured Table Headers remain
+    expect(screen.queryByText(/Expected ETB Volume/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Fraud Alerts$/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Filtered Queue')).toBeInTheDocument();
     expect(screen.getByText('Customer')).toBeInTheDocument();
     expect(screen.getByText('Campaign')).toBeInTheDocument();
     expect(screen.getByText('Tickets & Total')).toBeInTheDocument();

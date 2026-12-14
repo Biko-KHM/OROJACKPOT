@@ -381,21 +381,6 @@ export const PaymentReviewsView: React.FC = () => {
     return range;
   };
 
-  // KPI calculations for filtered set
-  const currentTotalAmount = useMemo(() => {
-    return filteredSubmissions.reduce(
-      (acc, sub) => acc + (Number(sub.reservation.totalAmountMinor || '0') || 0),
-      0
-    );
-  }, [filteredSubmissions]);
-
-  const currentFlaggedCount = useMemo(() => {
-    return filteredSubmissions.filter((sub) => {
-      const isDuplicateHash = (duplicatesMap.hashCounts.get(sub.fileSha256) || 0) > 1;
-      return isDuplicateHash;
-    }).length;
-  }, [filteredSubmissions, duplicatesMap]);
-
   const handleOpenReview = async (item: PaymentSubmissionReviewItem) => {
     setActiveReviewItem(item);
     setComparedWithBankRecord(false);
@@ -684,7 +669,7 @@ export const PaymentReviewsView: React.FC = () => {
       </div>
 
       {/* Quick Summary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <div className="p-3.5 rounded-2xl bg-[#0e131b] border border-[#1a2230] flex flex-col justify-between shadow-md">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Filtered Queue</span>
           <span className="text-lg font-black text-white mt-1 font-mono">{filteredSubmissions.length}</span>
@@ -693,27 +678,6 @@ export const PaymentReviewsView: React.FC = () => {
           <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">To Be Approved</span>
           <span className="text-lg font-black text-amber-400 mt-1 font-mono">
             {filteredSubmissions.filter((s) => s.status === 'SUBMITTED').length}
-          </span>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-[#0e131b] border border-[#1a2230] flex flex-col justify-between shadow-md">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Expected ETB Volume</span>
-          <span className="text-lg font-black text-emerald-400 mt-1 font-mono">{formatETB(currentTotalAmount.toString())}</span>
-        </div>
-        <div
-          className={`p-3.5 rounded-2xl border flex flex-col justify-between shadow-md ${currentFlaggedCount > 0 ? 'bg-rose-950/30 border-rose-900/40' : 'bg-[#0e131b] border-[#1a2230]'
-            }`}
-        >
-          <span
-            className={`text-[10px] font-bold uppercase tracking-wider ${currentFlaggedCount > 0 ? 'text-rose-400' : 'text-slate-400'
-              }`}
-          >
-            Fraud Alerts
-          </span>
-          <span
-            className={`text-lg font-black mt-1 font-mono ${currentFlaggedCount > 0 ? 'text-rose-400' : 'text-slate-400'
-              }`}
-          >
-            {currentFlaggedCount}
           </span>
         </div>
       </div>
@@ -1264,7 +1228,7 @@ export const PaymentReviewsView: React.FC = () => {
                         <span className="text-slate-400 shrink-0">Reserved Tickets:</span>
                         <span className="font-bold text-white font-mono text-right break-words">
                           {activeReviewItem.reservation.ticketNumbers &&
-                          activeReviewItem.reservation.ticketNumbers.length > 0
+                            activeReviewItem.reservation.ticketNumbers.length > 0
                             ? activeReviewItem.reservation.ticketNumbers.join(', ')
                             : `${activeReviewItem.reservation.ticketCount} ticket(s)`}
                         </span>
@@ -1351,17 +1315,15 @@ export const PaymentReviewsView: React.FC = () => {
                       const reviewChain = activeReviewItem.reviews || [];
                       return (
                         <div
-                          className={`p-3.5 rounded-2xl border space-y-2.5 text-xs ${
-                            isApproved
+                          className={`p-3.5 rounded-2xl border space-y-2.5 text-xs ${isApproved
                               ? 'bg-[#081611] border-[#123c2a]'
                               : 'bg-rose-950/20 border-rose-900/40'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
-                                isApproved ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
+                              className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${isApproved ? 'text-emerald-400' : 'text-rose-400'
+                                }`}
                             >
                               {isApproved ? (
                                 <CheckCircle className="w-3.5 h-3.5" />
@@ -1383,11 +1345,10 @@ export const PaymentReviewsView: React.FC = () => {
                             <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#080b10] border border-[#1a2230]">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <span
-                                  className={`w-8 h-8 rounded-xl border flex items-center justify-center font-black font-mono text-xs shrink-0 ${
-                                    modalApprover.role === 'SUPERADMIN'
+                                  className={`w-8 h-8 rounded-xl border flex items-center justify-center font-black font-mono text-xs shrink-0 ${modalApprover.role === 'SUPERADMIN'
                                       ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
                                       : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                  }`}
+                                    }`}
                                 >
                                   {getReviewerInitials(resolveReviewerLabel(modalApprover))}
                                 </span>
@@ -1397,11 +1358,10 @@ export const PaymentReviewsView: React.FC = () => {
                                       {resolveReviewerLabel(modalApprover)}
                                     </span>
                                     <span
-                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black border ${
-                                        modalApprover.role === 'SUPERADMIN'
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black border ${modalApprover.role === 'SUPERADMIN'
                                           ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                                           : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                                      }`}
+                                        }`}
                                     >
                                       {modalApprover.role === 'SUPERADMIN' ? (
                                         <Crown className="w-2.5 h-2.5" />
