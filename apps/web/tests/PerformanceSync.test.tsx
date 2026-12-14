@@ -151,9 +151,9 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     expect(lotteryCalls).toBeLessThanOrEqual(1);
     expect(holdCalls).toBeLessThanOrEqual(1);
 
-    // 4. Switch to My Tickets and back to Lotteries -> zero full-screen CustomLoader re-appears for campaigns
+    // 4. Switch to My Tickets and back to Online House -> zero full-screen CustomLoader re-appears for campaigns
     fireEvent.click(screen.getByLabelText('My Tickets'));
-    fireEvent.click(screen.getByLabelText('Lotteries'));
+    fireEvent.click(screen.getByLabelText('Online House'));
     expect(screen.getByText('Equb Gold Draw')).toBeInTheDocument();
     expect(screen.queryByText('Loading active Ekubs')).not.toBeInTheDocument();
 

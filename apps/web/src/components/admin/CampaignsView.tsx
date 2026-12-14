@@ -994,7 +994,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
         <div>
           <h2 className="text-xl font-black text-white tracking-tight">Campaign Manager</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Configure lottery rules, prizes, pricing, and lifecycle states
+            Configure Online House rules, prizes, pricing, and lifecycle states
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -1060,7 +1060,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
         <CustomLoader
           fullScreen={false}
           message="Loading campaigns"
-          subtitle="Fetching active and historical lottery campaigns"
+          subtitle="Fetching active and historical Online House campaigns"
         />
       ) : filteredCampaigns.length === 0 ? (
         <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800/80 text-slate-400 text-xs">
@@ -1445,7 +1445,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
             <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 text-white font-extrabold text-sm">
                 <Layers className="w-4 h-4 text-emerald-400" />
-                <span>Create New Lottery Campaign</span>
+                <span>Create New Online House Campaign</span>
               </div>
               <button
                 type="button"
@@ -1849,7 +1849,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 leading-tight">
-                    Generates inventory ({parseInt(newEnd, 10) - parseInt(newStart, 10) + 1 || 0} tickets) and immediately makes lottery live.
+                    Generates inventory ({parseInt(newEnd, 10) - parseInt(newStart, 10) + 1 || 0} tickets) and immediately makes Online House live.
                   </p>
                 </button>
               </div>
@@ -2109,7 +2109,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   onFocus={handleInputFocus}
-                  placeholder="Official lottery rules, terms, drawing details..."
+                  placeholder="Official Online House rules, terms, drawing details..."
                   className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
@@ -2224,7 +2224,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Enter the ticket number drawn during your offline physical lottery event.
+                    Enter the ticket number drawn during your offline physical Online House event.
                   </p>
                 </div>
 

@@ -71,7 +71,7 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
           <span className="font-extrabold block mb-1">Temporary Password In Use</span>
           Your account was provisioned with a temporary administrator password. For system
           security and regulatory compliance, you must establish a new private password before
-          accessing the lottery management portal.
+          accessing the Online House management portal.
         </div>
 
         {errorMessage && (

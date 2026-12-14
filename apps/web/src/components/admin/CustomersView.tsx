@@ -778,7 +778,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           <thead>
                             <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                               <th className="py-2.5 px-3">Reference</th>
-                              <th className="py-2.5 px-3">Lottery Campaign</th>
+                              <th className="py-2.5 px-3">Online House Campaign</th>
                               <th className="py-2.5 px-3 text-center">Status</th>
                               <th className="py-2.5 px-3">Ticket Numbers</th>
                               <th className="py-2.5 px-3 text-right">Amount (ETB)</th>
@@ -946,7 +946,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-400">
                   {blockTarget.isBlocked
-                    ? 'Allow player to reserve lottery tickets again'
+                    ? 'Allow player to reserve Online House tickets again'
                     : 'Prevent player from reserving new tickets or participating in draws'}
                 </p>
               </div>

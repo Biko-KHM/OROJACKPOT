@@ -324,7 +324,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-xs sm:text-sm font-bold text-white font-display truncate">
-                        {res.lottery?.title || 'Lottery'}
+                        {res.lottery?.title || 'Online House'}
                       </h4>
                       {res.lottery?.prizeDescription && (
                         <div className="flex items-center gap-1.5 text-xs text-[#f59e0b] font-medium mt-0.5 truncate">

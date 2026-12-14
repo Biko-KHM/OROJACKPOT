@@ -940,7 +940,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   />
                 </div>
                 <p className="text-[10.5px] text-fulus-muted text-center">
-                  Official drawing video recorded and verified by lottery administration.
+                  Official drawing video recorded and verified by Online House administration.
                 </p>
               </div>
             ) : (

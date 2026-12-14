@@ -95,7 +95,7 @@ export async function prepareDrawCommitment({
   requestId,
 }: PrepareDrawCommitmentParams) {
   if (adminRole !== UserRole.SUPERADMIN) {
-    throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can prepare lottery draw commitments.', 403);
+    throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can prepare Online House draw commitments.', 403);
   }
 
   const commitmentResult = await prisma.$transaction(async (tx) => {
@@ -105,7 +105,7 @@ export async function prepareDrawCommitment({
     });
 
     if (!lottery) {
-      throw new DrawError('NOT_FOUND', 'Lottery campaign not found.', 404);
+      throw new DrawError('NOT_FOUND', 'Online House campaign not found.', 404);
     }
 
     if (lottery.status !== LotteryStatus.CLOSED && lottery.status !== LotteryStatus.COMPLETED) {
@@ -260,7 +260,7 @@ export async function executeDrawFromCommitment({
   requestId,
 }: ExecuteCommittedDrawParams) {
   if (adminRole !== UserRole.SUPERADMIN) {
-    throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can execute lottery draws.', 403);
+    throw new DrawError('FORBIDDEN', 'Only SUPERADMIN can execute Online House draws.', 403);
   }
 
   const executed = await prisma.$transaction(async (tx) => {

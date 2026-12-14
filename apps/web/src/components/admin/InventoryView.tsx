@@ -706,7 +706,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   Campaign & Ticket
                 </span>
                 <span className="text-sm font-bold text-white">
-                  {selectedCampaign?.title || 'Lottery'}
+                  {selectedCampaign?.title || 'Online House'}
                 </span>
                 <span className="ml-2 font-mono text-sm font-black text-emerald-400">
                   #{selectedItemForReserve.numberValue.toString().padStart(4, '0')}

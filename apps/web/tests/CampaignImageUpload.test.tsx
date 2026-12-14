@@ -168,6 +168,8 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
     render(<CampaignsView onInspectInventory={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+    expect(screen.getByText('Create New Online House Campaign')).toBeInTheDocument();
+    expect(screen.queryByText(/Create New Lottery Campaign/i)).not.toBeInTheDocument();
     const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
     expect(fileInput).toBeTruthy();
     // Must include a non-media MIME alongside image/* to bypass Android Telegram Photo Picker bugs

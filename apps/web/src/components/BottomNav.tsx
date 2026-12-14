@@ -11,7 +11,7 @@ interface BottomNavProps {
 
 export const BottomNav: React.FC<BottomNavProps> = React.memo(({ activeTab, onSelectTab }) => {
   const tabs = [
-    { id: 'home' as const, label: 'Lotteries', icon: Home },
+    { id: 'home' as const, label: 'Online House', icon: Home },
     { id: 'tickets' as const, label: 'My Tickets', icon: History },
     { id: 'about' as const, label: 'About', icon: Info },
   ];

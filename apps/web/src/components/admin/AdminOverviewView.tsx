@@ -177,7 +177,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
             {metrics?.activeCampaignsCount || 0}
           </div>
           <div className="mt-3 text-[11px] text-[#94a3b8] flex items-center gap-1 font-bold">
-            <span>Manage Lotteries</span>
+            <span>Manage Online House</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>

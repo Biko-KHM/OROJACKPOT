@@ -715,7 +715,7 @@ export async function handleMyTicketsCommand(chatId: number | string | bigint, f
       inline_keyboard: [
         [
           {
-            text: '🎟 Open Lottery App',
+            text: '🎟 Open Online House App',
             web_app: { url: miniAppUrl },
           },
         ],
@@ -1255,13 +1255,13 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     if (!pendingReservation) {
       await client.sendMessage(
         chatId,
-        `ℹ️ <b>Receipt received</b>, but you do not have an active lottery reservation awaiting payment.\n\nOpen the Mini App to select your lucky numbers first!`,
+        `ℹ️ <b>Receipt received</b>, but you do not have an active Online House reservation awaiting payment.\n\nOpen the Mini App to select your lucky numbers first!`,
         {
           reply_markup: {
             inline_keyboard: [
               [
                 {
-                  text: '🎟 Open Lottery App',
+                  text: '🎟 Open Online House App',
                   web_app: { url: getCleanMiniAppUrl() },
                 },
               ],

@@ -120,7 +120,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             <div className="flex items-center justify-between">
               <span className="text-[#94a3b8]">Campaign:</span>
               <span className="font-bold text-white truncate max-w-[200px]">
-                {lottery?.title || 'Lottery'}
+                {lottery?.title || 'Online House'}
               </span>
             </div>
             <div className="flex items-center justify-between">

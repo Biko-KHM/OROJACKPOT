@@ -153,7 +153,7 @@ export async function createReservation(
   const { lotteryId, userId, numbers, idempotencyKey, requestId } = input;
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lotteryId)) {
-    throw new ReservationError('NOT_FOUND', 'Invalid lottery campaign ID format.', 404);
+    throw new ReservationError('NOT_FOUND', 'Invalid Online House campaign ID format.', 404);
   }
 
   // 1. Validate request shape synchronously before touching PostgreSQL
@@ -241,7 +241,7 @@ export async function createReservation(
   }
 
   if (!lottery) {
-    throw new ReservationError('NOT_FOUND', 'Lottery campaign not found.', 404);
+    throw new ReservationError('NOT_FOUND', 'Online House campaign not found.', 404);
   }
 
   if (lottery.status !== LotteryStatus.OPEN) {

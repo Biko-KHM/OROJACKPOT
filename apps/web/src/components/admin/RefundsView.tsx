@@ -113,7 +113,7 @@ export const RefundsView: React.FC = () => {
             </h2>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Confirmed ticket buyers whose lottery was cancelled. Mark records as PAID after manual CBE / Telebirr transfers.
+            Confirmed ticket buyers whose Online House was cancelled. Mark records as PAID after manual CBE / Telebirr transfers.
           </p>
         </div>
       </div>
@@ -218,7 +218,7 @@ export const RefundsView: React.FC = () => {
           <div className="p-12 text-center text-xs text-slate-500">
             <RotateCcw className="w-8 h-8 mx-auto mb-2 text-slate-700" />
             <p className="font-bold text-slate-400">No refunds found</p>
-            <p className="text-[11px] mt-0.5">Cancelled lottery ticket holders will appear here automatically.</p>
+            <p className="text-[11px] mt-0.5">Cancelled Online House ticket holders will appear here automatically.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

@@ -31,7 +31,7 @@ export const translations = {
     comingSoonBadge: 'COMING SOON',
     comingSoonSubtitle: 'Ticket sales opening soon! Stay tuned.',
     comingSoonModalTitle: 'Coming Soon!',
-    comingSoonModalDesc: 'Ticket sales have not opened yet for this lottery. Prepare your lucky numbers and stay tuned to our Telegram channel for the launch announcement!',
+    comingSoonModalDesc: 'Ticket sales have not opened yet for this Online House. Prepare your lucky numbers and stay tuned to our Telegram channel for the launch announcement!',
     gotIt: 'Got It',
     grandPrize: 'Grand Prize',
     ticketPrice: 'Price per Ticket',
@@ -119,7 +119,7 @@ export const translations = {
     ticketsConfirmed: 'Congratulations! Your Tickets are Confirmed',
     goodLuck: 'Your numbers are locked in for the official draw. Good luck!',
     rejectionReason: 'Reason for Rejection',
-    tryAgain: 'Browse Lotteries Again',
+    tryAgain: 'Browse Online House Again',
 
     // History
     myHistory: 'Your Purchase History',

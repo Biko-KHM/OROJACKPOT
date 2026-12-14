@@ -40,7 +40,7 @@ adminDrawsRouter.post('/lotteries/:id/draw-commit', async (req: Request, res: Re
 
   if (!uuidSchema.safeParse(lotteryId).success) {
     res.status(400).json({
-      error: { code: 'INVALID_ID', message: 'Invalid lottery ID format', requestId },
+      error: { code: 'INVALID_ID', message: 'Invalid Online House ID format', requestId },
     });
     return;
   }
@@ -97,7 +97,7 @@ adminDrawsRouter.get('/lotteries/:id/commitments', async (req: Request, res: Res
 
   if (!uuidSchema.safeParse(lotteryId).success) {
     res.status(400).json({
-      error: { code: 'INVALID_ID', message: 'Invalid lottery ID format', requestId },
+      error: { code: 'INVALID_ID', message: 'Invalid Online House ID format', requestId },
     });
     return;
   }
@@ -190,7 +190,7 @@ adminDrawsRouter.post('/lotteries/:id/draw', async (req: Request, res: Response)
 
   if (!uuidSchema.safeParse(lotteryId).success) {
     res.status(400).json({
-      error: { code: 'INVALID_ID', message: 'Invalid lottery ID format', requestId },
+      error: { code: 'INVALID_ID', message: 'Invalid Online House ID format', requestId },
     });
     return;
   }
@@ -255,7 +255,7 @@ adminDrawsRouter.get('/lotteries/:id/draws', async (req: Request, res: Response)
 
   if (!uuidSchema.safeParse(lotteryId).success) {
     res.status(400).json({
-      error: { code: 'INVALID_ID', message: 'Invalid lottery ID format', requestId },
+      error: { code: 'INVALID_ID', message: 'Invalid Online House ID format', requestId },
     });
     return;
   }
