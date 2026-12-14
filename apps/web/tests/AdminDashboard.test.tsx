@@ -1872,5 +1872,59 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     const removeAdminBtns = screen.getAllByRole('button', { name: /Remove operator@lottery\.et/i });
     expect(removeAdminBtns[0]).toBeEnabled();
   });
+
+  it('21. InventoryView requests up to 10,000 numbers and displays full 1-5000 campaign inventory', async () => {
+    let requestedInventoryUrl = '';
+    const full5000Numbers = Array.from({ length: 5000 }, (_, idx) => ({
+      id: `num-${idx + 1}`,
+      numberValue: idx + 1,
+      status: 'AVAILABLE' as const,
+      activeClaim: null,
+    }));
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/inventory')) {
+        requestedInventoryUrl = urlStr;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => full5000Numbers,
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              ...mockCampaignOpen,
+              id: 'camp-5000',
+              title: 'ABERA HAILU ONLINE HOUSE',
+              numberStart: 1,
+              numberEnd: 5000,
+            },
+          ],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<InventoryView initialLotteryId="camp-5000" />);
+
+    await waitFor(() => {
+      expect(requestedInventoryUrl).toContain('limit=10000');
+      expect(screen.getByText('5000')).toBeInTheDocument();
+      expect(screen.getByText(/5000 Available/i)).toBeInTheDocument();
+    });
+
+    // Filtering to #5000 confirms numbers beyond 2500 are loaded and interactive
+    const searchInput = screen.getByPlaceholderText(/e\.g\. 42/i);
+    fireEvent.change(searchInput, { target: { value: '5000' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('#5000')).toBeInTheDocument();
+    });
+  });
 });
 

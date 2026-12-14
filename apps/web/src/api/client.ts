@@ -1199,7 +1199,7 @@ export const api = {
     const params = new URLSearchParams();
     if (status) params.set('status', status);
     if (search !== undefined && !isNaN(search)) params.set('search', search.toString());
-    params.set('limit', '2500');
+    params.set('limit', '10000');
     const query = params.toString() ? `?${params.toString()}` : '';
     const cacheKey = `admin_inventory_${lotteryId}_${status || 'ALL'}_${search !== undefined && !isNaN(search) ? search : ''}`;
     return dedupedCachedFetch(cacheKey, 30000, options?.forceRefresh, () =>

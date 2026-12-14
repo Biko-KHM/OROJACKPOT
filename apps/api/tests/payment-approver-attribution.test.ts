@@ -241,6 +241,11 @@ describe('Admin-Only Payment Approver Accountability', () => {
 
     const invResp = await getJson('/admin/lotteries/lot-1/inventory');
     expect(invResp.status).toBe(200);
+    expect(mocks.lotteryNumberFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 10000,
+      }),
+    );
     expect(invResp.json[0].activeClaim.approvedBy).toMatchObject({
       id: 'sa-3',
       displayName: 'Mekdes Alemu',
