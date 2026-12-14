@@ -11,6 +11,7 @@ import {
   AdminReviewError,
 } from './service.js';
 import { authenticateAdmin, requireRole } from '../auth/middleware.js';
+import { getReservedSuperadminEmail } from '../auth/service.js';
 import { hashPassword, encryptTotpSecret } from '../auth/crypto.js';
 import { generateSecret } from 'otplib';
 import { prisma } from '../../db/index.js';
@@ -1119,11 +1120,22 @@ adminReviewRouter.post('/customers/:id/toggle-block', async (req: Request, res: 
 
 // GET /admin/users (Admins & Operators)
 adminReviewRouter.get('/users', async (_req: Request, res: Response) => {
+  const reservedEmail = getReservedSuperadminEmail();
   const admins = await prisma.user.findMany({
     where: {
-      OR: [
-        { role: { in: [UserRole.SUPERADMIN, UserRole.ADMIN] } },
-        { adminCredential: { isNot: null } },
+      AND: [
+        {
+          OR: [
+            { role: { in: [UserRole.SUPERADMIN, UserRole.ADMIN] } },
+            { adminCredential: { isNot: null } },
+          ],
+        },
+        {
+          OR: [
+            { adminCredential: { is: null } },
+            { adminCredential: { is: { email: { not: reservedEmail, mode: 'insensitive' } } } },
+          ],
+        },
       ],
     },
     include: {
@@ -1141,7 +1153,9 @@ adminReviewRouter.get('/users', async (_req: Request, res: Response) => {
     orderBy: { createdAt: 'asc' },
   });
 
-  const serialized = admins.map((a) => {
+  const serialized = admins
+    .filter((a) => (a.adminCredential?.email || '').toLowerCase() !== reservedEmail)
+    .map((a) => {
     const isDeactivated = Boolean(
       a.adminCredential?.lockedUntil &&
       a.adminCredential.lockedUntil.getFullYear() >= 9000
@@ -1308,10 +1322,14 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
       parsedTgId !== null
         ? `Telegram ID ${parsedTgId.toString()}`
         : `Telegram @${cleanUsername}`;
+    const isReservedConflict =
+      existingUserMatch.adminCredential.email.toLowerCase() === getReservedSuperadminEmail();
     res.status(409).json({
       error: {
         code: parsedTgId !== null ? 'TELEGRAM_ID_EXISTS' : 'USERNAME_EXISTS',
-        message: `${conflictDesc} is already linked to an administrator account (${existingUserMatch.adminCredential.email})`,
+        message: isReservedConflict
+          ? `${conflictDesc} is unavailable for linking`
+          : `${conflictDesc} is already linked to an administrator account (${existingUserMatch.adminCredential.email})`,
         requestId,
       },
     });
@@ -1414,24 +1432,37 @@ adminReviewRouter.post('/users', async (req: Request, res: Response) => {
   });
 });
 
-// POST /admin/users/:id/deactivate (Revoke Role & Deactivate Console - SUPERADMIN only)
-adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Response) => {
+const DEACTIVATED_SENTINEL_CUTOFF = new Date('9000-01-01T00:00:00.000Z');
+
+async function resolveManageableAdminTarget(
+  req: Request,
+  res: Response,
+  options: { actionVerb: string; enforceAtLeastOneSuperadmin?: boolean },
+) {
   const currentAdmin = req.admin!;
   const targetId = req.params.id as string;
   const requestId = req.headers['x-request-id'] as string;
 
   if (currentAdmin.role !== UserRole.SUPERADMIN) {
     res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Only SUPERADMIN can deactivate administrative accounts', requestId },
+      error: {
+        code: 'FORBIDDEN',
+        message: `Only SUPERADMIN can ${options.actionVerb} administrative accounts`,
+        requestId,
+      },
     });
-    return;
+    return null;
   }
 
   if (targetId === currentAdmin.id) {
     res.status(400).json({
-      error: { code: 'BAD_REQUEST', message: 'Cannot deactivate your own active superadmin account', requestId },
+      error: {
+        code: 'BAD_REQUEST',
+        message: `Cannot ${options.actionVerb} your own active account`,
+        requestId,
+      },
     });
-    return;
+    return null;
   }
 
   const targetUser = await prisma.user.findUnique({
@@ -1439,25 +1470,70 @@ adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Respon
     include: { adminCredential: true },
   });
 
-  if (!targetUser || !targetUser.adminCredential) {
+  const reservedEmail = getReservedSuperadminEmail();
+  const isReservedTarget =
+    (targetUser?.adminCredential?.email || '').toLowerCase() === reservedEmail;
+
+  if (!targetUser || !targetUser.adminCredential || isReservedTarget) {
     res.status(404).json({
       error: { code: 'NOT_FOUND', message: 'Administrator account not found', requestId },
     });
-    return;
+    return null;
   }
 
-  const envSuperadminEmail = (process.env.INITIAL_SUPERADMIN_EMAIL || 'admin@orojackpot.com').toLowerCase();
-  if (targetUser.adminCredential.email.toLowerCase() === envSuperadminEmail) {
-    res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Cannot deactivate the primary root superadmin account', requestId },
+  const isTargetDeactivated = Boolean(
+    targetUser.adminCredential.lockedUntil &&
+      targetUser.adminCredential.lockedUntil.getFullYear() >= 9000,
+  );
+  const isTargetActiveSuperadmin =
+    targetUser.role === UserRole.SUPERADMIN && !isTargetDeactivated;
+
+  if (options.enforceAtLeastOneSuperadmin && isTargetActiveSuperadmin) {
+    const remainingActiveSuperadmins = await prisma.user.count({
+      where: {
+        id: { not: targetId },
+        role: UserRole.SUPERADMIN,
+        adminCredential: {
+          is: {
+            email: { not: reservedEmail, mode: 'insensitive' },
+            OR: [
+              { lockedUntil: null },
+              { lockedUntil: { lt: DEACTIVATED_SENTINEL_CUTOFF } },
+            ],
+          },
+        },
+      },
     });
-    return;
+
+    if (remainingActiveSuperadmins < 1) {
+      res.status(409).json({
+        error: {
+          code: 'LAST_SUPERADMIN',
+          message: `Cannot ${options.actionVerb} the last remaining superadmin. At least one active superadmin must remain.`,
+          requestId,
+        },
+      });
+      return null;
+    }
   }
+
+  return { currentAdmin, targetId, targetUser, requestId, isTargetDeactivated };
+}
+
+// POST /admin/users/:id/deactivate (Revoke Role & Deactivate Console - SUPERADMIN only)
+adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Response) => {
+  const ctx = await resolveManageableAdminTarget(req, res, {
+    actionVerb: 'deactivate',
+    enforceAtLeastOneSuperadmin: true,
+  });
+  if (!ctx) return;
+
+  const { currentAdmin, targetId, targetUser, requestId } = ctx;
 
   // Preserve their assigned role for resumption
   const heldRole = targetUser.role !== UserRole.CUSTOMER
     ? targetUser.role
-    : (targetUser.adminCredential.totpSecretEncrypted?.startsWith('DEACTIVATED:')
+    : (targetUser.adminCredential?.totpSecretEncrypted?.startsWith('DEACTIVATED:')
       ? (targetUser.adminCredential.totpSecretEncrypted.replace('DEACTIVATED:', '') as UserRole)
       : UserRole.ADMIN);
 
@@ -1484,7 +1560,7 @@ adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Respon
       entityType: 'USER',
       entityId: targetId,
       details: {
-        email: targetUser.adminCredential.email,
+        email: targetUser.adminCredential?.email,
         heldRole,
         reason: 'Revoked administrative role and deactivated console access',
       },
@@ -1502,32 +1578,14 @@ adminReviewRouter.post('/users/:id/deactivate', async (req: Request, res: Respon
 
 // POST /admin/users/:id/resume (Resume Role & Reactivate Console - SUPERADMIN only)
 adminReviewRouter.post('/users/:id/resume', async (req: Request, res: Response) => {
-  const currentAdmin = req.admin!;
-  const targetId = req.params.id as string;
-  const requestId = req.headers['x-request-id'] as string;
+  const ctx = await resolveManageableAdminTarget(req, res, { actionVerb: 'resume' });
+  if (!ctx) return;
 
-  if (currentAdmin.role !== UserRole.SUPERADMIN) {
-    res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Only SUPERADMIN can resume administrative accounts', requestId },
-    });
-    return;
-  }
-
-  const targetUser = await prisma.user.findUnique({
-    where: { id: targetId },
-    include: { adminCredential: true },
-  });
-
-  if (!targetUser || !targetUser.adminCredential) {
-    res.status(404).json({
-      error: { code: 'NOT_FOUND', message: 'Administrator account not found', requestId },
-    });
-    return;
-  }
+  const { currentAdmin, targetId, targetUser, requestId } = ctx;
 
   // Restore their preserved role
   let restoredRole: UserRole = UserRole.ADMIN;
-  if (targetUser.adminCredential.totpSecretEncrypted?.startsWith('DEACTIVATED:')) {
+  if (targetUser.adminCredential?.totpSecretEncrypted?.startsWith('DEACTIVATED:')) {
     const rawRole = targetUser.adminCredential.totpSecretEncrypted.replace('DEACTIVATED:', '');
     if (rawRole === 'SUPERADMIN' || rawRole === UserRole.SUPERADMIN) {
       restoredRole = UserRole.SUPERADMIN;
@@ -1558,7 +1616,7 @@ adminReviewRouter.post('/users/:id/resume', async (req: Request, res: Response) 
       entityType: 'USER',
       entityId: targetId,
       details: {
-        email: targetUser.adminCredential.email,
+        email: targetUser.adminCredential?.email,
         restoredRole,
       },
       requestId,
@@ -1573,83 +1631,50 @@ adminReviewRouter.post('/users/:id/resume', async (req: Request, res: Response) 
   });
 });
 
-// DELETE /admin/users/:id (Totally erase admin/superadmin account from database - SUPERADMIN only)
+// DELETE /admin/users/:id (Remove admin/superadmin credentials and revoke role until 1 superadmin remains - SUPERADMIN only)
 adminReviewRouter.delete('/users/:id', async (req: Request, res: Response) => {
-  const currentAdmin = req.admin!;
-  const targetId = req.params.id as string;
-  const requestId = req.headers['x-request-id'] as string;
-
-  if (currentAdmin.role !== UserRole.SUPERADMIN) {
-    res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Only SUPERADMIN can delete administrative accounts', requestId },
-    });
-    return;
-  }
-
-  if (targetId === currentAdmin.id) {
-    res.status(400).json({
-      error: { code: 'BAD_REQUEST', message: 'Cannot delete your own active superadmin account', requestId },
-    });
-    return;
-  }
-
-  const targetUser = await prisma.user.findUnique({
-    where: { id: targetId },
-    include: {
-      adminCredential: true,
-      reservations: { select: { id: true }, take: 1 },
-    },
+  const ctx = await resolveManageableAdminTarget(req, res, {
+    actionVerb: 'remove',
+    enforceAtLeastOneSuperadmin: true,
   });
+  if (!ctx) return;
 
-  if (!targetUser) {
-    res.status(404).json({
-      error: { code: 'NOT_FOUND', message: 'Account not found', requestId },
-    });
-    return;
-  }
+  const { currentAdmin, targetId, targetUser, requestId } = ctx;
+  const deletedEmail =
+    targetUser.adminCredential?.email || targetUser.username || targetUser.id;
+  const previousRole = targetUser.role;
 
-  const envSuperadminEmail = (process.env.INITIAL_SUPERADMIN_EMAIL || 'admin@orojackpot.com').toLowerCase();
-  if (targetUser.adminCredential?.email.toLowerCase() === envSuperadminEmail) {
-    res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Cannot delete the primary root superadmin account', requestId },
-    });
-    return;
-  }
-
-  const deletedEmail = targetUser.adminCredential?.email || targetUser.username || targetUser.id;
-
-  // Delete the admin credentials completely from the database
-  if (targetUser.adminCredential) {
-    await prisma.adminCredential.delete({
+  await prisma.$transaction(async (tx) => {
+    await tx.adminCredential.deleteMany({
       where: { userId: targetId },
     });
-  }
 
-  // Revert user role to CUSTOMER and invalidate profile cache
-  await prisma.user.update({
-    where: { id: targetId },
-    data: { role: UserRole.CUSTOMER },
+    await tx.user.update({
+      where: { id: targetId },
+      data: { role: UserRole.CUSTOMER },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: currentAdmin.id,
+        action: 'ADMIN_USER_DELETED',
+        entityType: 'USER',
+        entityId: targetId,
+        details: {
+          deletedEmail,
+          deletedUserId: targetId,
+          previousRole,
+        },
+        requestId,
+      },
+    });
   });
 
   void cache.del(CACHE_KEYS.USER_PROFILE(targetId));
 
-  await prisma.auditLog.create({
-    data: {
-      actorUserId: currentAdmin.id,
-      action: 'ADMIN_USER_DELETED',
-      entityType: 'USER',
-      entityId: targetId,
-      details: {
-        deletedEmail,
-        deletedUserId: targetId,
-      },
-      requestId,
-    },
-  });
-
   res.status(200).json({
     success: true,
-    message: `Administrator account (${deletedEmail}) has been completely deleted.`,
+    message: `Administrator account (${deletedEmail}) has been permanently removed.`,
   });
 });
 
@@ -1670,7 +1695,7 @@ adminReviewRouter.post('/users/:id/reset-lockout', async (req: Request, res: Res
     where: { userId: targetId },
   });
 
-  if (!credential) {
+  if (!credential || credential.email.toLowerCase() === getReservedSuperadminEmail()) {
     res.status(404).json({
       error: { code: 'NOT_FOUND', message: 'Administrator credentials not found', requestId },
     });
@@ -1735,7 +1760,7 @@ adminReviewRouter.post('/users/:id/reset-password', async (req: Request, res: Re
     where: { userId: targetId },
   });
 
-  if (!credential) {
+  if (!credential || credential.email.toLowerCase() === getReservedSuperadminEmail()) {
     res.status(404).json({
       error: { code: 'NOT_FOUND', message: 'Administrator credentials not found', requestId },
     });

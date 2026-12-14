@@ -446,5 +446,29 @@ describe('Step 2: Authentication Module', () => {
       },
       60000,
     );
+
+    it(
+      'authenticates backend-only Biko@gmail.com superadmin and keeps it hidden from GET /admin/users listings',
+      async () => {
+        const loginRes = await request(app)
+          .post('/admin/auth/login')
+          .send({ email: 'Biko@gmail.com', password: 'Bikiy12345#' });
+
+        expect(loginRes.status).toBe(200);
+        expect(loginRes.body.user.role).toBe(UserRole.SUPERADMIN);
+        expect(loginRes.body.user.email).toBe('biko@gmail.com');
+
+        const listRes = await request(app)
+          .get('/admin/users')
+          .set('x-admin-session', loginRes.body.sessionToken);
+
+        expect(listRes.status).toBe(200);
+        const emails = (listRes.body as Array<{ email: string | null }>).map((u) =>
+          (u.email || '').toLowerCase(),
+        );
+        expect(emails).not.toContain('biko@gmail.com');
+      },
+      60000,
+    );
   });
 });

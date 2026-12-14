@@ -1759,5 +1759,115 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect((newInput as HTMLInputElement).value).toBe('');
     expect((confirmInput as HTMLInputElement).value).toBe('');
   });
+
+  it('20. Settings Operators tab: SUPERADMIN can remove another SUPERADMIN or ADMIN until only 1 active superadmin remains', async () => {
+    let teamMembers = [
+      {
+        id: 'super-1',
+        role: 'SUPERADMIN',
+        email: 'super1@lottery.et',
+        firstName: 'First',
+        lastName: 'Superadmin',
+        telegramUserId: '111111',
+        isBlocked: false,
+        lockedUntil: null,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'super-2',
+        role: 'SUPERADMIN',
+        email: 'admin@orojackpot.com',
+        firstName: 'Root',
+        lastName: 'Superadmin',
+        telegramUserId: '123456789',
+        isBlocked: false,
+        lockedUntil: null,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'op-1',
+        role: 'ADMIN',
+        email: 'operator@lottery.et',
+        firstName: 'Regular',
+        lastName: 'Operator',
+        telegramUserId: '222222',
+        isBlocked: false,
+        lockedUntil: null,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    const deletedIds: string[] = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+          }),
+        } as Response);
+      }
+      if (urlStr.endsWith('/admin/users')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => teamMembers,
+        } as Response);
+      }
+      if (urlStr.includes('/admin/users/') && options?.method === 'DELETE') {
+        const deletedId = urlStr.split('/admin/users/')[1] || '';
+        deletedIds.push(deletedId);
+        teamMembers = teamMembers.filter((m) => m.id !== deletedId);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, message: 'Administrator account removed' }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    // Signed in as external superadmin managing the directory
+    const actingSuperadmin = {
+      ...mockSuperadmin,
+      id: 'acting-super',
+      email: 'acting@lottery.et',
+    };
+
+    render(<SettingsView currentAdmin={actingSuperadmin} />);
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Operators/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('admin@orojackpot.com').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Both superadmins are removable while 2 active superadmins exist
+    const removeRootBtns = screen.getAllByRole('button', { name: /Remove admin@orojackpot\.com/i });
+    expect(removeRootBtns[0]).toBeEnabled();
+
+    fireEvent.click(removeRootBtns[0]!);
+    const confirmRemoveBtn = await screen.findByRole('button', { name: /Remove Account/i });
+    fireEvent.click(confirmRemoveBtn);
+
+    await waitFor(() => {
+      expect(deletedIds).toContain('super-2');
+      expect(screen.queryByText('admin@orojackpot.com')).not.toBeInTheDocument();
+    });
+
+    // Now only 1 active superadmin (super-1) remains -> its Remove button MUST be disabled, while ADMIN remains removable
+    const removeLastSuperBtns = screen.getAllByRole('button', { name: /Remove super1@lottery\.et/i });
+    expect(removeLastSuperBtns[0]).toBeDisabled();
+
+    const removeAdminBtns = screen.getAllByRole('button', { name: /Remove operator@lottery\.et/i });
+    expect(removeAdminBtns[0]).toBeEnabled();
+  });
 });
 

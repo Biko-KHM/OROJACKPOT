@@ -441,22 +441,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
 
   const handleDelete = (u: AdminTeamMember) => {
     const name = u.email || u.username || u.id;
+    const roleLabel = u.role === 'SUPERADMIN' ? 'SUPERADMIN' : 'ADMIN';
     setConfirmModal({
       tone: 'rose',
-      title: 'Delete administrator account?',
-      description: `Permanently delete ${name} from the database? This cannot be undone.`,
-      confirmLabel: 'Delete Account',
+      title: u.role === 'SUPERADMIN' ? 'Remove superadmin account?' : 'Remove admin account?',
+      description: `Remove ${roleLabel} access and delete credentials for ${name}? Active sessions will be revoked immediately.`,
+      confirmLabel: 'Remove Account',
       onConfirm: async () => {
         setIsProcessingAction(u.id);
         setError(null);
         try {
           const res = await api.deleteAdminUser(u.id);
           setConfirmModal(null);
+          setUsers((prev) => prev.filter((item) => item.id !== u.id));
           setActionSuccess(res.message);
-          await fetchData();
+          await fetchData(false);
         } catch (err) {
           setConfirmModal(null);
-          setError(err instanceof Error ? err.message : 'Failed to delete admin account');
+          setError(err instanceof Error ? err.message : 'Failed to remove administrator account');
         } finally {
           setIsProcessingAction(null);
         }
@@ -590,21 +592,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
 
+  const activeSuperadminCount = safeUsers.filter(
+    (member) => !member.isDeactivated && member.role === 'SUPERADMIN',
+  ).length;
+
   const getUserRowMeta = (u: AdminTeamMember) => {
     const isCurrent = currentAdmin.email === u.email || currentAdmin.id === u.id;
     const isDeactivated = Boolean(u.isDeactivated);
     const isLocked = Boolean(u.lockedUntil && new Date(u.lockedUntil) > new Date() && !isDeactivated);
-    const isRootSuperadmin = (u.email || '').toLowerCase() === 'admin@orojackpot.com';
+    const isTargetActiveSuperadmin = !isDeactivated && u.role === 'SUPERADMIN';
+    const isLastActiveSuperadmin = isTargetActiveSuperadmin && activeSuperadminCount <= 1;
     const initials = ((u.firstName?.[0] || '') + (u.lastName?.[0] || '')).toUpperCase() || (u.email ? u.email.substring(0, 2).toUpperCase() : 'OP');
     const displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'System Operator';
-    return { isCurrent, isDeactivated, isLocked, isRootSuperadmin, initials, displayName };
+    return {
+      isCurrent,
+      isDeactivated,
+      isLocked,
+      isLastActiveSuperadmin,
+      initials,
+      displayName,
+    };
   };
 
   const renderUserActions = (u: AdminTeamMember, meta: ReturnType<typeof getUserRowMeta>) => {
-    const { isCurrent, isDeactivated, isLocked, isRootSuperadmin } = meta;
+    const { isCurrent, isDeactivated, isLocked, isLastActiveSuperadmin } = meta;
+    const targetLabel = u.email || u.username || u.id;
     return (
       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-        {isSuperadmin && !isCurrent && !isRootSuperadmin && (
+        {isSuperadmin && !isCurrent && !isLastActiveSuperadmin && (
           isDeactivated ? (
             <button
               type="button"
@@ -665,19 +680,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
           </button>
         )}
 
-        {isSuperadmin && !isCurrent && !isRootSuperadmin && (
+        {isSuperadmin && (
           <button
             type="button"
-            disabled={isProcessingAction === u.id}
+            disabled={isProcessingAction === u.id || isCurrent || isLastActiveSuperadmin}
             onClick={() => void handleDelete(u)}
-            className="p-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-[#94a3b8] hover:text-rose-400 border border-[#1a2230] transition-colors"
-            title="Permanently Delete Admin Account from Database"
+            aria-label={`Remove ${targetLabel}`}
+            className="px-2 py-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-[#94a3b8] hover:text-rose-400 border border-[#1a2230] hover:border-rose-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#131923] disabled:hover:text-[#94a3b8] disabled:hover:border-[#1a2230]"
+            title={
+              isCurrent
+                ? 'Signed-in account — use another superadmin to remove this account'
+                : isLastActiveSuperadmin
+                  ? 'Last remaining superadmin — at least one superadmin must remain'
+                  : 'Remove Admin / Superadmin Account'
+            }
           >
             {isProcessingAction === u.id ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3 h-3 animate-spin" />
             ) : (
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3 h-3" />
             )}
+            <span>Remove</span>
           </button>
         )}
 

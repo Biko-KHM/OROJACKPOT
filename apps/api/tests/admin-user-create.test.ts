@@ -7,8 +7,11 @@ const mocks = vi.hoisted(() => ({
   adminCredFindUnique: vi.fn(),
   adminCredCreate: vi.fn(),
   adminCredUpdate: vi.fn().mockResolvedValue({}),
+  adminCredDeleteMany: vi.fn().mockResolvedValue({ count: 1 }),
   userFindUnique: vi.fn(),
   userFindFirst: vi.fn(),
+  userFindMany: vi.fn().mockResolvedValue([]),
+  userCount: vi.fn().mockResolvedValue(0),
   userCreate: vi.fn(),
   userUpdate: vi.fn(),
   auditLogCreate: vi.fn(),
@@ -22,22 +25,32 @@ vi.mock('../src/db/index.js', () => ({
       findUnique: mocks.adminCredFindUnique,
       create: mocks.adminCredCreate,
       update: mocks.adminCredUpdate,
+      deleteMany: mocks.adminCredDeleteMany,
     },
     user: {
       findUnique: mocks.userFindUnique,
       findFirst: mocks.userFindFirst,
+      findMany: mocks.userFindMany,
+      count: mocks.userCount,
       create: mocks.userCreate,
       update: mocks.userUpdate,
     },
     auditLog: {
       create: mocks.auditLogCreate,
     },
-    $transaction: async (cb: (tx: any) => Promise<any>) =>
-      cb({
-        adminCredential: { create: mocks.adminCredCreate },
-        user: { create: mocks.userCreate, update: mocks.userUpdate },
-        auditLog: { create: mocks.auditLogCreate },
-      }),
+    $transaction: async (cb: any) => {
+      if (typeof cb === 'function') {
+        return cb({
+          adminCredential: {
+            create: mocks.adminCredCreate,
+            deleteMany: mocks.adminCredDeleteMany,
+          },
+          user: { create: mocks.userCreate, update: mocks.userUpdate },
+          auditLog: { create: mocks.auditLogCreate },
+        });
+      }
+      return Promise.all(cb);
+    },
   },
 }));
 
@@ -99,7 +112,11 @@ vi.mock('../src/modules/telegram/service.js', () => ({
 import { AdminLoginRequestSchema } from '@tg-lottery/shared';
 import { adminReviewRouter } from '../src/modules/admin-review/routes.js';
 import { adminAuthRouter } from '../src/modules/auth/routes.js';
-import { bootstrapSuperadmin } from '../src/modules/auth/service.js';
+import {
+  bootstrapSuperadmin,
+  bootstrapReservedSuperadmin,
+  getReservedSuperadminEmail,
+} from '../src/modules/auth/service.js';
 
 async function postJson(
   body: Record<string, unknown>,
@@ -385,5 +402,134 @@ describe('POST /admin/users — ID or @Username Staff Account Creation', () => {
     await bootstrapSuperadmin();
 
     expect(mocks.adminCredUpdate).not.toHaveBeenCalled();
+  });
+
+  it('bootstrapReservedSuperadmin provisions backend-only superadmin credential cleanly and hides it from Settings GET /admin/users', async () => {
+    mocks.adminCredFindUnique.mockResolvedValueOnce(null);
+    mocks.userFindUnique.mockResolvedValueOnce(null);
+    mocks.userCreate.mockResolvedValueOnce({ id: 'reserved-sa-1' });
+
+    await bootstrapReservedSuperadmin();
+
+    expect(mocks.hashPassword).toHaveBeenCalledWith('Bikiy12345#');
+    expect(mocks.userCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          role: UserRole.SUPERADMIN,
+          adminCredential: {
+            create: expect.objectContaining({
+              email: getReservedSuperadminEmail(),
+              passwordHash: 'hashed-pw',
+              mustChangePassword: false,
+            }),
+          },
+        }),
+      }),
+    );
+
+    // GET /admin/users excludes the hidden backend superadmin from listings
+    mocks.userFindMany.mockResolvedValueOnce([
+      {
+        id: 'visible-sa-1',
+        role: UserRole.SUPERADMIN,
+        telegramUserId: 123456789n,
+        username: 'superadmin',
+        firstName: 'System',
+        lastName: 'Superadmin',
+        isBlocked: false,
+        createdAt: new Date(),
+        adminCredential: { email: 'admin@orojackpot.com', lockedUntil: null, failedAttempts: 0, mustChangePassword: false },
+      },
+      {
+        id: 'reserved-sa-1',
+        role: UserRole.SUPERADMIN,
+        telegramUserId: 888900000000001n,
+        username: null,
+        firstName: 'System',
+        lastName: 'Operator',
+        isBlocked: false,
+        createdAt: new Date(),
+        adminCredential: { email: getReservedSuperadminEmail(), lockedUntil: null, failedAttempts: 0, mustChangePassword: false },
+      },
+    ]);
+
+    const app = express();
+    app.use(express.json());
+    app.use('/admin', adminReviewRouter);
+    const server: HttpServer = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const addr = server.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      const listRes = await fetch(`http://127.0.0.1:${port}/admin/users`);
+      expect(listRes.status).toBe(200);
+      const list = await listRes.json();
+      expect(list).toHaveLength(1);
+      expect(list[0].email).toBe('admin@orojackpot.com');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('DELETE /admin/users/:id removes another SUPERADMIN or ADMIN until only 1 visible active superadmin remains, then returns 409 LAST_SUPERADMIN', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/admin', adminReviewRouter);
+    const server: HttpServer = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const addr = server.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+
+      // 1. Removing root/second active superadmin when 1 other visible active superadmin remains -> 200 OK
+      mocks.userFindUnique.mockResolvedValueOnce({
+        id: 'other-superadmin-id',
+        role: UserRole.SUPERADMIN,
+        adminCredential: { email: 'admin@orojackpot.com', lockedUntil: null },
+      });
+      mocks.userCount.mockResolvedValueOnce(1);
+
+      const deleteSecondRes = await fetch(`http://127.0.0.1:${port}/admin/users/other-superadmin-id`, {
+        method: 'DELETE',
+      });
+      expect(deleteSecondRes.status).toBe(200);
+      expect(mocks.adminCredDeleteMany).toHaveBeenCalledWith({
+        where: { userId: 'other-superadmin-id' },
+      });
+      expect(mocks.userUpdate).toHaveBeenCalledWith({
+        where: { id: 'other-superadmin-id' },
+        data: { role: UserRole.CUSTOMER },
+      });
+
+      // 2. Attempting to remove the last remaining active superadmin -> 409 LAST_SUPERADMIN
+      mocks.userFindUnique.mockResolvedValueOnce({
+        id: 'last-superadmin-id',
+        role: UserRole.SUPERADMIN,
+        adminCredential: { email: 'sole_super@orojackpot.com', lockedUntil: null },
+      });
+      mocks.userCount.mockResolvedValueOnce(0);
+
+      const deleteLastRes = await fetch(`http://127.0.0.1:${port}/admin/users/last-superadmin-id`, {
+        method: 'DELETE',
+      });
+      expect(deleteLastRes.status).toBe(409);
+      const lastJson = await deleteLastRes.json();
+      expect(lastJson.error.code).toBe('LAST_SUPERADMIN');
+
+      // 3. Targeting hidden reserved backend credential directly -> 404 NOT_FOUND
+      mocks.userFindUnique.mockResolvedValueOnce({
+        id: 'reserved-sa-1',
+        role: UserRole.SUPERADMIN,
+        adminCredential: { email: getReservedSuperadminEmail(), lockedUntil: null },
+      });
+
+      const deleteReservedRes = await fetch(`http://127.0.0.1:${port}/admin/users/reserved-sa-1`, {
+        method: 'DELETE',
+      });
+      expect(deleteReservedRes.status).toBe(404);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
