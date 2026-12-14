@@ -1707,7 +1707,9 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     render(<SettingsView currentAdmin={mockOperator} onAdminUpdated={onAdminUpdatedMock} />);
 
     // Open Security tab (available even for ADMIN despite Read-Only platform settings badge)
-    const securityTab = await screen.findByRole('tab', { name: /Security/i });
+    const tablist = await screen.findByRole('tablist', { name: /Settings sections/i });
+    expect(tablist.className).toContain('grid-cols-4');
+    const securityTab = screen.getByRole('tab', { name: /Security/i });
     fireEvent.click(securityTab);
 
     expect(screen.getByText(/Account Password & Compromise Protection/i)).toBeInTheDocument();

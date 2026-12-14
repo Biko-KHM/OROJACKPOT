@@ -808,135 +808,85 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
         )}
       </div>
 
-      {/* Creative 4-Button Top Section Switcher */}
+      {/* Compact Single-Row 4-Tab Section Switcher */}
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#090d14] border border-[#1a2230] shadow-inner"
+        className="grid grid-cols-4 gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#090d14] border border-[#1a2230] shadow-inner"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSection === 'channels'}
-          onClick={() => setActiveSection('channels')}
-          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
-            activeSection === 'channels'
-              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
-              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                activeSection === 'channels'
-                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
-                  : 'bg-[#131923] text-slate-400'
+        {(
+          [
+            {
+              id: 'channels',
+              label: 'Channels',
+              icon: Megaphone,
+              badge: settings.telegramChannelId?.trim() ? 'Synced' : 'Setup',
+              badgeActive: Boolean(settings.telegramChannelId?.trim()),
+            },
+            {
+              id: 'moderation',
+              label: 'Moderation',
+              icon: ShieldAlert,
+              badge: `${activeModerationCount}/2 ON`,
+              badgeActive: activeModerationCount > 0,
+            },
+            {
+              id: 'operators',
+              label: 'Operators',
+              icon: Shield,
+              badge: String(safeUsers.length),
+              badgeActive: true,
+            },
+            {
+              id: 'security',
+              label: 'Security',
+              icon: KeyRound,
+              badge: effectivePasswordUpdatedAt ? 'Rotated' : 'Password',
+              badgeActive: true,
+            },
+          ] as const
+        ).map((tab) => {
+          const isActive = activeSection === tab.id;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveSection(tab.id)}
+              className={`flex flex-col sm:flex-row items-center justify-center lg:justify-between gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 sm:py-2 rounded-lg border transition-all active:scale-[0.98] min-w-0 ${
+                isActive
+                  ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-sm shadow-[#00d26a]/15'
+                  : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
               }`}
             >
-              <Megaphone className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-[11px] sm:text-xs font-extrabold truncate">Channels</span>
-          </div>
-          <span
-            className={`self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
-              settings.telegramChannelId?.trim()
-                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
-            }`}
-          >
-            {settings.telegramChannelId?.trim() ? 'Synced' : 'Setup'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSection === 'moderation'}
-          onClick={() => setActiveSection('moderation')}
-          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
-            activeSection === 'moderation'
-              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
-              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                activeSection === 'moderation'
-                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
-                  : 'bg-[#131923] text-slate-400'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-[11px] sm:text-xs font-extrabold truncate">Moderation</span>
-          </div>
-          <span
-            className={`self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
-              activeModerationCount > 0
-                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                : 'bg-slate-800 text-slate-400 border border-slate-700'
-            }`}
-          >
-            {activeModerationCount}/2 ON
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSection === 'operators'}
-          onClick={() => setActiveSection('operators')}
-          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
-            activeSection === 'operators'
-              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
-              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                activeSection === 'operators'
-                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
-                  : 'bg-[#131923] text-slate-400'
-              }`}
-            >
-              <Shield className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-[11px] sm:text-xs font-extrabold truncate">Operators</span>
-          </div>
-          <span className="self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black bg-[#0c251b] text-[#00d26a] border border-[#123c2a]">
-            {safeUsers.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeSection === 'security'}
-          onClick={() => setActiveSection('security')}
-          className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
-            activeSection === 'security'
-              ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-lg shadow-[#00d26a]/10'
-              : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                activeSection === 'security'
-                  ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
-                  : 'bg-[#131923] text-slate-400'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-[11px] sm:text-xs font-extrabold truncate">Security</span>
-          </div>
-          <span className="self-start sm:self-auto px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-            {effectivePasswordUpdatedAt ? 'Rotated' : 'Password'}
-          </span>
-        </button>
+              <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 min-w-0">
+                <span
+                  className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md flex items-center justify-center shrink-0 ${
+                    isActive
+                      ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
+                      : 'bg-[#131923] text-slate-400'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                </span>
+                <span className="text-[10px] sm:text-[11px] font-bold truncate max-w-full leading-tight">
+                  {tab.label}
+                </span>
+              </div>
+              <span
+                className={`hidden lg:inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide shrink-0 ${
+                  tab.badgeActive
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-400 border border-slate-700'
+                }`}
+              >
+                {tab.badge}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {actionSuccess && (
