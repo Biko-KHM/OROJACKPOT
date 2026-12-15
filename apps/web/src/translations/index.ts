@@ -25,7 +25,7 @@ export const translations = {
     statusDraft: 'Coming Soon',
 
     // Campaign List
-    openCampaigns: 'Active Ekubs',
+    openCampaigns: 'Active Online Houses',
     comingSoonCampaigns: 'Coming Soon',
     comingSoon: 'Coming Soon',
     comingSoonBadge: 'COMING SOON',

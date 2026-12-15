@@ -677,46 +677,48 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </>
       )}
 
-      {/* Manual Ticket Reservation Modal (Compact) */}
+      {/* Manual Ticket Reservation Modal */}
       {selectedItemForReserve && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 shadow-2xl shadow-black/60 space-y-3.5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-800 p-5 sm:p-7 shadow-2xl shadow-black/60 space-y-5">
             {/* Close button */}
             <button
               type="button"
               onClick={handleCloseReserveModal}
               disabled={isSubmitting}
-              className="absolute top-3.5 right-3.5 p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
 
-            {/* Compact Header */}
-            <div className="flex items-center gap-2.5 pr-8">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                <Ticket className="w-4 h-4" />
+            {/* Header */}
+            <div className="flex items-center gap-3 pr-10 pt-0.5">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <Ticket className="w-5 h-5" />
               </div>
-              <h3 className="text-sm sm:text-base font-black text-white">Manual Ticket Reservation</h3>
+              <h3 className="text-base sm:text-lg font-black text-white">Manual Ticket Reservation</h3>
             </div>
 
             {/* Ticket Summary Card */}
-            <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider block">
+            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <span className="text-[11px] font-bold text-white/85 uppercase tracking-wider block">
                   Campaign &amp; Ticket
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-white">
-                  {selectedCampaign?.title || 'Online House'}
-                </span>
-                <span className="ml-2 font-mono text-sm font-black text-emerald-400">
-                  #{selectedItemForReserve.numberValue}
-                </span>
+                <div className="flex items-baseline flex-wrap gap-x-2">
+                  <span className="text-sm sm:text-base font-bold text-white">
+                    {selectedCampaign?.title || 'Online House'}
+                  </span>
+                  <span className="font-mono text-base sm:text-lg font-black text-emerald-400">
+                    #{selectedItemForReserve.numberValue}
+                  </span>
+                </div>
               </div>
-              <div className="text-right shrink-0">
-                <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider block">
+              <div className="text-right shrink-0 space-y-1">
+                <span className="text-[11px] font-bold text-white/85 uppercase tracking-wider block">
                   Ticket Price
                 </span>
-                <span className="text-xs sm:text-sm font-black text-white font-mono">
+                <span className="text-sm sm:text-base font-black text-white font-mono">
                   {selectedCampaign?.ticketPriceMinor
                     ? `${(Number(selectedCampaign.ticketPriceMinor) / 100).toFixed(2)} ETB`
                     : '—'}
@@ -725,20 +727,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </div>
 
             {modalError && (
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs sm:text-sm flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
                 <span>{modalError}</span>
               </div>
             )}
 
             {/* Form Fields - Phone Number & Customer Full Name Only */}
-            <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-white uppercase tracking-wider">
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-5">
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                   Buyer Contact Details
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim()
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${customerPhone.trim()
                     ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                     : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
                     }`}
@@ -747,12 +749,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </span>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
+              <div className="space-y-2">
+                <label className="block text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                   Customer Phone Number <span className="text-amber-400">*</span>
                 </label>
                 <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Phone className="w-4 h-4 text-slate-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
                     required
@@ -762,17 +764,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       setCustomerPhone(e.target.value);
                       if (modalError) setModalError(null);
                     }}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
+              <div className="space-y-2">
+                <label className="block text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                   Customer Full Name <span className="text-white/90">(Optional)</span>
                 </label>
                 <div className="relative">
-                  <User className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-slate-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="e.g. Abebe Kebede"
@@ -781,19 +783,19 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       setCustomerName(e.target.value);
                       if (modalError) setModalError(null);
                     }}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white placeholder-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
             </div>
 
             {/* Modal Footer Buttons */}
-            <div className="flex items-center justify-end gap-2.5 pt-0.5">
+            <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleCloseReserveModal}
                 disabled={isSubmitting}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold text-white/80 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl text-sm font-bold text-white/85 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -801,16 +803,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 type="button"
                 onClick={handleSubmitReserve}
                 disabled={isSubmitting || !customerPhone.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Reserving...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-4 h-4" />
                     <span>Confirm & Reserve Ticket</span>
                   </>
                 )}
