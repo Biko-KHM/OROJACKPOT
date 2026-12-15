@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  ShieldCheck,
   Lock,
   Mail,
   AlertCircle,
@@ -54,7 +53,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   onBackToApp,
   initialEmail = '',
   sessionNotice = null,
-  telegramUser,
 }) => {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
@@ -180,36 +178,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             Abera Hailu House Equb Management System • Secure Access
           </p>
         </div>
-
-        {/* Telegram Verified Operator Identity Badge */}
-        {telegramUser && (
-          <div className="mb-2.5 px-2.5 py-2 rounded-xl bg-[#0c1925] border border-emerald-500/30 text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-[#00d26a] flex items-center justify-center font-bold shrink-0">
-                  <ShieldCheck className="w-4 h-4 text-[#00d26a]" />
-                </div>
-                <div className="min-w-0 leading-tight">
-                  <span className="font-bold text-white block text-xs truncate">
-                    {telegramUser.firstName || telegramUser.username || 'Operator'}
-                  </span>
-                  <span className="font-mono text-[10px] text-[#00d26a]">
-                    ID: <code>{telegramUser.telegramUserId}</code>
-                  </span>
-                </div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 ${
-                  telegramUser.role === 'SUPERADMIN' || telegramUser.role === 'ADMIN'
-                    ? 'bg-emerald-500/20 text-[#00d26a] border border-emerald-500/40'
-                    : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                }`}
-              >
-                {telegramUser.role || 'STAFF'}
-              </span>
-            </div>
-          </div>
-        )}
 
         {/* Saved Repeated Accounts (Quick Switcher) */}
         {savedAccounts.length > 0 && (

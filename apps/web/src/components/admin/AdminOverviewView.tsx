@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  TrendingUp,
   Ticket,
   Clock,
   AlertTriangle,
@@ -51,16 +50,6 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
-        <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Platform Operations & KPIs</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Real-time aggregate data synchronized automatically
-          </p>
-        </div>
-      </div>
-
       {isLoading && !metrics ? (
         <CustomLoader
           fullScreen={false}
@@ -99,10 +88,6 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           <div className="text-2xl font-black text-white tracking-tight font-display">
             {formatETB(metrics?.totalRevenueMinor)}
           </div>
-          <div className="mt-3 text-[11px] text-[#00d26a] flex items-center gap-1 font-medium">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Settled Bank & Telebirr transfers</span>
-          </div>
         </div>
 
         {/* Tickets Sold */}
@@ -117,9 +102,6 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           </div>
           <div className="text-2xl font-black text-white tracking-tight font-display">
             {(metrics?.totalTicketsSold || 0).toLocaleString()}
-          </div>
-          <div className="mt-3 text-[11px] text-[#94a3b8]">
-            Across all active & completed campaigns
           </div>
         </div>
 

@@ -72,7 +72,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
             </span>
           </div>
 
-          {/* Operator Console Shortcut (Rendered exclusively for verified Admin/Superadmin accounts) */}
+          {/* Admin Login Shortcut (Rendered exclusively for Admin/Superadmin accounts) */}
           {onOpenAdmin && (
             <button
               onClick={() => {
@@ -80,11 +80,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
                 onOpenAdmin();
               }}
               className="flex items-center gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#0c251b] border border-[#123c2a] hover:bg-[#123c2a] text-[#00d26a] text-[11px] sm:text-xs font-bold transition-all active:scale-95 shadow-xs shadow-[#00d26a]/15"
-              title="Switch to Operator & Admin Console"
-              aria-label="Switch to Operator & Admin Console"
+              title="Log in to Admin"
+              aria-label="Log in to Admin"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
-              <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider">Console</span>
+              <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider">Admin</span>
             </button>
           )}
         </div>

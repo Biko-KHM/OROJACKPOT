@@ -379,38 +379,55 @@ export async function cancelLottery(
 }
 
 
-// 7. Archive Campaign (COMPLETED | CANCELLED -> ARCHIVED)
+// 7. Archive / Soft-Delete Campaign (Any non-archived status -> ARCHIVED / DELETED)
 export async function archiveLottery(lotteryId: string, adminUserId: string, requestId?: string) {
   const lottery = await prisma.lottery.findUnique({ where: { id: lotteryId } });
   if (!lottery) throw new LotteryError('NOT_FOUND', 'Campaign not found.', 404);
 
-  const allowedStatuses: LotteryStatus[] = [
-    LotteryStatus.DRAFT,
-    LotteryStatus.COMPLETED,
-    LotteryStatus.CANCELLED,
-  ];
-
-  if (!allowedStatuses.includes(lottery.status)) {
-    throw new LotteryError(
-      'INVALID_STATE_TRANSITION',
-      `Cannot archive campaign in status ${lottery.status}. Only DRAFT, COMPLETED or CANCELLED campaigns can be archived.`,
-      409,
-    );
+  if (lottery.status === LotteryStatus.ARCHIVED) {
+    return serializeLottery(lottery);
   }
 
-  const updated = await prisma.lottery.update({
-    where: { id: lotteryId },
-    data: { status: LotteryStatus.ARCHIVED },
-  });
+  const updated = await prisma.$transaction(async (tx) => {
+    const archived = await tx.lottery.update({
+      where: { id: lotteryId },
+      data: { status: LotteryStatus.ARCHIVED },
+    });
 
-  await prisma.auditLog.create({
-    data: {
-      actorUserId: adminUserId,
-      action: 'LOTTERY_ARCHIVED',
-      entityType: 'LOTTERY',
-      entityId: lottery.id,
-      requestId,
-    },
+    // Release any pending/held number claims and free unconfirmed tickets
+    await tx.numberClaim.updateMany({
+      where: {
+        lotteryNumber: { lotteryId },
+        releasedAt: null,
+        reservation: {
+          status: { in: [ReservationStatus.AWAITING_PAYMENT, ReservationStatus.PENDING_REVIEW] },
+        },
+      },
+      data: {
+        status: 'RELEASED',
+        releasedAt: new Date(),
+      },
+    });
+
+    await tx.lotteryNumber.updateMany({
+      where: {
+        lotteryId,
+        status: { in: [NumberStatus.HELD, NumberStatus.PENDING_REVIEW] },
+      },
+      data: { status: NumberStatus.AVAILABLE },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: adminUserId,
+        action: 'LOTTERY_ARCHIVED',
+        entityType: 'LOTTERY',
+        entityId: lottery.id,
+        requestId,
+      },
+    });
+
+    return archived;
   });
 
   await clearSummaryCache(lotteryId);
@@ -418,16 +435,18 @@ export async function archiveLottery(lotteryId: string, adminUserId: string, req
   return serializeLottery(updated);
 }
 
-// 7.1 Permanent Deletion of Campaign (Allowed as Final Act for ARCHIVED campaigns)
+// 7.1 Permanent Deletion of Campaign (Allowed for ARCHIVED or CANCELLED campaigns)
 export async function deleteLottery(lotteryId: string, adminUserId: string, requestId?: string) {
   const lottery = await prisma.lottery.findUnique({ where: { id: lotteryId } });
   if (!lottery) throw new LotteryError('NOT_FOUND', 'Campaign not found.', 404);
 
-  // Require campaign to be in ARCHIVED status as the final act
-  if (lottery.status !== LotteryStatus.ARCHIVED) {
+  if (
+    lottery.status !== LotteryStatus.ARCHIVED &&
+    lottery.status !== LotteryStatus.CANCELLED
+  ) {
     throw new LotteryError(
       'INVALID_STATE_TRANSITION',
-      `Cannot permanently delete campaign in status "${lottery.status}". A campaign must first be archived before permanent deletion.`,
+      `Cannot permanently delete campaign in status "${lottery.status}". A campaign must be deleted/archived first.`,
       409,
     );
   }

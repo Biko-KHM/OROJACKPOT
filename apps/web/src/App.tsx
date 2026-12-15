@@ -24,7 +24,7 @@ import {
   ADMIN_SESSION_IDLE_MESSAGE,
 } from './api/client.js';
 import { useAdminIdleTimeout } from './hooks/useAdminIdleTimeout.js';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics.js';
 import { safeLocalStorage, safeSessionStorage } from './utils/safeStorage.js';
 import { appQueryClient, useAppQuery } from './lib/queryClient.js';
@@ -682,36 +682,35 @@ const MainApp: React.FC = () => {
         />
       )}
 
-      {/* Executive Staff Workspace Bar (Rendered exclusively for verified Admin / Superadmin accounts) */}
+      {/* Admin / Superadmin Quick Login Card (Rendered exclusively for Admin / Superadmin accounts) */}
       {isUserAdmin && currentScreen !== 'grid' && (
         <div className="max-w-4xl mx-auto my-2 px-3 sm:px-4 w-full">
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-[#0c251b] via-[#0e1d17] to-[#0c251b] border border-[#123c2a] shadow-lg flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => switchMode('admin')}
+            className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#0c251b] via-[#0e1d17] to-[#0c251b] border border-[#123c2a] hover:border-[#00d26a]/50 shadow-lg flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
+          >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#00d26a]/15 text-[#00d26a] flex items-center justify-center font-black text-sm shrink-0 border border-[#00d26a]/30">
-                🛡️
+              <div className="w-9 h-9 rounded-xl bg-[#00d26a]/15 text-[#00d26a] flex items-center justify-center shrink-0 border border-[#00d26a]/30">
+                <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-xs sm:text-sm font-bold text-white tracking-tight">Staff Account Verified</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10.5px] font-black bg-[#00d26a]/20 text-[#00d26a] border border-[#00d26a]/40">
-                    {user?.role || 'SUPERADMIN'}
-                  </span>
+                <div className="text-xs sm:text-sm font-bold text-white tracking-tight truncate">
+                  {user?.role === 'ADMIN' ? 'Admin Account' : 'Superadmin Account'}
                 </div>
                 <p className="text-xs text-[#94a3b8] truncate mt-0.5">
-                  Telegram ID: <span className="font-mono text-[#00d26a] font-bold">{user?.telegramUserId || (tgUserId ? String(tgUserId) : 'Verified')}</span>
-                  {user?.mustChangePassword && <span className="text-amber-400 font-semibold ml-1.5">• First-Time Setup Required</span>}
+                  {user?.mustChangePassword
+                    ? 'Tap to set up your admin password'
+                    : 'Log in to manage campaigns & payments'}
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={() => switchMode('admin')}
-              className="px-3.5 py-2 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs sm:text-sm shrink-0 flex items-center gap-1.5 shadow-md shadow-[#00d26a]/20 transition-all active:scale-95"
-            >
-              <span>{user?.mustChangePassword ? 'Setup Console' : 'Open Console'}</span>
+            <span className="px-3.5 py-2 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs sm:text-sm shrink-0 flex items-center gap-1.5 shadow-md shadow-[#00d26a]/20">
+              <span>{user?.mustChangePassword ? 'Set Up' : 'Log In'}</span>
               <span>→</span>
-            </button>
-          </div>
+            </span>
+          </button>
         </div>
       )}
 

@@ -3,14 +3,9 @@ import {
   Layers,
   Plus,
   Play,
-  Pause,
-  StopCircle,
-  Archive,
-  Ban,
   Search,
   AlertCircle,
   CheckCircle,
-  Grid,
   X,
   Loader2,
   Send,
@@ -23,7 +18,6 @@ import {
   Video,
   Eye,
   Ticket,
-  Radio,
   FileSpreadsheet,
   User,
 } from 'lucide-react';
@@ -42,10 +36,10 @@ import {
 } from '../../utils/imageCompressor.js';
 
 interface CampaignsViewProps {
-  onInspectInventory: (lotteryId: string, title: string) => void;
+  onInspectInventory?: (lotteryId: string, title: string) => void;
 }
 
-export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory }) => {
+export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
   const [campaigns, setCampaigns] = useState<AdminLottery[]>(
     () => peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [],
   );
@@ -320,8 +314,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     Array<{ ticketNumber: string; winnerName: string; prizeLabel: string }>
   >([]);
   const [drawPrizeLabel, setDrawPrizeLabel] = useState('');
-  const [drawLiveUrl, setDrawLiveUrl] = useState('');
-  const [isSavingLiveUrl, setIsSavingLiveUrl] = useState(false);
   const [drawVideoFile, setDrawVideoFile] = useState<File | null>(null);
   const [isSubmittingDraw, setIsSubmittingDraw] = useState(false);
   const [drawSubmitError, setDrawSubmitError] = useState<string | null>(null);
@@ -507,37 +499,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     });
   };
 
-  const handlePause = (id: string, title?: string) => {
-    openActionModal({
-      tone: 'amber',
-      title: 'Pause ticket sales?',
-      description: `${title ? `Temporarily pause "${title}"? ` : ''}Players cannot create new holds until you resume.`,
-      confirmLabel: 'Pause Sales',
-      onConfirm: () => runCampaignAction(id, () => api.pauseLottery(id), 'Campaign paused.'),
-    });
-  };
-
-  const handleResume = (id: string, title?: string) => {
-    openActionModal({
-      tone: 'emerald',
-      title: 'Resume ticket sales?',
-      description: `${title ? `"${title}" will ` : 'This campaign will '}re-open for players immediately.`,
-      confirmLabel: 'Resume Sales',
-      onConfirm: () => runCampaignAction(id, () => api.resumeLottery(id), 'Campaign resumed.'),
-    });
-  };
-
-  const handleClose = (id: string, title?: string) => {
-    openActionModal({
-      tone: 'blue',
-      title: 'Close ticket sales?',
-      description: `${title ? `Stop ticket sales for "${title}"? ` : ''}No new holds can be made once closed.`,
-      confirmLabel: 'Close Sales',
-      onConfirm: () =>
-        runCampaignAction(id, () => api.closeLottery(id), 'Campaign closed for ticket sales.'),
-    });
-  };
-
   const handleSyncChannel = async (id: string) => {
     setActionLoadingId(id);
     setActionSuccess(null);
@@ -568,40 +529,27 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     }
   };
 
-  const handleCancel = (id: string, title?: string) => {
+  const handleDelete = (id: string, title?: string) => {
     openActionModal({
       tone: 'rose',
-      title: 'Cancel campaign?',
-      description: `${title ? `Cancel "${title}" and ` : 'Cancelling '}creates refund records for confirmed buyers.`,
-      confirmLabel: 'Cancel Campaign',
-      inputLabel: 'Cancellation Reason',
-      inputPlaceholder: 'e.g. Postponed or minimum tickets not reached',
-      inputRequired: true,
-      onConfirm: (reason) =>
-        runCampaignAction(id, () => api.cancelLottery(id, reason || 'Cancelled by admin'), 'Campaign cancelled.'),
+      title: 'Delete Online House?',
+      description: `Are you sure you want to delete ${title ? `"${title}"` : 'this Online House'}?`,
+      confirmLabel: 'Delete',
+      onConfirm: () =>
+        runCampaignAction(id, () => api.archiveLottery(id), 'Online House moved to Deleted.'),
     });
   };
 
-  const handleArchive = (id: string, title?: string) => {
-    openActionModal({
-      tone: 'amber',
-      title: 'Archive campaign?',
-      description: `Move ${title ? `"${title}"` : 'this campaign'} to archived records.`,
-      confirmLabel: 'Archive',
-      onConfirm: () => runCampaignAction(id, () => api.archiveLottery(id), 'Campaign archived.'),
-    });
-  };
-
-  const handleDeleteCampaign = (id: string, title: string) => {
+  const handleDeletePermanent = (id: string, title: string) => {
     openActionModal({
       tone: 'rose',
-      title: 'Delete campaign permanently?',
-      description: `Permanently delete "${title}" and all its ticket records and image? This cannot be undone.`,
-      confirmLabel: 'Delete Permanently',
+      title: 'Delete permanently?',
+      description: `Are you sure you want to permanently delete "${title}"?`,
+      confirmLabel: 'Delete',
       onConfirm: () =>
         runCampaignAction(id, async () => {
           await api.deleteLottery(id);
-        }, 'Campaign permanently deleted.'),
+        }, 'Online House permanently deleted.'),
     });
   };
 
@@ -611,7 +559,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     setDrawWinnerName('');
     setDrawExtraWinners([]);
     setDrawPrizeLabel(camp.prizeDescription || '');
-    setDrawLiveUrl(camp.drawLiveUrl || '');
     setDrawVideoFile(null);
     setDrawSubmitError(null);
     setDrawUploadProgress(null);
@@ -707,21 +654,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
     }
   };
 
-  const handleSaveLiveUrlOnly = async () => {
-    if (!manualDrawLottery) return;
-    setIsSavingLiveUrl(true);
-    setDrawSubmitError(null);
-    try {
-      await api.setLotteryLiveStream(manualDrawLottery.id, drawLiveUrl.trim());
-      setActionSuccess(`🔴 Live stream link updated for "${manualDrawLottery.title}"! Mini app customers can now watch the draw live.`);
-      await fetchCampaigns();
-    } catch (err: unknown) {
-      setDrawSubmitError(err instanceof Error ? err.message : 'Failed to save live stream URL');
-    } finally {
-      setIsSavingLiveUrl(false);
-    }
-  };
-
   const handleManualDrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualDrawLottery) return;
@@ -784,7 +716,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
         winnerName: drawWinnerName.trim() || undefined,
         winners: parsedExtras.length > 0 ? parsedExtras : undefined,
         drawVideoUrl: uploadedKey,
-        drawLiveUrl: drawLiveUrl.trim() || undefined,
       });
 
       const nameSuffix = drawWinnerName.trim() ? ` (${drawWinnerName.trim()})` : '';
@@ -949,7 +880,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
   };
 
   const filteredCampaigns = (Array.isArray(campaigns) ? campaigns : []).filter((c) => {
-    if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
+    const isDeleted = c.status === 'ARCHIVED' || c.status === 'CANCELLED';
+    if (statusFilter === 'ALL' && isDeleted) return false;
+    if (statusFilter === 'OPEN' && c.status !== 'OPEN') return false;
+    if (statusFilter === 'COMPLETED' && c.status !== 'COMPLETED') return false;
+    if (statusFilter === 'DELETED' && !isDeleted) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
@@ -979,33 +914,24 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
       case 'COMPLETED':
         return <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-purple-500/15 text-purple-400 border border-purple-500/30">COMPLETED</span>;
       case 'CANCELLED':
-        return <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/30">CANCELLED</span>;
       case 'ARCHIVED':
-        return <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-900 text-slate-500 border border-slate-800">ARCHIVED</span>;
+        return <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/30">DELETED</span>;
       default:
         return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">{status}</span>;
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
-        <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Campaign Manager</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Configure Online House rules, prizes, pricing, and lifecycle states
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Campaign</span>
-          </button>
-        </div>
+    <div className="space-y-4">
+      {/* Top Action Button */}
+      <div className="flex items-center justify-start">
+        <button
+          onClick={() => setIsCreateModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/25 transition-all"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Create a Online House</span>
+        </button>
       </div>
 
       {actionSuccess && (
@@ -1027,18 +953,23 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
-        <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1 sm:gap-1.5">
-          {['ALL', 'OPEN', 'DRAFT', 'PAUSED', 'CLOSED', 'COMPLETED', 'CANCELLED', 'ARCHIVED'].map((st) => (
+        <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5">
+          {[
+            { key: 'ALL', label: 'All' },
+            { key: 'OPEN', label: 'Open' },
+            { key: 'COMPLETED', label: 'Completed' },
+            { key: 'DELETED', label: 'Deleted' },
+          ].map((tab) => (
             <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-1 sm:px-2.5 py-1.5 rounded-xl text-[9.5px] sm:text-[11px] font-bold tracking-tight transition-colors whitespace-nowrap text-center ${
-                statusFilter === st
+              key={tab.key}
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11px] font-bold tracking-tight transition-colors whitespace-nowrap text-center ${
+                statusFilter === tab.key
                   ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                  : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700'
               }`}
             >
-              {st}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -1193,36 +1124,27 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   </div>
                 </div>
 
-                {/* Structured Action Section: Symmetrical 2-Column Uniform Grid (3 Left + 3 Right) */}
+                {/* Structured Action Section */}
                 <div className="mt-auto pt-3 border-t border-slate-800/90 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Row 1: Inspect Inventory (Left) + Export Excel (Right) */}
-                    <button
-                      onClick={() => onInspectInventory(camp.id, camp.title)}
-                      className={neutralActionClass}
-                    >
-                      <Grid className="w-3.5 h-3.5 shrink-0 text-slate-300" />
-                      <span>Inspect Inventory</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleExportExcel(camp)}
-                      disabled={exportingLotteryId === camp.id}
-                      className={neutralActionClass}
-                      title="Download approved members as Excel (.xlsx)"
-                    >
-                      {exportingLotteryId === camp.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
-                      ) : (
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      )}
-                      <span>Export Excel</span>
-                    </button>
-
-                    {/* OPEN / PAUSED / CLOSED: 3 Left + 3 Right uniform grid (+ Pause/Resume & Cancel row for OPEN/PAUSED) */}
+                    {/* OPEN / PAUSED / CLOSED */}
                     {['OPEN', 'PAUSED', 'CLOSED'].includes(camp.status) && (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => void handleExportExcel(camp)}
+                          disabled={exportingLotteryId === camp.id}
+                          className={neutralActionClass}
+                          title="Download approved members as Excel (.xlsx)"
+                        >
+                          {exportingLotteryId === camp.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+                          ) : (
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          )}
+                          <span>Export Excel</span>
+                        </button>
+
                         <button
                           onClick={() => handleOpenEdit(camp)}
                           className={neutralActionClass}
@@ -1255,31 +1177,35 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           <span>Manual Draw &amp; Finish</span>
                         </button>
 
-                        {camp.status === 'CLOSED' ? (
-                          <button
-                            onClick={() => handleCancel(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={dangerActionClass}
-                          >
-                            <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                            <span>Cancel</span>
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => handleClose(camp.id, camp.title)}
-                            disabled={isBusy}
-                            className={neutralActionClass}
-                          >
-                            <StopCircle className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                            <span>Close Sales</span>
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleDelete(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={`col-span-2 ${dangerActionClass}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <span>Delete</span>
+                        </button>
                       </>
                     )}
 
                     {/* DRAFT */}
                     {camp.status === 'DRAFT' && (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => void handleExportExcel(camp)}
+                          disabled={exportingLotteryId === camp.id}
+                          className={neutralActionClass}
+                          title="Download approved members as Excel (.xlsx)"
+                        >
+                          {exportingLotteryId === camp.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+                          ) : (
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          )}
+                          <span>Export Excel</span>
+                        </button>
+
                         <button
                           onClick={() => handleOpenEdit(camp)}
                           className={neutralActionClass}
@@ -1289,18 +1215,9 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         </button>
 
                         <button
-                          onClick={() => handleArchive(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className={neutralActionClass}
-                        >
-                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>Archive</span>
-                        </button>
-
-                        <button
                           onClick={() => handlePublish(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`col-span-2 ${primaryActionClass}`}
+                          className={primaryActionClass}
                         >
                           {isBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1309,12 +1226,36 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           )}
                           <span>Publish</span>
                         </button>
+
+                        <button
+                          onClick={() => handleDelete(camp.id, camp.title)}
+                          disabled={isBusy}
+                          className={dangerActionClass}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <span>Delete</span>
+                        </button>
                       </>
                     )}
 
-                    {/* COMPLETED: 3 Left + 3 Right when video attached */}
+                    {/* COMPLETED */}
                     {camp.status === 'COMPLETED' && (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => void handleExportExcel(camp)}
+                          disabled={exportingLotteryId === camp.id}
+                          className={neutralActionClass}
+                          title="Download approved members as Excel (.xlsx)"
+                        >
+                          {exportingLotteryId === camp.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+                          ) : (
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          )}
+                          <span>Export Excel</span>
+                        </button>
+
                         <button
                           onClick={() => handleOpenEditWinners(camp)}
                           disabled={isBusy}
@@ -1329,7 +1270,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                           onClick={() => handleOpenUploadVideo(camp)}
                           disabled={isBusy}
                           className={neutralActionClass}
-                          title="Upload or replace manual draw video (stored on Telegram Bot CDN)"
+                          title="Upload or replace manual draw video"
                         >
                           <Video className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                           <span>{camp.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}</span>
@@ -1344,7 +1285,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                               })
                             }
                             className={primaryActionClass}
-                            title="Preview draw video streaming from Telegram Bot CDN"
+                            title="Preview draw video"
                           >
                             <Eye className="w-3.5 h-3.5 text-[#00e676] shrink-0" />
                             <span>Watch Draw Video</span>
@@ -1352,85 +1293,29 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         )}
 
                         <button
-                          onClick={() => handleArchive(camp.id, camp.title)}
+                          onClick={() => handleDelete(camp.id, camp.title)}
                           disabled={isBusy}
-                          className={`${camp.drawVideoUrl ? '' : 'col-span-2'} ${neutralActionClass}`}
+                          className={`${camp.drawVideoUrl ? 'col-span-2 ' : ''}${dangerActionClass}`}
                         >
-                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>Archive</span>
+                          <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <span>Delete</span>
                         </button>
                       </>
                     )}
 
-                    {/* CANCELLED */}
-                    {camp.status === 'CANCELLED' && (
-                      <>
-                        <button
-                          onClick={() => handleOpenEdit(camp)}
-                          className={neutralActionClass}
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                          <span>Edit Prize &amp; Details</span>
-                        </button>
-
-                        <button
-                          onClick={() => handleArchive(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className={neutralActionClass}
-                        >
-                          <Archive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>Archive</span>
-                        </button>
-                      </>
-                    )}
-
-                    {/* ARCHIVED */}
-                    {camp.status === 'ARCHIVED' && (
+                    {/* DELETED (CANCELLED / ARCHIVED) */}
+                    {(camp.status === 'ARCHIVED' || camp.status === 'CANCELLED') && (
                       <button
-                        onClick={() => handleDeleteCampaign(camp.id, camp.title)}
+                        onClick={() => handleDeletePermanent(camp.id, camp.title)}
                         disabled={isBusy}
                         className={`col-span-2 ${dangerActionClass}`}
-                        title="Permanently erase this archived campaign and all its database records"
+                        title="Permanently delete this Online House"
                       >
                         <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        <span>Delete Campaign</span>
+                        <span>Delete Permanently</span>
                       </button>
                     )}
                   </div>
-
-                  {/* Balanced 2-Column Lifecycle Bar for OPEN / PAUSED */}
-                  {(camp.status === 'OPEN' || camp.status === 'PAUSED') && (
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/70">
-                      {camp.status === 'OPEN' ? (
-                        <button
-                          onClick={() => handlePause(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className={neutralActionClass}
-                        >
-                          <Pause className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          <span>Pause</span>
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleResume(camp.id, camp.title)}
-                          disabled={isBusy}
-                          className={primaryActionClass}
-                        >
-                          <Play className="w-3.5 h-3.5 shrink-0" />
-                          <span>Resume</span>
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => handleCancel(camp.id, camp.title)}
-                        disabled={isBusy}
-                        className={dangerActionClass}
-                      >
-                        <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        <span>Cancel</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             );
@@ -2197,16 +2082,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                   </div>
                 )}
 
-                <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-[11px] text-slate-300 space-y-1">
+                <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-[11px] text-slate-300">
                   <div className="font-bold text-white flex items-center justify-between">
                     <span>Campaign Number Range:</span>
                     <span className="font-mono text-emerald-400">
                       #{manualDrawLottery.numberStart} – #{manualDrawLottery.numberEnd}
                     </span>
                   </div>
-                  <p className="text-slate-400 text-[10px]">
-                    The draw will mark this campaign as COMPLETED and announce the manual winner to customers.
-                  </p>
                 </div>
 
                 <div>
@@ -2221,7 +2103,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     value={drawWinningNumber}
                     onChange={(e) => setDrawWinningNumber(e.target.value)}
                     placeholder={`e.g. ${Math.floor((manualDrawLottery.numberStart + manualDrawLottery.numberEnd) / 2)}`}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-white placeholder-white/85 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
                     Enter the ticket number drawn during your offline physical Online House event.
@@ -2237,7 +2119,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     value={drawWinnerName}
                     onChange={(e) => setDrawWinnerName(e.target.value)}
                     placeholder="e.g. Abebe Kebede"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white/85 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>
 
@@ -2250,7 +2132,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                     value={drawPrizeLabel}
                     onChange={(e) => setDrawPrizeLabel(e.target.value)}
                     placeholder="e.g. 1st Grand Prize (Car)"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white/85 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>
 
@@ -2291,7 +2173,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                             prev.map((item, i) => (i === idx ? { ...item, ticketNumber: e.target.value } : item)),
                           )
                         }
-                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-white placeholder-white/85 focus:outline-none focus:border-amber-500"
                       />
                       <input
                         type="text"
@@ -2302,7 +2184,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                             prev.map((item, i) => (i === idx ? { ...item, winnerName: e.target.value } : item)),
                           )
                         }
-                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white/85 focus:outline-none focus:border-amber-500"
                       />
                       <input
                         type="text"
@@ -2313,7 +2195,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                             prev.map((item, i) => (i === idx ? { ...item, prizeLabel: e.target.value } : item)),
                           )
                         }
-                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white/85 focus:outline-none focus:border-amber-500"
                       />
                       <button
                         type="button"
@@ -2325,36 +2207,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                       </button>
                     </div>
                   ))}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                      <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                      <span>Live Draw Stream Link (TikTok, YouTube, Facebook Live)</span>
-                      <span className="text-slate-500 font-normal text-[10px]">(Optional)</span>
-                    </label>
-                    {drawLiveUrl.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveLiveUrlOnly()}
-                        disabled={isSavingLiveUrl || isSubmittingDraw}
-                        className="text-[10px] px-2.5 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-bold transition-all active:scale-95 disabled:opacity-50"
-                      >
-                        {isSavingLiveUrl ? 'Saving...' : 'Broadcast Live Link Now'}
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="url"
-                    value={drawLiveUrl}
-                    onChange={(e) => setDrawLiveUrl(e.target.value)}
-                    placeholder="e.g. https://www.tiktok.com/@orojackpot/live or https://youtube.com/live/..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-rose-500 transition-colors"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    If this chance is being drawn on TikTok or social live, paste the link here. Mini app users can click &quot;View the Draw Process / Watch Live&quot; to tune in.
-                  </p>
                 </div>
 
                 <div>
@@ -2398,10 +2250,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({ onInspectInventory
                         </button>
                       </div>
                     )}
-
-                    <p className="text-[10px] text-slate-400 leading-relaxed">
-                      💡 Video is hosted directly on Telegram Bot CDN ($0 storage cost). Customers can click &quot;Verify the Draw&quot; on the card to watch it. You can also upload or replace it anytime later.
-                    </p>
                   </div>
                 </div>
               </div>

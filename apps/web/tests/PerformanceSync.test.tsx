@@ -424,7 +424,7 @@ describe('Performance Optimization & Real-Time Sync Verification', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+      expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
     });
 
     // Wait past the old 350ms stampede window to confirm unused endpoints were NOT fetched

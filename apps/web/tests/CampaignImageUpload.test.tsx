@@ -167,7 +167,7 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
 
     render(<CampaignsView onInspectInventory={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create a Online House/i }));
     expect(screen.getByText('Create New Online House Campaign')).toBeInTheDocument();
     expect(screen.queryByText(/Create New Lottery Campaign/i)).not.toBeInTheDocument();
     const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
@@ -218,7 +218,7 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
     });
 
     render(<CampaignsView onInspectInventory={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create a Online House/i }));
 
     const fromFilesInput = document.querySelector('input[type="file"][accept="*/*"]') as HTMLInputElement;
     expect(fromFilesInput).toBeTruthy();
@@ -283,7 +283,7 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
     });
 
     render(<CampaignsView onInspectInventory={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Create a Online House/i }));
 
     const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
 
@@ -465,7 +465,7 @@ describe('Campaign Image Upload & Telegram WebView Buffering', () => {
 
     try {
       render(<CampaignsView onInspectInventory={vi.fn()} />);
-      fireEvent.click(screen.getByRole('button', { name: /Create Campaign/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Create a Online House/i }));
       const fileInput = document.querySelector('[data-testid="campaign-image-upload-input"]') as HTMLInputElement;
       fireEvent.change(fileInput, { target: { files: [restrictedFile] } });
 

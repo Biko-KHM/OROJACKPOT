@@ -215,7 +215,11 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+      expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
+      expect(screen.queryByText('Platform Operations & KPIs')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Real-time aggregate data synchronized automatically/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Settled Bank & Telebirr transfers/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Across all active & completed campaigns/i)).not.toBeInTheDocument();
       expect(screen.getByText(/312,500.00 ETB/)).toBeInTheDocument();
       expect(screen.getAllByText('4').length).toBeGreaterThanOrEqual(1); // pending reviews badge + KPI card
       expect(screen.getByText('Recent Approved Payments')).toBeInTheDocument();
@@ -640,14 +644,14 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     // Initial view: Dashboard / Overview
     await waitFor(() => {
-      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+      expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
     });
 
     // 1. Click "Campaigns"
     fireEvent.click(screen.getByRole('button', { name: /Campaigns/i }));
     await waitFor(() => {
-      expect(screen.getByText('Campaign Manager')).toBeInTheDocument();
-      expect(screen.getByText('Create Campaign')).toBeInTheDocument();
+      expect(screen.queryByText('Campaign Manager')).not.toBeInTheDocument();
+      expect(screen.getByText('Create a Online House')).toBeInTheDocument();
     });
 
     // 2. Verify "Draws & Winners" and "Refunds" are removed from sidebar
@@ -690,7 +694,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // 11. Click "Dashboard" back
     fireEvent.click(screen.getByRole('button', { name: /Dashboard/i }));
     await waitFor(() => {
-      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+      expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
     });
   });
 
@@ -741,7 +745,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // Test clicking mobile bottom nav item
     fireEvent.click(screen.getByRole('button', { name: /Campaigns/i }));
     await waitFor(() => {
-      expect(screen.getByText('Campaign Manager')).toBeInTheDocument();
+      expect(screen.getByText('Create a Online House')).toBeInTheDocument();
     });
 
     // Reset window width back to desktop
@@ -798,7 +802,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(desktopSidebar).not.toHaveTextContent('Settings');
 
       fireEvent.click(screen.getByRole('button', { name: /^Campaigns$/i }));
-      expect(await screen.findByText('Campaign Manager')).toBeInTheDocument();
+      expect(await screen.findByText('Create a Online House')).toBeInTheDocument();
 
       // Click Expand sidebar to restore full labels
       const expandBtn = screen.getByRole('button', { name: /Expand sidebar/i });
@@ -1049,7 +1053,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Platform Operations & KPIs')).toBeInTheDocument();
+      expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
     });
 
     // AdminDashboard + AdminOverviewView mounted simultaneously must dedup into 1 overview fetch
@@ -1217,37 +1221,34 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.queryByText(/mini app link path/i)).not.toBeInTheDocument();
     expect(screen.getByText('Ticket Range')).toBeInTheDocument();
     expect(screen.getByText('Hold Timeout')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Inspect Inventory/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Inspect Inventory/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export Excel/i })).toBeInTheDocument();
   });
 
-  it('13. CampaignsView Close Sales, Pause, and Cancel use minimal custom ConfirmDialog without native confirm/prompt/alert', async () => {
+  it('13. CampaignsView Delete deletes directly with simple confirmation modal (no Close/Pause/Cancel/Archive) and moves card to Deleted filter', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
     const promptSpy = vi.spyOn(window, 'prompt');
     const alertSpy = vi.spyOn(window, 'alert');
 
-    let closedCalled = false;
-    let pausedCalled = false;
-    let cancelledReason = '';
+    let isSoftDeleted = false;
+    let isPermDeleted = false;
 
     const openCamp = { ...mockCampaignDraft, id: 'camp-open-1', title: '9pm Perfume', status: 'OPEN' as const };
     global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
       const urlStr = url.toString();
-      if (urlStr.includes('/close') && options?.method === 'POST') {
-        closedCalled = true;
-        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'CLOSED' }) } as Response);
+      if (urlStr.includes('/archive') && options?.method === 'POST') {
+        isSoftDeleted = true;
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'ARCHIVED' }) } as Response);
       }
-      if (urlStr.includes('/pause') && options?.method === 'POST') {
-        pausedCalled = true;
-        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'PAUSED' }) } as Response);
-      }
-      if (urlStr.includes('/cancel') && options?.method === 'POST') {
-        const body = JSON.parse((options.body as string) || '{}');
-        cancelledReason = body.reason || '';
-        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...openCamp, status: 'CANCELLED' }) } as Response);
+      if (urlStr.endsWith(`/admin/lotteries/${openCamp.id}`) && options?.method === 'DELETE') {
+        isPermDeleted = true;
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ deleted: true }) } as Response);
       }
       if (urlStr.includes('/admin/lotteries')) {
-        return Promise.resolve({ ok: true, status: 200, json: async () => [openCamp] } as Response);
+        const list = isPermDeleted
+          ? []
+          : [isSoftDeleted ? { ...openCamp, status: 'ARCHIVED' } : openCamp];
+        return Promise.resolve({ ok: true, status: 200, json: async () => list } as Response);
       }
       return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
     });
@@ -1255,27 +1256,36 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     render(<CampaignsView onInspectInventory={vi.fn()} />);
     expect(await screen.findByText('9pm Perfume')).toBeInTheDocument();
 
-    // Close Sales opens minimal custom dialog
-    fireEvent.click(screen.getByRole('button', { name: /Close Sales/i }));
-    expect(await screen.findByText('Close ticket sales?')).toBeInTheDocument();
-    const closeConfirmButtons = screen.getAllByRole('button', { name: /^Close Sales$/i });
-    fireEvent.click(closeConfirmButtons[closeConfirmButtons.length - 1]);
-    await waitFor(() => expect(closedCalled).toBe(true));
+    // Removed lifecycle buttons must not appear
+    expect(screen.queryByRole('button', { name: /Close Sales/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Pause$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Archive$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Inspect Inventory/i })).not.toBeInTheDocument();
 
-    // Pause opens minimal custom dialog
-    fireEvent.click(screen.getByRole('button', { name: /^Pause$/i }));
-    expect(await screen.findByText('Pause ticket sales?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Pause Sales/i }));
-    await waitFor(() => expect(pausedCalled).toBe(true));
+    // Direct Delete opens simple "Are you sure you want to delete" confirmation without reason prompt
+    fireEvent.click(screen.getByRole('button', { name: /^Delete$/i }));
+    expect(await screen.findByText('Delete Online House?')).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to delete "9pm Perfume"\?/i)).toBeInTheDocument();
+    const confirmDeleteBtns = screen.getAllByRole('button', { name: /^Delete$/i });
+    fireEvent.click(confirmDeleteBtns[confirmDeleteBtns.length - 1]);
 
-    // Cancel opens minimal custom dialog with reason field instead of window.prompt
-    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
-    expect(await screen.findByText('Cancel campaign?')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/Postponed or minimum tickets/i), {
-      target: { value: 'Rescheduled by host' },
+    await waitFor(() => expect(isSoftDeleted).toBe(true));
+
+    // Moves out of All tab and appears under Deleted tab with DELETED badge
+    await waitFor(() => {
+      expect(screen.queryByText('9pm Perfume')).not.toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Cancel Campaign/i }));
-    await waitFor(() => expect(cancelledReason).toBe('Rescheduled by host'));
+    fireEvent.click(screen.getByRole('button', { name: 'Deleted' }));
+    expect(await screen.findByText('9pm Perfume')).toBeInTheDocument();
+    expect(screen.getByText('DELETED')).toBeInTheDocument();
+
+    // Permanent delete inside Deleted tab
+    fireEvent.click(screen.getByRole('button', { name: /Delete Permanently/i }));
+    expect(await screen.findByText('Delete permanently?')).toBeInTheDocument();
+    const permConfirmBtns = screen.getAllByRole('button', { name: /^Delete$/i });
+    fireEvent.click(permConfirmBtns[permConfirmBtns.length - 1]);
+    await waitFor(() => expect(isPermDeleted).toBe(true));
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(promptSpy).not.toHaveBeenCalled();
@@ -1383,7 +1393,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
   });
 
-  it('15. CampaignsView renders bold-black bordered campaign cards with uniform 3-left/3-right button grid', async () => {
+  it('15. CampaignsView renders minimal filters (All/Open/Completed/Deleted), bold cards without Close/Pause/Inspect, and streamlined Manual Draw modal', async () => {
     const camp = {
       id: 'camp-card-ui',
       title: 'Luxury Villa Round',
@@ -1392,7 +1402,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       numberStart: 1,
       numberEnd: 5000,
       holdMinutes: 10,
-      status: 'CLOSED',
+      status: 'OPEN',
       createdAt: new Date().toISOString(),
     };
 
@@ -1414,32 +1424,50 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(cardEl?.className).toContain('border-[#020408]');
     expect(cardEl?.parentElement?.className).toContain('lg:grid-cols-2');
 
-    const inspectBtn = screen.getByRole('button', { name: /Inspect Inventory/i });
+    // Only Create a Online House button at top; no Campaign Manager header
+    expect(screen.getByRole('button', { name: /Create a Online House/i })).toBeInTheDocument();
+    expect(screen.queryByText('Campaign Manager')).not.toBeInTheDocument();
+
     const exportBtn = screen.getByRole('button', { name: /Export Excel/i });
     const editBtn = screen.getByRole('button', { name: /Edit Prize & Details/i });
     const syncBtn = screen.getByRole('button', { name: /Sync Channel/i });
     const drawBtn = screen.getByRole('button', { name: /Manual Draw & Finish/i });
-    const cancelBtn = screen.getByRole('button', { name: /^Cancel$/i });
+    const deleteBtn = screen.getByRole('button', { name: /^Delete$/i });
 
-    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn, drawBtn, cancelBtn]) {
+    for (const btn of [exportBtn, editBtn, syncBtn, drawBtn, deleteBtn]) {
       expect(btn.className).toContain('h-10');
       expect(btn.className).toContain('w-full');
     }
-    // Consistent neutral dark slate buttons across secondary utilities + single primary CTA + muted destructive rose
-    for (const btn of [inspectBtn, exportBtn, editBtn, syncBtn]) {
+    for (const btn of [exportBtn, editBtn, syncBtn]) {
       expect(btn.className).toContain('bg-[#0d141f]');
       expect(btn.className).toContain('border-[#223045]');
     }
     expect(drawBtn.className).toContain('bg-[#0c251b]');
-    expect(cancelBtn.className).toContain('bg-[#1f0d13]');
-    expect(inspectBtn.closest('.grid-cols-2')).toBe(cancelBtn.closest('.grid-cols-2'));
+    expect(deleteBtn.className).toContain('bg-[#1f0d13]');
+    expect(exportBtn.closest('.grid-cols-2')).toBe(deleteBtn.closest('.grid-cols-2'));
 
-    // All 8 filter tabs render visibly in a non-scrolling grid-cols-4 bar with compact text
-    const completedFilterBtn = screen.getByRole('button', { name: 'COMPLETED' });
-    const archivedFilterBtn = screen.getByRole('button', { name: 'ARCHIVED' });
-    expect(completedFilterBtn.parentElement?.className).toContain('grid-cols-4');
-    expect(completedFilterBtn.parentElement?.className).not.toContain('overflow-x-auto');
-    expect(archivedFilterBtn.className).toContain('text-[9.5px]');
+    // Removed actions are not present
+    expect(screen.queryByRole('button', { name: /Inspect Inventory/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Close Sales/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Pause$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Archive$/i })).not.toBeInTheDocument();
+
+    // Only All, Open, Completed, Deleted filter buttons remain
+    for (const label of ['All', 'Open', 'Completed', 'Deleted']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    for (const removedFilter of ['DRAFT', 'PAUSED', 'CLOSED', 'CANCELLED', 'ARCHIVED']) {
+      expect(screen.queryByRole('button', { name: removedFilter })).not.toBeInTheDocument();
+    }
+
+    // Open Manual Draw & Finish modal -> verify removed descriptions and retained video upload
+    fireEvent.click(drawBtn);
+    expect(await screen.findByRole('heading', { name: 'Manual Draw & Finish' })).toBeInTheDocument();
+    expect(screen.queryByText(/The draw will mark this campaign as COMPLETED/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live Draw Stream Link/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Video is hosted directly on Telegram Bot CDN/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Select Draw Video/i)).toBeInTheDocument();
   });
 
   it('16. PaymentReviewsView shows signed Superadmin approver stamp, filters by approver, and renders verification seal in details modal', async () => {

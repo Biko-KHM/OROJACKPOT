@@ -1134,4 +1134,68 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(soldBtn.className).not.toContain('line-through');
     expect(soldBtn.querySelector('[data-testid="sold-check-icon"]')).toBeInTheDocument();
   });
+
+  it('16. Landing page shows straightforward Superadmin Account login card without raw Telegram ID or Console jargon', async () => {
+    window.Telegram = {
+      WebApp: {
+        initData: 'mock_superadmin_init_data',
+        initDataUnsafe: { user: { id: 1315281002, first_name: 'Biko' } },
+        ready: vi.fn(),
+        expand: vi.fn(),
+        HapticFeedback: { impactOccurred: vi.fn(), notificationOccurred: vi.fn(), selectionChanged: vi.fn() },
+        BackButton: { show: vi.fn(), hide: vi.fn(), onClick: vi.fn(), offClick: vi.fn() },
+      },
+    } as any;
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/public-config')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ botUsername: 'OroJackpotBot', customerSupportTelegram: '@support' }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      if (urlStr.includes('/auth/telegram')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            token: 'mock-superadmin-jwt',
+            user: {
+              id: 'user-sa-1',
+              telegramUserId: '1315281002',
+              firstName: 'Biko',
+              role: 'SUPERADMIN',
+              hasAdminCredential: true,
+              adminEmail: 'biko@gmail.com',
+            },
+          }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+
+    const superadminBtn = await screen.findByRole('button', { name: /Superadmin Account/i });
+    expect(superadminBtn).toBeInTheDocument();
+    expect(screen.getByText(/Log in to manage campaigns & payments/i)).toBeInTheDocument();
+    expect(screen.getByText('Log In')).toBeInTheDocument();
+
+    // No technical Telegram ID or Console wording on the landing banner
+    expect(screen.queryByText(/Staff Account Verified/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Telegram ID:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Open Console/i)).not.toBeInTheDocument();
+
+    // Tapping the card goes cleanly to AdminLogin without displaying raw Telegram ID
+    fireEvent.click(superadminBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-login-card')).toBeInTheDocument();
+      expect(screen.queryByText(/1315281002/)).not.toBeInTheDocument();
+    });
+  });
 });

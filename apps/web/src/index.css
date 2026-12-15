@@ -41,6 +41,12 @@
 
     --radius: 0.75rem;
   }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #ffffff !important;
+    opacity: 0.85 !important;
+  }
 }
 
 html {
