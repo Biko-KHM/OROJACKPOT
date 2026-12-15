@@ -369,7 +369,10 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                             key={`${camp.id}-winner-${idx}-${w.ticketNumber}`}
                             className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-[#0d141d]/90 border border-amber-500/20 text-[11px]"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[9.5px] font-extrabold uppercase tracking-wide text-amber-300/80 shrink-0">
+                                {t('winnerLabel')} {idx + 1}
+                              </span>
                               <span className="font-mono font-black text-amber-300 shrink-0">
                                 #{w.ticketNumber}
                               </span>

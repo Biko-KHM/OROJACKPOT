@@ -519,7 +519,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     });
   });
 
-  it('5c. Channel Broadcast Time Interval: SUPERADMIN can select preset or custom minutes interval and save via PATCH /admin/settings', async () => {
+  it('5c. Channel Broadcast Time Interval: SUPERADMIN can select preset or custom hours interval and save via PATCH /admin/settings', async () => {
     const patchCalls: Array<Record<string, unknown>> = [];
 
     global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
@@ -575,15 +575,15 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     const intervalSelect = (await screen.findByLabelText(/Auto-Post Time Interval/i)) as HTMLSelectElement;
     expect(intervalSelect.value).toBe('0');
 
-    // Switch to custom minutes and type 45 minutes
+    // Switch to custom hours and type 3 hours (180 minutes)
     fireEvent.change(intervalSelect, { target: { value: 'custom' } });
-    const customInput = await screen.findByLabelText(/Custom Auto-Post Interval \(Minutes\)/i);
-    fireEvent.change(customInput, { target: { value: '45' } });
+    const customInput = await screen.findByLabelText(/Custom Auto-Post Interval \(Hours\)/i);
+    fireEvent.change(customInput, { target: { value: '3' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Save Platform Settings/i }));
 
     await waitFor(() => {
-      expect(patchCalls.some((p) => p.channelAutopostIntervalMinutes === 45)).toBe(true);
+      expect(patchCalls.some((p) => p.channelAutopostIntervalMinutes === 180)).toBe(true);
     });
   });
 
@@ -1448,7 +1448,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     alertSpy.mockRestore();
   });
 
-  it('14. Superadmin Manual Draw submits Winner Name & extra winners and shows them on Completed card', async () => {
+  it('14. Superadmin Manual Draw labels Winner 1, Winner 2, Winner 3 with Ticket #, Name, Phone Number, and Prize and shows them on Completed card', async () => {
     const openCamp = { ...mockCampaignDraft, id: 'camp-draw-1', title: '9pm Perfume', status: 'OPEN' as const };
     let completed = false;
     let capturedDrawPayload: any = null;
@@ -1470,10 +1470,12 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
                 id: 'draw-99',
                 winningNumber: capturedDrawPayload.winningNumber,
                 winnerName: capturedDrawPayload.winnerName,
+                winnerPhone: capturedDrawPayload.winnerPhone,
                 winners: [
                   {
                     ticketNumber: capturedDrawPayload.winningNumber,
                     winnerName: capturedDrawPayload.winnerName,
+                    winnerPhone: capturedDrawPayload.winnerPhone,
                     prizeLabel: capturedDrawPayload.prizeLabel,
                   },
                   ...(capturedDrawPayload.winners || []),
@@ -1499,10 +1501,12 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
                   id: 'draw-99',
                   winningNumber: capturedDrawPayload.winningNumber,
                   winnerName: capturedDrawPayload.winnerName,
+                  winnerPhone: capturedDrawPayload.winnerPhone,
                   winners: [
                     {
                       ticketNumber: capturedDrawPayload.winningNumber,
                       winnerName: capturedDrawPayload.winnerName,
+                      winnerPhone: capturedDrawPayload.winnerPhone,
                       prizeLabel: capturedDrawPayload.prizeLabel,
                     },
                     ...(capturedDrawPayload.winners || []),
@@ -1524,12 +1528,33 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     fireEvent.click(screen.getByRole('button', { name: /Manual Draw & Finish/i }));
     expect(await screen.findByRole('heading', { name: 'Manual Draw & Finish' })).toBeInTheDocument();
 
+    // First person is grouped as Winner 1 with Ticket #, Name, Phone Number, and Prize
+    expect(screen.getByText('Winner 1')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '42' } });
     fireEvent.change(screen.getByPlaceholderText(/e\.g\. Abebe Kebede/i), { target: { value: 'Abebe Kebede' } });
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. 0912 345 678/i), { target: { value: '0911223344' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /Add Winner/i }));
-    fireEvent.change(screen.getByPlaceholderText('Ticket #'), { target: { value: '77' } });
-    fireEvent.change(screen.getByPlaceholderText('Winner Name'), { target: { value: 'Chaltu Tadesse' } });
+    // Adding winners labels them Winner 2, Winner 3 with Ticket #, Name, Phone Number, Prize
+    const addWinnerBtn = screen.getByRole('button', { name: /Add Winner/i });
+    fireEvent.click(addWinnerBtn);
+    expect(screen.getByText('Winner 2')).toBeInTheDocument();
+    fireEvent.click(addWinnerBtn);
+    expect(screen.getByText('Winner 3')).toBeInTheDocument();
+
+    const extraTickets = screen.getAllByPlaceholderText('Ticket #');
+    const extraNames = screen.getAllByPlaceholderText('Winner Name');
+    const extraPhones = screen.getAllByPlaceholderText('Phone Number');
+    const extraPrizes = screen.getAllByPlaceholderText('Prize (opt.)');
+
+    fireEvent.change(extraTickets[0], { target: { value: '77' } });
+    fireEvent.change(extraNames[0], { target: { value: 'Chaltu Tadesse' } });
+    fireEvent.change(extraPhones[0], { target: { value: '0922334455' } });
+    fireEvent.change(extraPrizes[0], { target: { value: '2nd Prize' } });
+
+    fireEvent.change(extraTickets[1], { target: { value: '88' } });
+    fireEvent.change(extraNames[1], { target: { value: 'Bikila Gemechu' } });
+    fireEvent.change(extraPhones[1], { target: { value: '0933445566' } });
+    fireEvent.change(extraPrizes[1], { target: { value: '3rd Prize' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Announce Winner & Finish/i }));
 
@@ -1537,12 +1562,22 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(capturedDrawPayload).toMatchObject({
         winningNumber: 42,
         winnerName: 'Abebe Kebede',
-        winners: [{ ticketNumber: 77, winnerName: 'Chaltu Tadesse' }],
+        winnerPhone: '0911223344',
+        winners: [
+          { ticketNumber: 77, winnerName: 'Chaltu Tadesse', winnerPhone: '0922334455', prizeLabel: '2nd Prize' },
+          { ticketNumber: 88, winnerName: 'Bikila Gemechu', winnerPhone: '0933445566', prizeLabel: '3rd Prize' },
+        ],
       });
     });
 
     expect(await screen.findByText(/Winner: #42 — Abebe Kebede/i)).toBeInTheDocument();
+    expect(screen.getByText('Winner 1:')).toBeInTheDocument();
+    expect(screen.getByText('Winner 2:')).toBeInTheDocument();
+    expect(screen.getByText('Winner 3:')).toBeInTheDocument();
     expect(screen.getByText('Chaltu Tadesse')).toBeInTheDocument();
+    expect(screen.getByText('Bikila Gemechu')).toBeInTheDocument();
+    expect(screen.getByText(/0922334455/)).toBeInTheDocument();
+    expect(screen.getByText(/0933445566/)).toBeInTheDocument();
   });
 
   it('15. CampaignsView renders minimal filters (All/Open/Completed/Deleted), bold cards without Close/Pause/Inspect, and streamlined Manual Draw modal', async () => {

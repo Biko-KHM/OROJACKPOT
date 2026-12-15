@@ -33,9 +33,11 @@ export interface CampaignSummary {
     prizeLabel: string;
     winningNumber: number;
     winnerName?: string | null;
+    winnerPhone?: string | null;
     winners?: Array<{
       ticketNumber: number;
       winnerName: string;
+      winnerPhone?: string | null;
       prizeLabel?: string | null;
     }>;
     drawOrder?: number;
@@ -210,9 +212,11 @@ export interface AdminLottery {
     createdAt?: string;
     winningNumber: number;
     winnerName?: string | null;
+    winnerPhone?: string | null;
     winners?: Array<{
       ticketNumber: number;
       winnerName: string;
+      winnerPhone?: string | null;
       prizeLabel?: string | null;
     }>;
     prizeLabel?: string | null;

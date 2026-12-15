@@ -207,7 +207,10 @@ adminLotteriesRouter.get('/', async (req: Request, res: Response) => {
       ? (statusParam as LotteryStatus)
       : undefined;
 
-  const lotteries = await getLotteries(statusFilter ? { status: statusFilter } : undefined);
+  const lotteries = await getLotteries({
+    ...(statusFilter ? { status: statusFilter } : {}),
+    includeContactPhone: true,
+  });
   res.status(200).json(lotteries);
 });
 
@@ -856,6 +859,7 @@ adminLotteriesRouter.post('/:id/manual-draw', async (req: Request, res: Response
   const winningNumber = Number(req.body?.winningNumber);
   const prizeLabel = req.body?.prizeLabel as string | undefined;
   const winnerName = req.body?.winnerName as string | undefined;
+  const winnerPhone = req.body?.winnerPhone as string | undefined;
   const winners = Array.isArray(req.body?.winners) ? req.body.winners : undefined;
   const drawVideoUrl = req.body?.drawVideoUrl as string | undefined;
   const drawLiveUrl = req.body?.drawLiveUrl as string | undefined;
@@ -874,6 +878,7 @@ adminLotteriesRouter.post('/:id/manual-draw', async (req: Request, res: Response
       winningNumber,
       prizeLabel,
       winnerName,
+      winnerPhone,
       winners,
       drawVideoUrl,
       drawLiveUrl,
@@ -903,6 +908,7 @@ adminLotteriesRouter.patch('/:id/winners', async (req: Request, res: Response) =
       : undefined;
   const prizeLabel = req.body?.prizeLabel as string | undefined;
   const winnerName = req.body?.winnerName as string | undefined;
+  const winnerPhone = req.body?.winnerPhone as string | undefined;
   const winners = Array.isArray(req.body?.winners) ? req.body.winners : undefined;
 
   try {
@@ -912,6 +918,7 @@ adminLotteriesRouter.patch('/:id/winners', async (req: Request, res: Response) =
       winningNumber,
       prizeLabel,
       winnerName,
+      winnerPhone,
       winners,
       requestId,
     });

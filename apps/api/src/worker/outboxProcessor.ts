@@ -2,9 +2,21 @@ import { prisma } from '../db/index.js';
 import { logger } from '../logger/index.js';
 import {
   getTelegramClient,
+  TelegramApiError,
   TelegramRateLimitError,
 } from '../modules/telegram/client.js';
-import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../modules/platform/settings.js';
+import {
+  getPlatformTelegramChannelId,
+  ensurePlatformSettingsLoaded,
+  refreshPlatformSettingsFromStore,
+  normalizeTelegramChannelTarget,
+  updatePlatformSettingsState,
+} from '../modules/platform/settings.js';
+import {
+  escapeDrawHtml,
+  formatDrawWinnersTelegramLines,
+  TelegramWinnerDisplayEntry,
+} from '../modules/lotteries/drawBroadcastFormat.js';
 
 export interface OutboxProcessResult {
   processed: number;
@@ -112,50 +124,65 @@ export async function processOutboxEvent(event: {
       break;
     }
 
-    case 'DRAW_ANNOUNCEMENT': {
+    case 'DRAW_ANNOUNCEMENT':
+    case 'PUBLISH_DRAW_RESULT_TO_CHANNEL': {
       await ensurePlatformSettingsLoaded();
-      const channelId = getPlatformTelegramChannelId();
-      if (channelId && payload.lotteryTitle && payload.winningNumber !== undefined) {
+      if (!getPlatformTelegramChannelId()) {
+        await refreshPlatformSettingsFromStore();
+      }
+      const { target: channelId, isInviteLink } = normalizeTelegramChannelTarget(
+        getPlatformTelegramChannelId(),
+      );
+      if (channelId && !isInviteLink && payload.lotteryTitle && payload.winningNumber !== undefined) {
+        const escapeHtml = escapeDrawHtml;
         try {
           const winnersList = Array.isArray(payload.winners)
-            ? (payload.winners as Array<{ ticketNumber?: number; winnerName?: string; prizeLabel?: string }>)
+            ? (payload.winners as TelegramWinnerDisplayEntry[])
             : [];
           const winnerDisplay =
             winnersList.length > 0
-              ? winnersList
-                  .map(
-                    (w) =>
-                      `🎟 <b>#${w.ticketNumber ?? payload.winningNumber}</b>${w.winnerName ? ` — <b>${w.winnerName}</b>` : ''}${w.prizeLabel ? ` (${w.prizeLabel})` : ''}`,
-                  )
-                  .join('\n')
+              ? formatDrawWinnersTelegramLines(winnersList, payload.winningNumber)
               : `🎯 <b>Winning Number:</b> <code>#${payload.winningNumber}</code>` +
-                (payload.winnerName
-                  ? ` — <b>${String(payload.winnerName)}</b>`
-                  : payload.winnerUsername
-                    ? ` — @${String(payload.winnerUsername).replace(/^@/, '')}`
-                    : '');
+              (payload.winnerName
+                ? ` — <b>${escapeHtml(String(payload.winnerName))}</b>`
+                : payload.winnerUsername
+                  ? ` — @${escapeHtml(String(payload.winnerUsername).replace(/^@/, ''))}`
+                  : '') +
+              (payload.winnerPhone
+                ? ` — 📞 <code>${escapeHtml(String(payload.winnerPhone))}</code>`
+                : '');
 
           const drawLinkLine =
             typeof payload.drawLiveUrl === 'string' && payload.drawLiveUrl.trim()
-              ? `\n🔗 <b>Draw Link:</b> ${payload.drawLiveUrl.trim()}`
+              ? `\n🔗 <b>Draw Link:</b> ${escapeHtml(payload.drawLiveUrl.trim())}`
               : '';
           const drawVideoUrl =
             typeof payload.drawVideoUrl === 'string' ? payload.drawVideoUrl.trim() : '';
           const drawVideoLine =
             drawVideoUrl.startsWith('http://') || drawVideoUrl.startsWith('https://')
-              ? `\n🎬 <b>Draw Video:</b> ${drawVideoUrl}`
+              ? `\n🎬 <b>Draw Video:</b> ${escapeHtml(drawVideoUrl)}`
               : drawVideoUrl
                 ? `\n🎬 <i>Draw verification video attached</i>`
                 : '';
 
+          const prizeText = String(payload.prizeDescription || payload.prizeLabel || 'Grand Prize');
           const drawMsg =
-            `🏆 <b>PRIZE DRAW WINNER ANNOUNCEMENT!</b>\n\n` +
-            `Campaign: <b>${payload.lotteryTitle}</b>\n` +
-            `Prize: <b>${payload.prizeDescription || 'Grand Prize'}</b>\n\n` +
+            `🏆 <b>ONLINE HOUSE WINNER ANNOUNCED!</b>\n\n` +
+            `Campaign: <b>${escapeHtml(String(payload.lotteryTitle))}</b>\n` +
+            `Prize: <b>${escapeHtml(prizeText)}</b>\n\n` +
             `${winnerDisplay}${drawLinkLine}${drawVideoLine}\n\n` +
             `Congratulations to the winner!`;
 
-          await client.sendMessage(channelId, drawMsg);
+          try {
+            await client.sendMessage(channelId, drawMsg);
+          } catch (sendErr: unknown) {
+            if (sendErr instanceof TelegramApiError && sendErr.migrateToChatId) {
+              updatePlatformSettingsState({ telegramChannelId: sendErr.migrateToChatId });
+              await client.sendMessage(sendErr.migrateToChatId, drawMsg);
+            } else {
+              throw sendErr;
+            }
+          }
         } catch (err) {
           logger.warn({ err, channelId }, 'Could not post draw announcement to channel (bot may not be an admin)');
         }

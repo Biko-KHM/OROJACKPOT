@@ -3,8 +3,13 @@ import path from 'node:path';
 import { Request, Response } from 'express';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
-import { getTelegramClient } from '../telegram/client.js';
-import { getPlatformTelegramChannelId } from '../platform/settings.js';
+import { getTelegramClient, TelegramApiError } from '../telegram/client.js';
+import {
+  getPlatformTelegramChannelId,
+  refreshPlatformSettingsFromStore,
+  normalizeTelegramChannelTarget,
+  updatePlatformSettingsState,
+} from '../platform/settings.js';
 
 const LOCAL_STORAGE_DIR = path.resolve(process.cwd(), 'data/storage/draw-videos');
 
@@ -22,14 +27,33 @@ export async function uploadDrawVideoToTelegram(
   filename: string,
   campaignTitle: string,
 ): Promise<string> {
+  await refreshPlatformSettingsFromStore().catch(() => {});
   const client = getTelegramClient();
-  const channelId = getPlatformTelegramChannelId();
+  const { target: channelId, isInviteLink } = normalizeTelegramChannelTarget(
+    getPlatformTelegramChannelId(),
+  );
   const isDummyToken = !config.TELEGRAM_BOT_TOKEN || config.TELEGRAM_BOT_TOKEN.includes('dummy');
 
-  if (!isDummyToken && channelId) {
+  if (!isDummyToken && channelId && !isInviteLink) {
     try {
-      const caption = `🎬 <b>Official Draw Verification Video</b>\nCampaign: <b>${campaignTitle}</b>`;
-      const res = await client.sendVideo(channelId, buffer, filename || 'draw_video.mp4', caption);
+      const safeTitle = campaignTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const caption = `🎬 <b>Official Draw Verification Video</b>\nCampaign: <b>${safeTitle}</b>`;
+      let res: { file_id: string; message_id: number };
+      try {
+        res = await client.sendVideo(channelId, buffer, filename || 'draw_video.mp4', caption);
+      } catch (sendErr: unknown) {
+        if (sendErr instanceof TelegramApiError && sendErr.migrateToChatId) {
+          updatePlatformSettingsState({ telegramChannelId: sendErr.migrateToChatId });
+          res = await client.sendVideo(
+            sendErr.migrateToChatId,
+            buffer,
+            filename || 'draw_video.mp4',
+            caption,
+          );
+        } else {
+          throw sendErr;
+        }
+      }
       if (res.file_id) {
         logger.info({ fileId: res.file_id, campaignTitle }, 'Draw video successfully uploaded to Telegram Cloud CDN');
         return `tg:${res.file_id}`;

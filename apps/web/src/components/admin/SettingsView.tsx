@@ -43,27 +43,27 @@ import {
 import { CustomLoader } from '../CustomLoader.js';
 import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
 
-const AUTOPOST_PRESET_MINUTES = [0, 5, 15, 30, 60, 120, 240, 360, 720, 1440] as const;
+const AUTOPOST_PRESET_MINUTES = [0, 60, 120, 360, 720, 1440] as const;
 
 const AUTOPOST_INTERVAL_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 0, label: 'Manual Only (Off)' },
-  { value: 5, label: 'Every 5 minutes' },
-  { value: 15, label: 'Every 15 minutes' },
-  { value: 30, label: 'Every 30 minutes' },
-  { value: 60, label: 'Every 1 hour' },
-  { value: 120, label: 'Every 2 hours' },
-  { value: 240, label: 'Every 4 hours' },
-  { value: 360, label: 'Every 6 hours' },
-  { value: 720, label: 'Every 12 hours' },
-  { value: 1440, label: 'Every 24 hours' },
+  { value: 60, label: 'Every 1 hr' },
+  { value: 120, label: 'Every 2 hr' },
+  { value: 360, label: 'Every 6 hr' },
+  { value: 720, label: 'Every 12 hr' },
+  { value: 1440, label: 'Every 24 hr' },
 ];
+
+function formatHoursFromMinutes(minutes: number): string {
+  const hrs = minutes / 60;
+  return Number.isInteger(hrs) ? String(hrs) : String(Number(hrs.toFixed(2)));
+}
 
 function formatAutopostBadge(minutes?: number): string {
   const m = Number(minutes) || 0;
   if (m <= 0) return 'Live Sync';
-  if (m % 60 === 0) {
-    const hrs = m / 60;
-    return `Auto • ${hrs}h`;
+  if (m >= 60) {
+    return `Auto • ${formatHoursFromMinutes(m)}h`;
   }
   return `Auto • ${m}m`;
 }
@@ -94,6 +94,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
   const [isCustomAutopostInterval, setIsCustomAutopostInterval] = useState<boolean>(() => {
     const m = Number(cachedSettings?.channelAutopostIntervalMinutes) || 0;
     return m > 0 && !AUTOPOST_PRESET_MINUTES.includes(m as (typeof AUTOPOST_PRESET_MINUTES)[number]);
+  });
+  const [customAutopostHoursInput, setCustomAutopostHoursInput] = useState<string>(() => {
+    const m = Number(cachedSettings?.channelAutopostIntervalMinutes) || 0;
+    return m > 0 ? formatHoursFromMinutes(m) : '1';
   });
   const [togglingModerationKey, setTogglingModerationKey] = useState<
     'autoDeleteJoinLeave' | 'autoDeleteLinks' | null
@@ -180,10 +184,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
         channelAutopostIntervalMinutes: 0,
         ...settingsData,
       });
-      setIsCustomAutopostInterval(
+      const isCustom =
         nextInterval > 0 &&
-          !AUTOPOST_PRESET_MINUTES.includes(nextInterval as (typeof AUTOPOST_PRESET_MINUTES)[number]),
-      );
+        !AUTOPOST_PRESET_MINUTES.includes(nextInterval as (typeof AUTOPOST_PRESET_MINUTES)[number]);
+      setIsCustomAutopostInterval(isCustom);
+      if (isCustom || nextInterval > 0) {
+        setCustomAutopostHoursInput(formatHoursFromMinutes(nextInterval));
+      }
       setUsers(usersData);
       setIsDataLoaded(true);
     } catch (err: unknown) {
@@ -1063,7 +1070,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 <span>Auto-Post Time Interval</span>
               </label>
 
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   id="channel-autopost-interval"
                   aria-label="Auto-Post Time Interval"
@@ -1078,55 +1085,67 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     if (val === 'custom') {
                       setIsCustomAutopostInterval(true);
                       const current = Number(settings.channelAutopostIntervalMinutes) || 0;
+                      const nextMins = current > 0 ? current : 180;
+                      setCustomAutopostHoursInput(formatHoursFromMinutes(nextMins));
                       setSettings({
                         ...settings,
-                        channelAutopostIntervalMinutes: current > 0 ? current : 10,
+                        channelAutopostIntervalMinutes: nextMins,
                       });
                     } else {
+                      const presetMins = Number(val) || 0;
                       setIsCustomAutopostInterval(false);
+                      if (presetMins > 0) {
+                        setCustomAutopostHoursInput(formatHoursFromMinutes(presetMins));
+                      }
                       setSettings({
                         ...settings,
-                        channelAutopostIntervalMinutes: Number(val) || 0,
+                        channelAutopostIntervalMinutes: presetMins,
                       });
                     }
                   }}
-                  className="flex-1 min-w-[170px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white font-semibold focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                  className="w-40 sm:w-44 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white font-semibold focus:outline-none focus:border-emerald-500 disabled:opacity-50"
                 >
                   {AUTOPOST_INTERVAL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={String(opt.value)}>
                       {opt.label}
                     </option>
                   ))}
-                  <option value="custom">Custom (minutes)...</option>
+                  <option value="custom">Custom (hr)...</option>
                 </select>
 
                 {isCustomAutopostInterval && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <input
                       type="number"
-                      min={1}
-                      max={10080}
+                      step="any"
+                      min={0.1}
+                      max={168}
                       disabled={!isSuperadmin}
-                      aria-label="Custom Auto-Post Interval (Minutes)"
-                      placeholder="Minutes"
-                      value={settings.channelAutopostIntervalMinutes || ''}
+                      aria-label="Custom Auto-Post Interval (Hours)"
+                      placeholder="Hours"
+                      value={customAutopostHoursInput}
                       onChange={(e) => {
-                        const raw = parseInt(e.target.value, 10);
-                        setSettings({
-                          ...settings,
-                          channelAutopostIntervalMinutes: Number.isFinite(raw) && raw > 0 ? Math.min(10080, raw) : 1,
-                        });
+                        const rawStr = e.target.value;
+                        setCustomAutopostHoursInput(rawStr);
+                        const parsedHrs = parseFloat(rawStr);
+                        if (Number.isFinite(parsedHrs) && parsedHrs > 0) {
+                          const mins = Math.min(10080, Math.max(1, Math.round(parsedHrs * 60)));
+                          setSettings({
+                            ...settings,
+                            channelAutopostIntervalMinutes: mins,
+                          });
+                        }
                       }}
-                      className="w-24 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                      className="w-16 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
                     />
-                    <span className="text-[11px] font-bold text-slate-300">min</span>
+                    <span className="text-[11px] font-bold text-white">hr</span>
                   </div>
                 )}
               </div>
 
               <p className="text-[10.5px] text-white/90 leading-snug">
                 {(Number(settings.channelAutopostIntervalMinutes) || 0) > 0
-                  ? `Automatically posts ticket availability to your admin channel/supergroup every ${settings.channelAutopostIntervalMinutes} minute(s). Save settings to apply.`
+                  ? `Automatically posts ticket availability to your admin channel/supergroup every ${formatHoursFromMinutes(Number(settings.channelAutopostIntervalMinutes))} hr. Save settings to apply.`
                   : 'Automatic schedule is OFF. Posts are sent only when Sync Channel is clicked.'}
               </p>
             </div>

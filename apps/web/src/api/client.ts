@@ -1089,12 +1089,23 @@ export const api = {
       winningNumber: number;
       prizeLabel?: string;
       winnerName?: string;
-      winners?: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }>;
+      winnerPhone?: string;
+      winners?: Array<{ ticketNumber: number; winnerName: string; winnerPhone?: string; prizeLabel?: string }>;
       drawVideoUrl?: string;
       drawLiveUrl?: string;
     },
-  ): Promise<{ success: boolean; lottery: AdminLottery; draw: any }> {
-    const res = await request<{ success: boolean; lottery: AdminLottery; draw: any }>(
+  ): Promise<{
+    success: boolean;
+    lottery: AdminLottery;
+    draw: any;
+    channelBroadcast?: { announced: boolean; target?: string; error?: string };
+  }> {
+    const res = await request<{
+      success: boolean;
+      lottery: AdminLottery;
+      draw: any;
+      channelBroadcast?: { announced: boolean; target?: string; error?: string };
+    }>(
       `/admin/lotteries/${lotteryId}/manual-draw`,
       {
         method: 'POST',
@@ -1118,10 +1129,21 @@ export const api = {
       winningNumber?: number;
       prizeLabel?: string;
       winnerName?: string;
-      winners?: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string }>;
+      winnerPhone?: string;
+      winners?: Array<{ ticketNumber: number; winnerName: string; winnerPhone?: string; prizeLabel?: string }>;
     },
-  ): Promise<{ success: boolean; lottery: AdminLottery; draw: any }> {
-    const res = await request<{ success: boolean; lottery: AdminLottery; draw: any }>(
+  ): Promise<{
+    success: boolean;
+    lottery: AdminLottery;
+    draw: any;
+    channelBroadcast?: { announced: boolean; target?: string; error?: string };
+  }> {
+    const res = await request<{
+      success: boolean;
+      lottery: AdminLottery;
+      draw: any;
+      channelBroadcast?: { announced: boolean; target?: string; error?: string };
+    }>(
       `/admin/lotteries/${lotteryId}/winners`,
       {
         method: 'PATCH',

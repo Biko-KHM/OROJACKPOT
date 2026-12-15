@@ -12,8 +12,14 @@ import {
 
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { deleteCampaignImageFromSupabase } from './storage.js';
-import { getTelegramClient } from '../telegram/client.js';
-import { getPlatformTelegramChannelId, ensurePlatformSettingsLoaded } from '../platform/settings.js';
+import { DefaultTelegramClient, getTelegramClient, TelegramApiError } from '../telegram/client.js';
+import {
+  getPlatformTelegramChannelId,
+  ensurePlatformSettingsLoaded,
+  refreshPlatformSettingsFromStore,
+  normalizeTelegramChannelTarget,
+  updatePlatformSettingsState,
+} from '../platform/settings.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 import {
@@ -22,6 +28,7 @@ import {
   emitLotteryUpdated,
   emitWinnerAnnounced,
 } from '../../realtime/socket.js';
+import { escapeDrawHtml, formatDrawWinnersTelegramLines } from './drawBroadcastFormat.js';
 
 export class LotteryError extends Error {
   constructor(
@@ -668,13 +675,17 @@ export async function updateLottery(
 }
 
 /** Cached in Redis / Memory for 20s and invalidated immediately on state/number mutations. */
-export async function getLotteries(filters?: { status?: LotteryStatus | LotteryStatus[] }) {
+export async function getLotteries(filters?: {
+  status?: LotteryStatus | LotteryStatus[];
+  includeContactPhone?: boolean;
+}) {
   const isCustomerHomeQuery =
-    !filters ||
-    (Array.isArray(filters.status) &&
-      filters.status.includes(LotteryStatus.OPEN) &&
-      filters.status.length <= 4) ||
-    filters.status === LotteryStatus.OPEN;
+    !filters?.includeContactPhone &&
+    (!filters?.status ||
+      (Array.isArray(filters.status) &&
+        filters.status.includes(LotteryStatus.OPEN) &&
+        filters.status.length <= 4) ||
+      filters.status === LotteryStatus.OPEN);
 
   const cacheKey = isCustomerHomeQuery ? CACHE_KEYS.OPEN_LOTTERIES : null;
   if (cacheKey) {
@@ -722,7 +733,7 @@ export async function getLotteries(filters?: { status?: LotteryStatus | LotteryS
   const drawMap = new Map<string, ReturnType<typeof serializeLatestDraw>>();
   for (const d of draws) {
     if (!drawMap.has(d.lotteryId)) {
-      drawMap.set(d.lotteryId, serializeLatestDraw(d));
+      drawMap.set(d.lotteryId, serializeLatestDraw(d, { includeContactPhone: filters?.includeContactPhone }));
     }
   }
 
@@ -869,13 +880,22 @@ export async function getLotteryNumbersSummary(lotteryId: string): Promise<Lotte
 
 export interface ManualDrawWinnerInput {
   ticketNumber: number;
-  winnerName: string;
+  winnerName?: string | null;
+  winnerPhone?: string | null;
   prizeLabel?: string | null;
 }
+
+export type NormalizedManualWinner = {
+  ticketNumber: number;
+  winnerName: string;
+  winnerPhone?: string | null;
+  prizeLabel?: string | null;
+};
 
 function normalizeManualDrawWinners({
   primaryWinningNumber,
   primaryWinnerName,
+  primaryWinnerPhone,
   primaryPrizeLabel,
   winners,
   numberStart,
@@ -883,20 +903,24 @@ function normalizeManualDrawWinners({
 }: {
   primaryWinningNumber: number;
   primaryWinnerName?: string | null;
+  primaryWinnerPhone?: string | null;
   primaryPrizeLabel: string;
   winners?: ManualDrawWinnerInput[];
   numberStart: number;
   numberEnd: number;
-}): { winnerName: string | null; winners: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string | null }> } {
+}): { winnerName: string | null; winnerPhone: string | null; winners: NormalizedManualWinner[] } {
   const cleanPrimaryName = (primaryWinnerName || '').trim();
-  const normalizedList: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string | null }> = [];
+  const cleanPrimaryPhone = (primaryWinnerPhone || '').trim();
+  const normalizedList: NormalizedManualWinner[] = [];
 
   if (Array.isArray(winners)) {
     for (const entry of winners) {
       const ticketNum = Number(entry?.ticketNumber);
-      const name = String(entry?.winnerName || '').trim();
+      const rawName = String(entry?.winnerName || '').trim();
+      const entryPhone = String(entry?.winnerPhone || '').trim() || null;
       const entryPrize = entry?.prizeLabel ? String(entry.prizeLabel).trim() : null;
-      if (!name) continue;
+      const displayName = rawName || entryPhone || '';
+      if (!displayName) continue;
       if (isNaN(ticketNum) || ticketNum < numberStart || ticketNum > numberEnd) {
         throw new LotteryError(
           'INVALID_WINNING_NUMBER',
@@ -906,65 +930,90 @@ function normalizeManualDrawWinners({
       }
       normalizedList.push({
         ticketNumber: ticketNum,
-        winnerName: name,
+        winnerName: displayName,
+        ...(entryPhone ? { winnerPhone: entryPhone } : {}),
         ...(entryPrize ? { prizeLabel: entryPrize } : {}),
       });
     }
   }
 
-  if (cleanPrimaryName) {
+  if (cleanPrimaryName || cleanPrimaryPhone) {
+    const primaryDisplay = cleanPrimaryName || cleanPrimaryPhone;
     const existingPrimaryIdx = normalizedList.findIndex(
       (item) => item.ticketNumber === primaryWinningNumber,
     );
     if (existingPrimaryIdx === -1) {
       normalizedList.unshift({
         ticketNumber: primaryWinningNumber,
-        winnerName: cleanPrimaryName,
+        winnerName: primaryDisplay,
+        ...(cleanPrimaryPhone ? { winnerPhone: cleanPrimaryPhone } : {}),
         prizeLabel: primaryPrizeLabel,
       });
-    } else if (!normalizedList[existingPrimaryIdx]!.winnerName) {
-      normalizedList[existingPrimaryIdx]!.winnerName = cleanPrimaryName;
+    } else {
+      if (!normalizedList[existingPrimaryIdx]!.winnerName) {
+        normalizedList[existingPrimaryIdx]!.winnerName = primaryDisplay;
+      }
+      if (cleanPrimaryPhone && !normalizedList[existingPrimaryIdx]!.winnerPhone) {
+        normalizedList[existingPrimaryIdx]!.winnerPhone = cleanPrimaryPhone;
+      }
     }
   }
 
-  const effectivePrimaryName =
-    cleanPrimaryName ||
-    normalizedList.find((w) => w.ticketNumber === primaryWinningNumber)?.winnerName ||
-    normalizedList[0]?.winnerName ||
-    null;
+  const effectivePrimaryWinner =
+    normalizedList.find((w) => w.ticketNumber === primaryWinningNumber) || normalizedList[0];
+  const effectivePrimaryName = cleanPrimaryName || effectivePrimaryWinner?.winnerName || null;
+  const effectivePrimaryPhone =
+    cleanPrimaryPhone || (effectivePrimaryWinner?.winnerPhone ? String(effectivePrimaryWinner.winnerPhone) : null);
 
   return {
     winnerName: effectivePrimaryName,
+    winnerPhone: effectivePrimaryPhone,
     winners: normalizedList,
   };
 }
 
-function serializeLatestDraw(draw: {
-  id: string;
-  prizeLabel: string;
-  winningNumber: number;
-  drawOrder: number;
-  createdAt: Date;
-  verificationProof?: unknown;
-}) {
+function serializeLatestDraw(
+  draw: {
+    id: string;
+    prizeLabel: string;
+    winningNumber: number;
+    drawOrder: number;
+    createdAt: Date;
+    verificationProof?: unknown;
+  },
+  options?: { includeContactPhone?: boolean },
+) {
+  const includePhone = Boolean(options?.includeContactPhone);
   const proof =
     draw.verificationProof && typeof draw.verificationProof === 'object'
       ? (draw.verificationProof as Record<string, unknown>)
       : null;
 
   const rawWinners = Array.isArray(proof?.winners) ? proof!.winners : [];
-  const winners: Array<{ ticketNumber: number; winnerName: string; prizeLabel?: string | null }> = [];
+  const winners: Array<{
+    ticketNumber: number;
+    winnerName: string;
+    winnerPhone?: string | null;
+    prizeLabel?: string | null;
+  }> = [];
 
   for (const item of rawWinners) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     const ticketNumber = Number(rec.ticketNumber);
-    const winnerName = typeof rec.winnerName === 'string' ? rec.winnerName.trim() : '';
+    const rawName = typeof rec.winnerName === 'string' ? rec.winnerName.trim() : '';
+    const rawPhone = typeof rec.winnerPhone === 'string' && rec.winnerPhone.trim() ? rec.winnerPhone.trim() : null;
     const prizeLabel = typeof rec.prizeLabel === 'string' && rec.prizeLabel.trim()
       ? rec.prizeLabel.trim()
       : null;
+    const winnerName = rawName || rawPhone || '';
     if (!isNaN(ticketNumber) && winnerName) {
-      winners.push({ ticketNumber, winnerName, ...(prizeLabel ? { prizeLabel } : {}) });
+      winners.push({
+        ticketNumber,
+        winnerName,
+        ...(includePhone && rawPhone ? { winnerPhone: rawPhone } : {}),
+        ...(prizeLabel ? { prizeLabel } : {}),
+      });
     }
   }
 
@@ -972,18 +1021,210 @@ function serializeLatestDraw(draw: {
     typeof proof?.winnerName === 'string' && proof.winnerName.trim()
       ? proof.winnerName.trim()
       : winners.find((w) => w.ticketNumber === draw.winningNumber)?.winnerName ||
-        winners[0]?.winnerName ||
-        null;
+      winners[0]?.winnerName ||
+      null;
+
+  const explicitWinnerPhone = includePhone
+    ? (typeof proof?.winnerPhone === 'string' && proof.winnerPhone.trim()
+      ? proof.winnerPhone.trim()
+      : winners.find((w) => w.ticketNumber === draw.winningNumber)?.winnerPhone ||
+      winners[0]?.winnerPhone ||
+      null)
+    : null;
 
   return {
     id: draw.id,
     prizeLabel: draw.prizeLabel,
     winningNumber: draw.winningNumber,
     winnerName: explicitWinnerName,
+    ...(includePhone && explicitWinnerPhone ? { winnerPhone: explicitWinnerPhone } : {}),
     winners,
     drawOrder: draw.drawOrder,
     createdAt: draw.createdAt.toISOString(),
   };
+}
+
+export interface DrawBroadcastResult {
+  announced: boolean;
+  target?: string;
+  error?: string;
+}
+
+async function resolveConfirmedWinnerContact(
+  lotteryId: string,
+  ticketNumber: number,
+): Promise<{ name: string | null; phone: string | null } | null> {
+  if (typeof (prisma as unknown as { reservationItem?: { findFirst?: unknown } }).reservationItem?.findFirst !== 'function') {
+    return null;
+  }
+  try {
+    const item = await prisma.reservationItem.findFirst({
+      where: {
+        lotteryId,
+        numberValueSnapshot: ticketNumber,
+        reservation: { status: ReservationStatus.CONFIRMED },
+      },
+      include: {
+        reservation: {
+          select: {
+            user: {
+              select: {
+                telegramUserId: true,
+                username: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+            paymentSubmissions: {
+              where: { status: 'APPROVED' },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { paymentReference: true },
+            },
+          },
+        },
+      },
+    });
+    if (!item?.reservation?.user) return null;
+    const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
+    const contact = extractApprovedMemberContact(payRef, item.reservation.user);
+    const name = contact.fullName || contact.phoneNumber || null;
+    const phone = contact.phoneNumber || null;
+    return name || phone ? { name, phone } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Automatically broadcasts a completed manual draw or winner update to the configured
+ * Telegram channel or supergroup (explicit exception to manual Sync Channel).
+ */
+async function broadcastDrawWinnerToTelegram(params: {
+  lottery: {
+    id: string;
+    slug: string;
+    title: string;
+    drawVideoUrl?: string | null;
+    drawLiveUrl?: string | null;
+  };
+  winningNumber: number;
+  prizeLabel: string;
+  winners: NormalizedManualWinner[];
+  isWinnerUpdate?: boolean;
+}): Promise<DrawBroadcastResult> {
+  try {
+    await ensurePlatformSettingsLoaded();
+    if (!getPlatformTelegramChannelId()) {
+      await refreshPlatformSettingsFromStore();
+    }
+    const rawConfigured = getPlatformTelegramChannelId();
+    const { target: initialTarget, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
+    if (!initialTarget || isInviteLink) {
+      return { announced: false };
+    }
+
+    const client = getTelegramClient();
+    const isDummyToken = !config.TELEGRAM_BOT_TOKEN || config.TELEGRAM_BOT_TOKEN.includes('dummy');
+    const isInjectedClient = !(client instanceof DefaultTelegramClient);
+    if (isDummyToken && !isInjectedClient) {
+      return { announced: false };
+    }
+
+    const safeTitle = escapeDrawHtml(params.lottery.title);
+    const safePrize = escapeDrawHtml(params.prizeLabel);
+
+    let effectiveWinners = [...params.winners];
+    if (effectiveWinners.length === 0) {
+      const buyerContact = await resolveConfirmedWinnerContact(params.lottery.id, params.winningNumber);
+      if (buyerContact) {
+        effectiveWinners = [
+          {
+            ticketNumber: params.winningNumber,
+            winnerName: buyerContact.name || buyerContact.phone || `#${params.winningNumber}`,
+            ...(buyerContact.phone ? { winnerPhone: buyerContact.phone } : {}),
+            prizeLabel: params.prizeLabel,
+          },
+        ];
+      }
+    }
+
+    const winnersLines = formatDrawWinnersTelegramLines(effectiveWinners, params.winningNumber);
+
+    const trimmedLiveUrl = params.lottery.drawLiveUrl?.trim() || '';
+    const trimmedVideoUrl = params.lottery.drawVideoUrl?.trim() || '';
+    const linkLine = trimmedLiveUrl ? `\n🔗 <b>Draw Link:</b> ${escapeDrawHtml(trimmedLiveUrl)}` : '';
+    const videoLine =
+      trimmedVideoUrl.startsWith('http://') || trimmedVideoUrl.startsWith('https://')
+        ? `\n🎬 <b>Draw Video:</b> ${escapeDrawHtml(trimmedVideoUrl)}`
+        : trimmedVideoUrl
+          ? `\n🎬 <i>Draw verification video attached</i>`
+          : '';
+
+    const heading = params.isWinnerUpdate
+      ? `🏆 <b>ONLINE HOUSE WINNER ANNOUNCED!</b> 🏆`
+      : `🎉 <b>ONLINE HOUSE WINNER ANNOUNCED!</b> 🎉`;
+
+    const text =
+      `${heading}\n\n` +
+      `🏠 Campaign: <b>${safeTitle}</b>\n` +
+      `🎁 Prize: <b>${safePrize}</b>\n` +
+      `${winnersLines}${linkLine}${videoLine}\n\n` +
+      `Congratulations to the lucky ticket holder!\nOpen the Mini App to verify your tickets.`;
+
+    const corsHttps = (config.CORS_ORIGIN || '')
+      .split(',')
+      .map((s) => s.trim())
+      .find((s) => /^https:\/\//i.test(s) && !s.includes('*') && !s.includes('telegram'));
+    const miniAppBase = (
+      process.env.MINI_APP_URL ||
+      process.env.TELEGRAM_MINI_APP_URL ||
+      corsHttps ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const replyMarkup =
+      miniAppBase && /^https:\/\//i.test(miniAppBase)
+        ? {
+          inline_keyboard: [
+            [
+              {
+                text: '🏆 View Official Result',
+                url: `${miniAppBase}?lottery=${encodeURIComponent(params.lottery.slug)}`,
+              },
+            ],
+          ],
+        }
+        : undefined;
+
+    let activeTarget = initialTarget;
+    try {
+      await client.sendMessage(
+        activeTarget,
+        text,
+        replyMarkup ? { reply_markup: replyMarkup } : undefined,
+      );
+    } catch (sendErr: unknown) {
+      if (sendErr instanceof TelegramApiError && sendErr.migrateToChatId) {
+        activeTarget = sendErr.migrateToChatId;
+        updatePlatformSettingsState({ telegramChannelId: activeTarget });
+        await client.sendMessage(
+          activeTarget,
+          text,
+          replyMarkup ? { reply_markup: replyMarkup } : undefined,
+        );
+      } else {
+        throw sendErr;
+      }
+    }
+
+    return { announced: true, target: activeTarget };
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logger.warn({ err, lotteryId: params.lottery.id }, 'Could not broadcast winner to Telegram channel');
+    return { announced: false, error: errMsg };
+  }
 }
 
 // 12. Complete Manual Offline Draw (Superadmin / Admin finishes campaign with manual winning number & draw video / live link)
@@ -993,6 +1234,7 @@ export async function completeManualDraw({
   winningNumber,
   prizeLabel,
   winnerName,
+  winnerPhone,
   winners,
   drawVideoUrl,
   drawLiveUrl,
@@ -1003,6 +1245,7 @@ export async function completeManualDraw({
   winningNumber: number;
   prizeLabel?: string;
   winnerName?: string;
+  winnerPhone?: string;
   winners?: ManualDrawWinnerInput[];
   drawVideoUrl?: string;
   drawLiveUrl?: string;
@@ -1029,6 +1272,7 @@ export async function completeManualDraw({
   const normalizedWinners = normalizeManualDrawWinners({
     primaryWinningNumber: winningNumber,
     primaryWinnerName: winnerName,
+    primaryWinnerPhone: winnerPhone,
     primaryPrizeLabel: label,
     winners,
     numberStart: lottery.numberStart,
@@ -1052,6 +1296,7 @@ export async function completeManualDraw({
         type: 'MANUAL_OFFLINE_DRAW',
         winningNumber,
         winnerName: normalizedWinners.winnerName,
+        ...(normalizedWinners.winnerPhone ? { winnerPhone: normalizedWinners.winnerPhone } : {}),
         winners: normalizedWinners.winners,
         completedAt: new Date().toISOString(),
         hasDrawVideo: Boolean(drawVideoUrl),
@@ -1086,6 +1331,7 @@ export async function completeManualDraw({
       details: {
         winningNumber,
         winnerName: normalizedWinners.winnerName,
+        winnerPhone: normalizedWinners.winnerPhone,
         winners: normalizedWinners.winners,
         prizeLabel: label,
         drawId: draw.id,
@@ -1096,41 +1342,14 @@ export async function completeManualDraw({
     },
   });
 
-  // Broadcast winner to Telegram channel if configured in Settings
-  try {
-    await ensurePlatformSettingsLoaded();
-    const channelId = getPlatformTelegramChannelId();
-    if (channelId && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-      const client = getTelegramClient();
-      const winnersLines =
-        normalizedWinners.winners.length > 0
-          ? normalizedWinners.winners
-              .map(
-                (w) =>
-                  `🎟 <b>#${w.ticketNumber}</b> — <b>${w.winnerName}</b>${w.prizeLabel ? ` (${w.prizeLabel})` : ''}`,
-              )
-              .join('\n')
-          : `🎟 Lucky Winning Number: <b>#${winningNumber}</b>`;
-      const trimmedLiveUrl = updatedLottery.drawLiveUrl?.trim() || '';
-      const trimmedVideoUrl = updatedLottery.drawVideoUrl?.trim() || '';
-      const linkLine = trimmedLiveUrl ? `\n🔗 <b>Draw Link:</b> ${trimmedLiveUrl}` : '';
-      const videoLine =
-        trimmedVideoUrl.startsWith('http://') || trimmedVideoUrl.startsWith('https://')
-          ? `\n🎬 <b>Draw Video:</b> ${trimmedVideoUrl}`
-          : trimmedVideoUrl
-            ? `\n🎬 <i>Draw verification video attached</i>`
-            : '';
-      const text =
-        `🎉 <b>LOTTERY WINNER ANNOUNCED!</b> 🎉\n\n` +
-        `🏆 Campaign: <b>${lottery.title}</b>\n` +
-        `🎁 Prize: <b>${label}</b>\n` +
-        `${winnersLines}${linkLine}${videoLine}\n\n` +
-        `Congratulations to the lucky ticket holder!\nOpen the Mini App to verify your tickets.`;
-      await client.sendMessage(channelId, text);
-    }
-  } catch (err) {
-    logger.warn({ err }, 'Could not broadcast winner to Telegram channel');
-  }
+  // Broadcast winner automatically to Telegram channel/supergroup (exception to manual Sync Channel)
+  const channelBroadcast = await broadcastDrawWinnerToTelegram({
+    lottery: updatedLottery,
+    winningNumber,
+    prizeLabel: label,
+    winners: normalizedWinners.winners,
+    isWinnerUpdate: false,
+  });
 
   emitWinnerAnnounced({
     lotteryId,
@@ -1148,9 +1367,10 @@ export async function completeManualDraw({
   return {
     lottery: {
       ...serializeLottery(updatedLottery),
-      latestDraw: serializeLatestDraw(draw),
+      latestDraw: serializeLatestDraw(draw, { includeContactPhone: true }),
     },
     draw,
+    channelBroadcast,
   };
 }
 
@@ -1161,6 +1381,7 @@ export async function updateManualDrawWinners({
   winningNumber,
   prizeLabel,
   winnerName,
+  winnerPhone,
   winners,
   requestId,
 }: {
@@ -1169,6 +1390,7 @@ export async function updateManualDrawWinners({
   winningNumber?: number;
   prizeLabel?: string;
   winnerName?: string;
+  winnerPhone?: string;
   winners?: ManualDrawWinnerInput[];
   requestId?: string;
 }) {
@@ -1203,6 +1425,7 @@ export async function updateManualDrawWinners({
   const normalizedWinners = normalizeManualDrawWinners({
     primaryWinningNumber: targetWinningNumber,
     primaryWinnerName: winnerName,
+    primaryWinnerPhone: winnerPhone,
     primaryPrizeLabel: label,
     winners,
     numberStart: lottery.numberStart,
@@ -1214,43 +1437,45 @@ export async function updateManualDrawWinners({
       ? (latestDraw.verificationProof as Record<string, unknown>)
       : {};
 
+  const { winnerPhone: _oldWinnerPhone, ...restExistingProof } = existingProof;
   const nextProof = {
-    ...existingProof,
+    ...restExistingProof,
     type: (existingProof.type as string) || 'MANUAL_OFFLINE_DRAW',
     winningNumber: targetWinningNumber,
     winnerName: normalizedWinners.winnerName,
+    ...(normalizedWinners.winnerPhone ? { winnerPhone: normalizedWinners.winnerPhone } : {}),
     winners: normalizedWinners.winners,
     updatedAt: new Date().toISOString(),
   };
 
   const savedDraw = latestDraw
     ? await prisma.draw.update({
-        where: { id: latestDraw.id },
-        data: {
-          winningNumber: targetWinningNumber,
-          winningIndex: Math.max(0, targetWinningNumber - lottery.numberStart),
-          prizeLabel: label,
-          verificationProof: nextProof,
-        },
-      })
+      where: { id: latestDraw.id },
+      data: {
+        winningNumber: targetWinningNumber,
+        winningIndex: Math.max(0, targetWinningNumber - lottery.numberStart),
+        prizeLabel: label,
+        verificationProof: nextProof,
+      },
+    })
     : await prisma.draw.create({
-        data: {
-          lotteryId,
-          prizeLabel: label,
-          drawOrder: 1,
-          eligibleCount: lottery.numberEnd - lottery.numberStart + 1,
-          eligibleSetSha256: 'manual-offline-draw-v1.0',
-          randomSeed: 'manual-offline-draw',
-          winningNumber: targetWinningNumber,
-          winningIndex: Math.max(0, targetWinningNumber - lottery.numberStart),
-          algorithmVersion: 'MANUAL-DRAW-v1.0',
-          runBy: adminUserId,
-          verificationProof: {
-            ...nextProof,
-            completedAt: new Date().toISOString(),
-          },
+      data: {
+        lotteryId,
+        prizeLabel: label,
+        drawOrder: 1,
+        eligibleCount: lottery.numberEnd - lottery.numberStart + 1,
+        eligibleSetSha256: 'manual-offline-draw-v1.0',
+        randomSeed: 'manual-offline-draw',
+        winningNumber: targetWinningNumber,
+        winningIndex: Math.max(0, targetWinningNumber - lottery.numberStart),
+        algorithmVersion: 'MANUAL-DRAW-v1.0',
+        runBy: adminUserId,
+        verificationProof: {
+          ...nextProof,
+          completedAt: new Date().toISOString(),
         },
-      });
+      },
+    });
 
   await cache.del(CACHE_KEYS.LOTTERY(lotteryId));
   await cache.del(CACHE_KEYS.OPEN_LOTTERIES);
@@ -1267,11 +1492,21 @@ export async function updateManualDrawWinners({
         drawId: savedDraw.id,
         winningNumber: targetWinningNumber,
         winnerName: normalizedWinners.winnerName,
+        winnerPhone: normalizedWinners.winnerPhone,
         winners: normalizedWinners.winners,
         prizeLabel: label,
         requestId,
       },
     },
+  });
+
+  // Broadcast updated winner automatically to Telegram channel/supergroup (exception to manual Sync Channel)
+  const channelBroadcast = await broadcastDrawWinnerToTelegram({
+    lottery,
+    winningNumber: targetWinningNumber,
+    prizeLabel: label,
+    winners: normalizedWinners.winners,
+    isWinnerUpdate: true,
   });
 
   emitWinnerAnnounced({
@@ -1290,9 +1525,10 @@ export async function updateManualDrawWinners({
   return {
     lottery: {
       ...serializeLottery(lottery),
-      latestDraw: serializeLatestDraw(savedDraw),
+      latestDraw: serializeLatestDraw(savedDraw, { includeContactPhone: true }),
     },
     draw: savedDraw,
+    channelBroadcast,
   };
 }
 
@@ -1769,8 +2005,8 @@ export function extractApprovedMemberContact(
   const telegramContact = user.username
     ? `@${user.username.replace(/^@/, '')}`
     : isSyntheticOfflineId
-    ? ''
-    : tgIdStr;
+      ? ''
+      : tgIdStr;
 
   return {
     fullName: fullName || 'Verified Buyer',
