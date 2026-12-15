@@ -1874,7 +1874,7 @@ export async function exportApprovedCampaignMembers(lotteryId: string, adminUser
     const contact = extractApprovedMemberContact(payRef, item.reservation.user);
     return {
       ticketNumber: item.numberValueSnapshot,
-      ticketLabel: `#${String(item.numberValueSnapshot).padStart(4, '0')}`,
+      ticketLabel: String(item.numberValueSnapshot),
       fullName: contact.fullName,
       phoneNumber: contact.phoneNumber,
       telegramContact: contact.telegramContact,
@@ -1907,7 +1907,7 @@ export async function exportApprovedCampaignMembers(lotteryId: string, adminUser
     const fullRangeRows: ApprovedMemberExportRow[] = [];
     let untakenCount = 0;
     for (let num = lottery.numberStart!; num <= lottery.numberEnd!; num++) {
-      const ticketLabel = `#${String(num).padStart(4, '0')}`;
+      const ticketLabel = String(num);
       const taken = confirmedByNumber.get(num);
       if (taken) {
         fullRangeRows.push({

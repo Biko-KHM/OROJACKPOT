@@ -59,15 +59,51 @@ function resolveSubmissionReviewer(sub: PaymentSubmissionReviewItem): ReviewerSu
   return null;
 }
 
+function isApprovedToday(sub: PaymentSubmissionReviewItem): boolean {
+  if (sub.status !== 'APPROVED') return false;
+  const reviewer = resolveSubmissionReviewer(sub);
+  const approvedIso =
+    reviewer?.reviewedAt ||
+    sub.approvedBy?.reviewedAt ||
+    sub.reviewedBy?.reviewedAt ||
+    sub.reviews?.find((r) => r.decision === 'APPROVED')?.createdAt ||
+    sub.createdAt;
+  const dt = new Date(approvedIso);
+  if (isNaN(dt.getTime())) return false;
+  const now = new Date();
+  return (
+    dt.getFullYear() === now.getFullYear() &&
+    dt.getMonth() === now.getMonth() &&
+    dt.getDate() === now.getDate()
+  );
+}
+
+function stripUserIdentityFromRef(paymentRef: string | null | undefined): string {
+  if (!paymentRef) return '';
+  return paymentRef
+    .split('•')
+    .map((part) => part.replace(/\(?\bTG:\s*\d+\)?/gi, '').trim())
+    .filter((part) => part.length > 0 && !part.startsWith('@'))
+    .join(' • ');
+}
+
 export const PaymentReviewsView: React.FC = () => {
   const [submissions, setSubmissions] = useState<PaymentSubmissionReviewItem[]>(
-    () => peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?status=SUBMITTED') ?? [],
+    () =>
+      peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?limit=100&page=1') ??
+      peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_') ??
+      [],
   );
   const [lotteries, setLotteries] = useState<AdminLottery[]>(
     () => peekCached<AdminLottery[]>('admin_lotteries_ALL') ?? [],
   );
   const [isLoading, setIsLoading] = useState(
-    () => (peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?status=SUBMITTED') ?? []).length === 0,
+    () =>
+      (
+        peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_?limit=100&page=1') ??
+        peekCached<PaymentSubmissionReviewItem[]>('admin_submissions_') ??
+        []
+      ).length === 0,
   );
   const [statusFilter, setStatusFilter] = useState<'SUBMITTED' | 'ALL'>('SUBMITTED');
   const [historySubFilter, setHistorySubFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -115,37 +151,24 @@ export const PaymentReviewsView: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const lastFetchedStatusRef = useRef<'SUBMITTED' | 'ALL' | null>(null);
-
   const fetchSubmissions = useCallback(async (useCache = false) => {
-    const requestedStatus = statusFilter;
-    const queryKey =
-      requestedStatus === 'ALL'
-        ? 'admin_submissions_?limit=100&page=1'
-        : 'admin_submissions_?status=SUBMITTED&limit=100&page=1';
-    const fallbackKey = requestedStatus === 'ALL' ? 'admin_submissions_' : 'admin_submissions_?status=SUBMITTED';
+    const queryKey = 'admin_submissions_?limit=100&page=1';
+    const fallbackKey = 'admin_submissions_';
     const cachedSubs = useCache
       ? (peekCached<PaymentSubmissionReviewItem[]>(queryKey) ?? peekCached<PaymentSubmissionReviewItem[]>(fallbackKey))
       : null;
 
-    const switchedTab = lastFetchedStatusRef.current !== null && lastFetchedStatusRef.current !== requestedStatus;
-    lastFetchedStatusRef.current = requestedStatus;
-
     if (cachedSubs) {
       setSubmissions(cachedSubs);
       setIsLoading(false);
-    } else if (switchedTab || (!useCache && submissions.length === 0)) {
-      // Clear stale rows from the previous tab so To Be Approved rows never masquerade as Payment History
-      if (switchedTab) {
-        setSubmissions([]);
-      }
+    } else if (!useCache && submissions.length === 0) {
       setIsLoading(true);
     }
 
     setError(null);
     try {
       const [submissionsData, lotteriesData] = await Promise.all([
-        api.getAdminSubmissions(requestedStatus === 'ALL' ? undefined : 'SUBMITTED', undefined, 100, 1, {
+        api.getAdminSubmissions(undefined, undefined, 100, 1, {
           forceRefresh: !useCache,
         }),
         api.getAdminLotteries(undefined, { forceRefresh: !useCache }).catch(() => []),
@@ -159,11 +182,11 @@ export const PaymentReviewsView: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter, submissions.length]);
+  }, [submissions.length]);
 
   useEffect(() => {
     void fetchSubmissions(true);
-  }, [statusFilter]);
+  }, []);
 
   useRealtimeAdminSync(['submissions'], () => {
     void fetchSubmissions(false);
@@ -249,6 +272,20 @@ export const PaymentReviewsView: React.FC = () => {
   const totalPendingAll = useMemo(() => {
     return submissions.filter((s) => s.status === 'SUBMITTED').length;
   }, [submissions]);
+
+  const campaignScopedSubmissions = useMemo(() => {
+    return selectedCampaign === 'ALL'
+      ? submissions
+      : submissions.filter((s) => s.reservation.lotteryTitle === selectedCampaign);
+  }, [submissions, selectedCampaign]);
+
+  const totalApprovedToday = useMemo(() => {
+    return campaignScopedSubmissions.filter(isApprovedToday).length;
+  }, [campaignScopedSubmissions]);
+
+  const toBeApprovedCount = useMemo(() => {
+    return campaignScopedSubmissions.filter((s) => s.status === 'SUBMITTED').length;
+  }, [campaignScopedSubmissions]);
 
   // Filtered campaign list inside dropdown search
   const filteredCampaignList = useMemo(() => {
@@ -466,17 +503,7 @@ export const PaymentReviewsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#1a2230]">
-        <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Payment Evidence Reviews</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Audit customer proof, detect duplicate references, and confirm CBE/Telebirr settlements
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-3.5">
       {actionSuccess && (
         <div className="p-3.5 rounded-2xl bg-[#0c251b] border border-[#123c2a] text-emerald-300 text-xs flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-2">
@@ -494,36 +521,29 @@ export const PaymentReviewsView: React.FC = () => {
         </div>
       )}
 
-      {/* 1. Categorize by Campaign - Creative & Structured Dropdown */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 sm:p-4 rounded-2xl bg-[#0e131b] border border-[#1a2230] shadow-xl">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#0c251b] border border-[#123c2a] text-emerald-400 flex items-center justify-center shrink-0 shadow-sm shadow-[#00d26a]/15">
-            <Layers className="w-4 h-4" />
+      {/* 1. Categorize by Campaign - Compact Dropdown */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl bg-[#0e131b] border border-[#1a2230] shadow-xl">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-[#0c251b] border border-[#123c2a] text-emerald-400 flex items-center justify-center shrink-0 shadow-sm shadow-[#00d26a]/15">
+            <Layers className="w-3.5 h-3.5" />
           </div>
-          <div>
-            <h3 className="text-xs font-bold text-white tracking-wide uppercase flex items-center gap-2">
-              <span>Categorize by Campaign</span>
-              {selectedCampaign !== 'ALL' && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0c251b] text-emerald-400 border border-[#123c2a]">
-                  Active Filter
-                </span>
-              )}
-            </h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {selectedCampaign === 'ALL'
-                ? `Showing payments across all ${campaignStats.length} campaigns (${submissions.length} submissions, ${totalPendingAll} to approve)`
-                : `Showing submissions for "${selectedCampaign}" (${filteredSubmissions.length} submissions)`}
-            </p>
-          </div>
+          <h3 className="text-xs font-bold text-white tracking-wide uppercase flex items-center gap-2">
+            <span>Categorize by Campaign</span>
+            {selectedCampaign !== 'ALL' && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0c251b] text-emerald-400 border border-[#123c2a]">
+                Active Filter
+              </span>
+            )}
+          </h3>
         </div>
 
         {/* Dropdown Selector & Erase Payments Action */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          <div className="relative min-w-[200px] sm:min-w-[270px] flex-1 sm:flex-initial" ref={campaignDropdownRef}>
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="relative min-w-[190px] sm:min-w-[250px] flex-1 sm:flex-initial" ref={campaignDropdownRef}>
             <button
               type="button"
               onClick={() => setIsCampaignDropdownOpen(!isCampaignDropdownOpen)}
-              className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#080b10] hover:bg-[#131923] border border-[#1a2230] hover:border-[#243044] text-xs font-medium text-white transition-all shadow-inner group"
+              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#080b10] hover:bg-[#131923] border border-[#1a2230] hover:border-[#243044] text-xs font-medium text-white transition-all shadow-inner group"
             >
               <div className="flex items-center gap-2 truncate">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
@@ -668,18 +688,44 @@ export const PaymentReviewsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Summary KPIs */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="p-3.5 rounded-2xl bg-[#0e131b] border border-[#1a2230] flex flex-col justify-between shadow-md">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Filtered Queue</span>
-          <span className="text-lg font-black text-white mt-1 font-mono">{filteredSubmissions.length}</span>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-[#261a0c] border border-[#422b13] flex flex-col justify-between shadow-md">
-          <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">To Be Approved</span>
-          <span className="text-lg font-black text-amber-400 mt-1 font-mono">
-            {filteredSubmissions.filter((s) => s.status === 'SUBMITTED').length}
+      {/* Compact Summary Action Buttons */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter('ALL');
+            setHistorySubFilter('APPROVED');
+          }}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99] shadow-sm ${
+            statusFilter === 'ALL' && historySubFilter === 'APPROVED'
+              ? 'bg-[#0c251b] border-emerald-500/50'
+              : 'bg-[#0e131b] border-[#1a2230] hover:border-emerald-500/30'
+          }`}
+        >
+          <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider leading-tight">
+            Total Approved Today
           </span>
-        </div>
+          <span className="text-base font-black text-emerald-400 font-mono shrink-0">
+            {totalApprovedToday}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('SUBMITTED')}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99] shadow-sm ${
+            statusFilter === 'SUBMITTED'
+              ? 'bg-[#261a0c] border-[#f59e0b]/50'
+              : 'bg-[#261a0c]/70 border-[#422b13] hover:border-[#f59e0b]/40'
+          }`}
+        >
+          <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider leading-tight">
+            To Be Approved
+          </span>
+          <span className="text-base font-black text-amber-400 font-mono shrink-0">
+            {toBeApprovedCount}
+          </span>
+        </button>
       </div>
 
       {/* Filter and Structured Table Controls */}
@@ -833,10 +879,10 @@ export const PaymentReviewsView: React.FC = () => {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-xl custom-scrollbar">
-          <table className="w-full text-left border-collapse min-w-[960px]">
+          <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-slate-400 font-bold uppercase tracking-wider text-[9px] sm:text-[9.5px]">
-                <th className="py-2.5 px-3 whitespace-nowrap">Customer</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Reference</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Campaign</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Receipt</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Tickets & Total</th>
@@ -849,37 +895,27 @@ export const PaymentReviewsView: React.FC = () => {
               {paginatedSubmissions.map((sub) => {
                 const isDuplicateHash = (duplicatesMap.hashCounts.get(sub.fileSha256) || 0) > 1;
                 const submissionReviewer = resolveSubmissionReviewer(sub);
+                const cleanPaymentRef = stripUserIdentityFromRef(sub.paymentReference);
 
                 return (
                   <tr
                     key={sub.id}
                     className="hover:bg-[#131923]/60 transition-colors"
                   >
-                    {/* Customer & Instant Review Action */}
+                    {/* Reference & Instant Review Action (no username / Telegram ID clutter) */}
                     <td className="py-2.5 px-3 align-middle">
-                      <div className="flex items-center justify-between gap-3 min-w-[270px]">
+                      <div className="flex items-center justify-between gap-3 min-w-[230px]">
                         <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-white text-xs truncate max-w-[140px]">
-                              {sub.reservation.customerUsername ? `@${sub.reservation.customerUsername}` : 'Buyer'}
-                            </span>
+                          <div className="font-bold text-white text-xs font-mono truncate">
+                            {sub.reservation.publicReference}
                           </div>
-                          <div className="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
-                            <span className="text-slate-500 text-[9.5px] font-mono">
-                              TG: {sub.reservation.customerTelegramId}
-                            </span>
-                            <span className="text-slate-400 text-[9.5px] font-mono">
-                              {sub.reservation.publicReference}
-                            </span>
-                            {sub.paymentReference && (
-                              <span className="text-amber-400/90 text-[9.5px] font-mono">
-                                {sub.paymentReference}
-                              </span>
-                            )}
-                          </div>
+                          {cleanPaymentRef && (
+                            <div className="text-amber-400/90 text-[9.5px] font-mono truncate max-w-[190px]">
+                              {cleanPaymentRef}
+                            </div>
+                          )}
                         </div>
 
-                        {/* Review Submission Button placed directly next to the Customer name for easy access without scrolling */}
                         <button
                           type="button"
                           onClick={() => void handleOpenReview(sub)}

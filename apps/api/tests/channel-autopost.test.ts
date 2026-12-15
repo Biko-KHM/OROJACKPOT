@@ -4,8 +4,10 @@ const mocks = vi.hoisted(() => ({
   auditLogFindFirst: vi.fn(),
   auditLogFindMany: vi.fn(),
   lotteryFindUnique: vi.fn(),
+  lotteryFindMany: vi.fn().mockResolvedValue([]),
   lotteryNumberCount: vi.fn(),
   reservationItemFindMany: vi.fn(),
+  channelPostFindFirst: vi.fn().mockResolvedValue(null),
   channelPostFindMany: vi.fn(),
   channelPostCreate: vi.fn(),
   channelPostDelete: vi.fn(),
@@ -22,10 +24,14 @@ vi.mock('../src/db/index.js', () => ({
       findFirst: mocks.auditLogFindFirst,
       findMany: mocks.auditLogFindMany,
     },
-    lottery: { findUnique: mocks.lotteryFindUnique },
+    lottery: {
+      findUnique: mocks.lotteryFindUnique,
+      findMany: mocks.lotteryFindMany,
+    },
     lotteryNumber: { count: mocks.lotteryNumberCount },
     reservationItem: { findMany: mocks.reservationItemFindMany },
     channelPost: {
+      findFirst: mocks.channelPostFindFirst,
       findMany: mocks.channelPostFindMany,
       create: mocks.channelPostCreate,
       delete: mocks.channelPostDelete,
@@ -61,6 +67,7 @@ import {
 import {
   updateChannelProgressPost,
   cleanupExpiredChannelPosts,
+  runScheduledChannelAutopost,
 } from '../src/modules/telegram/service.js';
 import { processOutboxEvent } from '../src/worker/outboxProcessor.js';
 import { reconcileChannelPosts } from '../src/worker/reconcileChannel.js';
@@ -525,5 +532,71 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(html).toContain('<b>2</b> - Hinqabamne / አልተያዘም');
     expect(html).toContain('<b>3</b> - Hinqabamne / አልተያዘም');
     expect(html).not.toContain('0922334455');
+  });
+
+  it('triggers scheduled autopost for open campaigns only when interval > 0, bot is admin, and interval has elapsed', async () => {
+    const campaignDue = {
+      id: 'lot-auto-due',
+      slug: 'auto-due',
+      title: 'Due Auto Campaign',
+      prizeDescription: 'Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 2,
+      status: 'OPEN',
+    };
+    const campaignRecent = {
+      id: 'lot-auto-recent',
+      slug: 'auto-recent',
+      title: 'Recent Auto Campaign',
+      prizeDescription: 'Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 2,
+      status: 'OPEN',
+    };
+
+    // 1. When channelAutopostIntervalMinutes is 0 (default / manual only), scheduled runner does nothing
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '-1001987654321', channelAutopostIntervalMinutes: 0, explicitChannelUpdate: true },
+    });
+    const disabledRes = await runScheduledChannelAutopost();
+    expect(disabledRes).toEqual({ checkedCount: 0, postedCount: 0, skippedReason: 'disabled' });
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    // 2. Configure 30-minute interval on a supergroup where bot is NOT admin yet -> skipped
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '-1001987654321', channelAutopostIntervalMinutes: 30, explicitChannelUpdate: true },
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '-1001987654321', channelAutopostIntervalMinutes: 30, explicitChannelUpdate: true } },
+    ]);
+    mocks.getChatMember.mockResolvedValueOnce({ status: 'member' });
+    const notAdminRes = await runScheduledChannelAutopost();
+    expect(notAdminRes).toEqual({ checkedCount: 0, postedCount: 0, skippedReason: 'bot_not_admin' });
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    // 3. Bot is Admin -> campaign posted 10m ago is skipped, while campaign posted 40m ago is broadcast
+    mocks.getChatMember.mockResolvedValue({ status: 'administrator' });
+    mocks.lotteryFindMany.mockResolvedValue([campaignDue, campaignRecent]);
+    mocks.lotteryFindUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
+      where.id === 'lot-auto-due' ? campaignDue : campaignRecent,
+    );
+    mocks.channelPostFindFirst.mockImplementation(async ({ where }: { where: { lotteryId: string } }) => {
+      if (where.lotteryId === 'lot-auto-due') {
+        return { lastPublishedAt: new Date(Date.now() - 40 * 60 * 1000) };
+      }
+      return { lastPublishedAt: new Date(Date.now() - 10 * 60 * 1000) };
+    });
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+    mocks.sendMessage.mockResolvedValue({ message_id: 5555, chat: { id: -1001987654321 } });
+
+    const ranRes = await runScheduledChannelAutopost();
+    expect(ranRes).toEqual({ checkedCount: 2, postedCount: 1 });
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    const [targetChat, bodyHtml] = mocks.sendMessage.mock.calls[0]!;
+    expect(targetChat).toBe('-1001987654321');
+    expect(bodyHtml).toContain('Due Auto Campaign');
+    expect(bodyHtml).not.toContain('Recent Auto Campaign');
   });
 });

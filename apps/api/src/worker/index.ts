@@ -3,17 +3,22 @@ import { prisma } from '../db/index.js';
 import { expireHolds } from './expireHolds.js';
 import { processOutboxBatch } from './outboxProcessor.js';
 import { reconcileChannelPosts } from './reconcileChannel.js';
-import { cleanupExpiredChannelPosts } from '../modules/telegram/service.js';
+import {
+  cleanupExpiredChannelPosts,
+  runScheduledChannelAutopost,
+} from '../modules/telegram/service.js';
 
 const HOLD_EXPIRY_INTERVAL_MS = 30_000; // 30 seconds
 const OUTBOX_PROCESS_INTERVAL_MS = 5_000; // 5 seconds
 const RECONCILE_CHANNEL_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const CHANNEL_AUTOPOST_TICK_INTERVAL_MS = 60_000; // 1 minute check against configured interval
 const CHANNEL_POST_CLEANUP_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes (deletes >= 24h posts)
 const AUDIT_RETENTION_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
 let isHoldExpiryRunning = false;
 let isOutboxRunning = false;
 let isReconcileRunning = false;
+let isAutopostRunning = false;
 let isAuditRetentionRunning = false;
 
 /**
@@ -154,6 +159,18 @@ export function startWorker(): () => void {
     });
   }, CHANNEL_POST_CLEANUP_INTERVAL_MS);
 
+  const autopostTickTimer = setInterval(() => {
+    if (isAutopostRunning) return;
+    isAutopostRunning = true;
+    void runScheduledChannelAutopost()
+      .catch((err) => {
+        logger.warn({ err }, 'Scheduled channel autopost tick error');
+      })
+      .finally(() => {
+        isAutopostRunning = false;
+      });
+  }, CHANNEL_AUTOPOST_TICK_INTERVAL_MS);
+
   const auditRetentionTimer = setInterval(() => {
     void runAuditRetentionCycle();
   }, AUDIT_RETENTION_INTERVAL_MS);
@@ -169,6 +186,7 @@ export function startWorker(): () => void {
     clearInterval(outboxTimer);
     clearInterval(reconcileTimer);
     clearInterval(channelCleanupTimer);
+    clearInterval(autopostTickTimer);
     clearInterval(auditRetentionTimer);
     logger.info('All background workers stopped');
   };

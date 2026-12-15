@@ -60,10 +60,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [selectedItemForReserve, setSelectedItemForReserve] = useState<NumberInventoryItem | null>(null);
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerName, setCustomerName] = useState('');
-  const [customerIdentifier, setCustomerIdentifier] = useState('');
-  const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [isCompactPagination, setIsCompactPagination] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsCompactPagination(e.matches);
+    setIsCompactPagination(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Release Number States
   const [selectedItemForRelease, setSelectedItemForRelease] = useState<NumberInventoryItem | null>(null);
@@ -165,7 +177,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const paginatedInventory = inventory.slice(startIndex, endIndex);
 
   const getVisiblePages = () => {
-    const delta = 2;
+    const delta = isCompactPagination ? 0 : 2;
     const range: (number | string)[] = [];
     const left = Math.max(2, currentPage - delta);
     const right = Math.min(totalPages - 1, currentPage + delta);
@@ -191,8 +203,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setSelectedItemForReserve(item);
     setCustomerPhone('');
     setCustomerName('');
-    setCustomerIdentifier('');
-    setNotes('');
     setModalError(null);
   };
 
@@ -207,7 +217,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     if (!selectedLotteryId || !selectedItemForReserve) return;
     const cleanPhone = customerPhone.trim();
     const cleanName = customerName.trim();
-    const rawId = customerIdentifier.trim();
     const normalizedPhoneDigits = cleanPhone.replace(/[\s\-()]/g, '');
 
     if (!cleanPhone) {
@@ -228,8 +237,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         numberValue: selectedItemForReserve.numberValue,
         customerPhone: cleanPhone || undefined,
         customerName: cleanName || undefined,
-        customerIdentifier: rawId || undefined,
-        notes: notes.trim() || undefined,
       });
 
       // Show success toast
@@ -332,27 +339,19 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
-        <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Number Inventory Inspector</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Inspect live claims, allocate numbers manually, and audit owner reservations
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => void handleExportApprovedExcel()}
-            disabled={isExporting || !selectedLotteryId}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-colors disabled:opacity-40 active:scale-95"
-            title="Export approved members for this campaign to Excel (.xlsx)"
-          >
-            <FileSpreadsheet className={`w-3.5 h-3.5 text-emerald-400 ${isExporting ? 'animate-pulse' : ''}`} />
-            <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
-          </button>
-        </div>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Compact Top Action Bar */}
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void handleExportApprovedExcel()}
+          disabled={isExporting || !selectedLotteryId}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-colors disabled:opacity-40 active:scale-95"
+          title="Export approved members for this campaign to Excel (.xlsx)"
+        >
+          <FileSpreadsheet className={`w-3.5 h-3.5 text-emerald-400 ${isExporting ? 'animate-pulse' : ''}`} />
+          <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
+        </button>
       </div>
 
       {/* Success Notification Banner */}
@@ -423,13 +422,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             Search Number
           </label>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="number"
               placeholder="e.g. 42"
               value={searchNumber}
               onChange={(e) => setSearchNumber(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500"
             />
           </div>
         </div>
@@ -516,7 +515,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     className="divide-x divide-[#1a2230]/40 even:bg-[#0b1017]/50 hover:bg-[#131923]/75 transition-colors"
                   >
                     <td className="py-2.5 px-3.5 align-middle font-mono font-bold text-white text-sm tabular-nums whitespace-nowrap">
-                      #{typeof item.numberValue === 'number' ? item.numberValue.toString().padStart(4, '0') : (item.numberValue ? String(item.numberValue) : '—')}
+                      {typeof item.numberValue === 'number' ? String(item.numberValue) : (item.numberValue ? String(item.numberValue) : '—')}
                     </td>
                     <td className="py-2.5 px-3.5 align-middle whitespace-nowrap">{getStatusBadge(item)}</td>
                     <td className="py-2.5 px-3.5 align-middle text-slate-300">
@@ -587,23 +586,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           {/* Pagination Navigation Footer */}
           {totalPages > 1 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-lg">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-4 rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-lg">
               <div className="text-xs text-slate-400">
                 Page <span className="font-bold text-white">{currentPage}</span> of{' '}
                 <span className="font-bold text-white">{totalPages}</span>{' '}
-                <span className="text-slate-600">({totalItems} numbers total)</span>
+                <span className="text-slate-500">({totalItems} numbers total)</span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 flex-nowrap w-full sm:w-auto">
                 {/* First Page */}
                 <button
                   type="button"
                   onClick={() => setCurrentPage(1)}
                   disabled={currentPage === 1}
                   title="First Page"
-                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors"
+                  aria-label="First Page"
+                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
                 >
-                  <ChevronsLeft className="w-4 h-4" />
+                  <ChevronsLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
 
                 {/* Previous Page */}
@@ -611,18 +611,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   type="button"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage === 1}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors"
+                  aria-label="Previous page"
+                  className="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-200 hover:text-white text-[11px] sm:text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0 whitespace-nowrap"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Previous</span>
+                  <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">Prev</span>
+                  <span className="hidden sm:inline">Previous</span>
                 </button>
 
                 {/* Page numbers */}
-                <div className="flex items-center gap-1">
+                <div className="flex items-center justify-center gap-0.5 sm:gap-1 min-w-0">
                   {getVisiblePages().map((pageNum, idx) => {
                     if (pageNum === '...') {
                       return (
-                        <span key={`ellipsis-${idx}`} className="px-1.5 text-xs text-slate-600 font-bold">
+                        <span key={`ellipsis-${idx}`} className="px-1 text-xs text-slate-500 font-bold">
                           ...
                         </span>
                       );
@@ -634,7 +636,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         key={num}
                         type="button"
                         onClick={() => setCurrentPage(num)}
-                        className={`min-w-[28px] h-7 px-2 rounded-lg text-xs font-bold transition-all ${isActive
+                        className={`min-w-[24px] sm:min-w-[28px] h-7 px-1.5 sm:px-2 rounded-lg text-xs font-bold transition-all ${isActive
                           ? 'bg-emerald-500 text-black font-extrabold shadow-md shadow-emerald-500/20'
                           : 'text-slate-400 hover:text-white hover:bg-slate-800'
                           }`}
@@ -645,15 +647,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   })}
                 </div>
 
-                {/* Next Page with dynamic page size label */}
+                {/* Next Page */}
                 <button
                   type="button"
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
-                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-30 disabled:bg-slate-950 disabled:text-slate-600 disabled:shadow-none disabled:cursor-not-allowed border border-emerald-500/30 disabled:border-slate-800"
+                  aria-label="Next page"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-[11px] sm:text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-30 disabled:bg-slate-950 disabled:text-slate-600 disabled:shadow-none disabled:cursor-not-allowed border border-emerald-500/30 disabled:border-slate-800 shrink-0 whitespace-nowrap"
                 >
-                  <span>Next {pageSize}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <span>Next</span>
+                  <span className="hidden sm:inline">{pageSize}</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
 
                 {/* Last Page */}
@@ -662,9 +666,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   onClick={() => setCurrentPage(totalPages)}
                   disabled={currentPage === totalPages}
                   title="Last Page"
-                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors"
+                  aria-label="Last Page"
+                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
                 >
-                  <ChevronsRight className="w-4 h-4" />
+                  <ChevronsRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
@@ -672,51 +677,46 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </>
       )}
 
-      {/* Manual Ticket Reservation Modal */}
+      {/* Manual Ticket Reservation Modal (Compact) */}
       {selectedItemForReserve && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-800 p-6 shadow-2xl shadow-black/60 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 shadow-2xl shadow-black/60 space-y-3.5">
             {/* Close button */}
             <button
               type="button"
               onClick={handleCloseReserveModal}
               disabled={isSubmitting}
-              className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+              className="absolute top-3.5 right-3.5 p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
 
-            {/* Header */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                <Ticket className="w-5 h-5" />
+            {/* Compact Header */}
+            <div className="flex items-center gap-2.5 pr-8">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <Ticket className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-base font-black text-white">Manual Ticket Reservation</h3>
-                <p className="text-xs text-slate-400">
-                  Book ticket directly for offline buyers, cash, or bank transfers
-                </p>
-              </div>
+              <h3 className="text-sm sm:text-base font-black text-white">Manual Ticket Reservation</h3>
             </div>
 
             {/* Ticket Summary Card */}
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Campaign & Ticket
+            <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800/80 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider block">
+                  Campaign &amp; Ticket
                 </span>
-                <span className="text-sm font-bold text-white">
+                <span className="text-xs sm:text-sm font-bold text-white">
                   {selectedCampaign?.title || 'Online House'}
                 </span>
                 <span className="ml-2 font-mono text-sm font-black text-emerald-400">
-                  #{selectedItemForReserve.numberValue.toString().padStart(4, '0')}
+                  #{selectedItemForReserve.numberValue}
                 </span>
               </div>
-              <div className="text-right">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              <div className="text-right shrink-0">
+                <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider block">
                   Ticket Price
                 </span>
-                <span className="text-sm font-black text-white font-mono">
+                <span className="text-xs sm:text-sm font-black text-white font-mono">
                   {selectedCampaign?.ticketPriceMinor
                     ? `${(Number(selectedCampaign.ticketPriceMinor) / 100).toFixed(2)} ETB`
                     : '—'}
@@ -725,117 +725,75 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </div>
 
             {modalError && (
-              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
                 <span>{modalError}</span>
               </div>
             )}
 
-            {/* Form Fields */}
-            <div className="space-y-3.5 text-xs">
-              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                    Buyer Contact Details
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim()
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
-                      }`}
-                  >
-                    Phone Number required *
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Customer Phone Number <span className="text-amber-400">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="tel"
-                      required
-                      placeholder="e.g. 0912 345 678"
-                      value={customerPhone}
-                      onChange={(e) => {
-                        setCustomerPhone(e.target.value);
-                        if (modalError) setModalError(null);
-                      }}
-                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 font-mono focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                    Customer Full Name <span className="text-slate-500">(Optional)</span>
-                  </label>
-                  <div className="relative">
-                    <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="e.g. Abebe Kebede"
-                      value={customerName}
-                      onChange={(e) => {
-                        setCustomerName(e.target.value);
-                        if (modalError) setModalError(null);
-                      }}
-                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
+            {/* Form Fields - Phone Number & Customer Full Name Only */}
+            <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-white uppercase tracking-wider">
+                  Buyer Contact Details
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${customerPhone.trim()
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    : 'bg-amber-500/10 text-amber-300 border border-amber-500/25'
+                    }`}
+                >
+                  Phone Number required *
+                </span>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                  Telegram Username or ID <span className="text-slate-500">(Optional)</span>
+                <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
+                  Customer Phone Number <span className="text-amber-400">*</span>
                 </label>
                 <div className="relative">
-                  <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Phone className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="text"
-                    placeholder="e.g. @username or 98234812"
-                    value={customerIdentifier}
-                    onChange={(e) => setCustomerIdentifier(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    type="tel"
+                    required
+                    placeholder="e.g. 0912 345 678"
+                    value={customerPhone}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      if (modalError) setModalError(null);
+                    }}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 font-mono focus:outline-none focus:border-emerald-500"
                   />
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">
-                  Optional. Links to their Telegram profile if provided; otherwise an offline buyer record is saved.
-                </p>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                  Admin Notes / Remarks <span className="text-slate-500">(Optional)</span>
+                <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
+                  Customer Full Name <span className="text-white/90">(Optional)</span>
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Paid cash / offline bank transfer"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-                />
+                <div className="relative">
+                  <User className="w-3.5 h-3.5 text-slate-300 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="e.g. Abebe Kebede"
+                    value={customerName}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      if (modalError) setModalError(null);
+                    }}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
               </div>
-            </div>
-
-            {/* Notice banner */}
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-              <span>
-                Marks this number as <strong>RESERVED / SOLD</strong> immediately on the user ticket board with no payment approval needed.
-              </span>
             </div>
 
             {/* Modal Footer Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-1">
+            <div className="flex items-center justify-end gap-2.5 pt-0.5">
               <button
                 type="button"
                 onClick={handleCloseReserveModal}
                 disabled={isSubmitting}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-white/80 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -843,7 +801,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 type="button"
                 onClick={handleSubmitReserve}
                 disabled={isSubmitting || !customerPhone.trim()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>

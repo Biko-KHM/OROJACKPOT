@@ -54,11 +54,11 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
     clearClientCache();
   });
 
-  it('builds a valid OOXML .xlsx ZIP workbook with the Status column, taken buyers, untaken Hinqabamne / አልተያዘም rows, UTF-8 names, and leading-zero phones', () => {
+  it('builds a valid OOXML .xlsx ZIP workbook with ONLY 3 columns (Ticket Number, Name, Phone Number), unpadded ticket numbers, and Hinqabamne / አልተያዘም for untaken numbers', () => {
     const xlsxBytes = buildApprovedMembersXlsx('House Equb Round 1', [
       {
         ticketNumber: 7,
-        ticketLabel: '#0007',
+        ticketLabel: '7',
         status: 'Taken (Reserved)',
         fullName: 'Abebe Kebede & Sons',
         phoneNumber: '0912345678',
@@ -67,7 +67,7 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
       },
       {
         ticketNumber: 8,
-        ticketLabel: '#0008',
+        ticketLabel: '8',
         status: 'Not Taken (Hinqabamne / አልተያዘም)',
         fullName: '',
         phoneNumber: '',
@@ -76,7 +76,7 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
       },
       {
         ticketNumber: 12,
-        ticketLabel: '#0012',
+        ticketLabel: '12',
         status: 'Taken (Reserved)',
         fullName: 'አበበ ከበደ',
         phoneNumber: '0911223344',
@@ -99,22 +99,23 @@ describe('Campaign Excel (.xlsx) Export for Approved Members', () => {
     expect(workbookXml).toContain('House Equb Round 1');
 
     const sheetXml = entries.get('xl/worksheets/sheet1.xml')!;
+    expect(sheetXml).toContain('A1:C4');
     expect(sheetXml).toContain('Ticket Number');
-    expect(sheetXml).toContain('Status');
-    expect(sheetXml).toContain('Full Name');
+    expect(sheetXml).toContain('>Name<');
     expect(sheetXml).toContain('Phone Number');
-    expect(sheetXml).toContain('Telegram Username / ID');
-    expect(sheetXml).toContain('#0007');
-    expect(sheetXml).toContain('Taken (Reserved)');
+    expect(sheetXml).not.toContain('>Status<');
+    expect(sheetXml).not.toContain('Telegram Username / ID');
+    expect(sheetXml).not.toContain('@abebe_k');
+    expect(sheetXml).not.toContain('98234812');
+    expect(sheetXml).not.toContain('#0007');
+    expect(sheetXml).toContain('>7<');
     expect(sheetXml).toContain('Abebe Kebede &amp; Sons');
     expect(sheetXml).toContain('0912345678');
-    expect(sheetXml).toContain('@abebe_k');
-    expect(sheetXml).toContain('#0008');
-    expect(sheetXml).toContain('Not Taken (Hinqabamne / አልተያዘም)');
-    expect(sheetXml).toContain('#0012');
+    expect(sheetXml).toContain('>8<');
+    expect(sheetXml).toContain('Hinqabamne / አልተያዘም');
+    expect(sheetXml).toContain('>12<');
     expect(sheetXml).toContain('አበበ ከበደ');
     expect(sheetXml).toContain('0911223344');
-    expect(sheetXml).toContain('98234812');
   });
 
   it('exports approved campaign members as .xlsx from CampaignsView', async () => {

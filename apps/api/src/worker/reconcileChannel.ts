@@ -1,5 +1,8 @@
 import { logger } from '../logger/index.js';
-import { cleanupExpiredChannelPosts } from '../modules/telegram/service.js';
+import {
+  cleanupExpiredChannelPosts,
+  runScheduledChannelAutopost,
+} from '../modules/telegram/service.js';
 
 export interface ReconcileResult {
   checkedCount: number;
@@ -9,8 +12,8 @@ export interface ReconcileResult {
 
 /**
  * Channel reconciliation worker:
- * Deletes Telegram group/channel posts older than 24 hours.
- * New group posts are only published manually when the Sync Channel button is clicked.
+ * Deletes Telegram group/channel posts older than 24 hours,
+ * and triggers scheduled channel/supergroup broadcasts when Superadmin has configured a time interval > 0.
  */
 export async function reconcileChannelPosts(): Promise<ReconcileResult> {
   const cleanup = await cleanupExpiredChannelPosts().catch((err) => {
@@ -18,9 +21,14 @@ export async function reconcileChannelPosts(): Promise<ReconcileResult> {
     return { checkedCount: 0, deletedCount: 0 };
   });
 
+  const autopost = await runScheduledChannelAutopost().catch((err) => {
+    logger.warn({ err }, 'Scheduled channel autopost failed during reconcile');
+    return { checkedCount: 0, postedCount: 0 };
+  });
+
   return {
-    checkedCount: 0,
-    updatedCount: 0,
+    checkedCount: autopost.checkedCount,
+    updatedCount: autopost.postedCount,
     deletedExpiredCount: cleanup.deletedCount,
   };
 }

@@ -40,7 +40,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [customers, setCustomers] = useState<AdminCustomerItem[]>(initialCachedCustomers);
   const [isLoading, setIsLoading] = useState(initialCachedCustomers.length === 0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BLOCKED' | 'WITH_TICKETS' | 'WITH_HOLDS'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BLOCKED'>('ALL');
   const [sortBy, setSortBy] = useState<'createdAt' | 'totalSpent' | 'confirmedTickets' | 'totalReservations' | 'activeHolds'>('createdAt');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [error, setError] = useState<string | null>(null);
@@ -197,17 +197,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Customer Accounts & Activity</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              {totalCustomersCount} PLAYERS • {activeCustomersCount} ACTIVE
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Registered Telegram players, live reservations, lifetime ticket spend, and complete player audit trail
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2.5 border-b border-slate-800">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Customer Accounts & Activity</h2>
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            {totalCustomersCount} PLAYERS • {activeCustomersCount} ACTIVE
+          </span>
         </div>
       </div>
 
@@ -222,13 +217,13 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       <div className="bg-slate-900/70 p-4 rounded-2xl border border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
         {/* Search */}
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by username, full name, or Telegram ID..."
-            className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+            className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500 transition-colors"
           />
           {searchQuery && (
             <button
@@ -268,24 +263,6 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               }`}
           >
             Blocked ({blockedCustomersCount})
-          </button>
-          <button
-            onClick={() => setStatusFilter('WITH_TICKETS')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${statusFilter === 'WITH_TICKETS'
-              ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 shadow-sm'
-              : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
-              }`}
-          >
-            With Tickets
-          </button>
-          <button
-            onClick={() => setStatusFilter('WITH_HOLDS')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${statusFilter === 'WITH_HOLDS'
-              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40 shadow-sm'
-              : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
-              }`}
-          >
-            Active Holds
           </button>
         </div>
 

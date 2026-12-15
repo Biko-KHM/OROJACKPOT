@@ -430,6 +430,7 @@ export interface PlatformSettings {
   maintenanceMode: boolean;
   customerSupportTelegram: string;
   telegramChannelId?: string;
+  channelAutopostIntervalMinutes?: number;
   autoDeleteJoinLeave?: boolean;
   autoDeleteLinks?: boolean;
 }

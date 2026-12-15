@@ -503,6 +503,8 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     expect(linkSwitch).toHaveAttribute('aria-checked', 'true');
     expect(joinLeaveSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText(/Diagnostics & Webhook Status/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Verify Webhook/i })).not.toBeInTheDocument();
 
     fireEvent.click(linkSwitch);
     await waitFor(() => {
@@ -514,6 +516,74 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     await waitFor(() => {
       expect(patchCalls.some((p) => p.autoDeleteJoinLeave === false)).toBe(true);
       expect(joinLeaveSwitch).toHaveAttribute('aria-checked', 'false');
+    });
+  });
+
+  it('5c. Channel Broadcast Time Interval: SUPERADMIN can select preset or custom minutes interval and save via PATCH /admin/settings', async () => {
+    const patchCalls: Array<Record<string, unknown>> = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/settings') && options?.method === 'PATCH') {
+        const body = JSON.parse(String(options.body || '{}')) as Record<string, unknown>;
+        patchCalls.push(body);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+            telegramChannelId: '@abera_ekub',
+            channelAutopostIntervalMinutes: body.channelAutopostIntervalMinutes ?? 0,
+            autoDeleteLinks: true,
+            autoDeleteJoinLeave: true,
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dualApprovalRequired: false,
+            dualApprovalThresholdMinor: '1000000',
+            reviewEscalationDelayMinutes: 120,
+            maintenanceMode: false,
+            customerSupportTelegram: '@Support',
+            telegramChannelId: '@abera_ekub',
+            channelAutopostIntervalMinutes: 0,
+            autoDeleteLinks: true,
+            autoDeleteJoinLeave: true,
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/users')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<SettingsView currentAdmin={mockSuperadmin} />);
+
+    const intervalSelect = (await screen.findByLabelText(/Auto-Post Time Interval/i)) as HTMLSelectElement;
+    expect(intervalSelect.value).toBe('0');
+
+    // Switch to custom minutes and type 45 minutes
+    fireEvent.change(intervalSelect, { target: { value: 'custom' } });
+    const customInput = await screen.findByLabelText(/Custom Auto-Post Interval \(Minutes\)/i);
+    fireEvent.change(customInput, { target: { value: '45' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Platform Settings/i }));
+
+    await waitFor(() => {
+      expect(patchCalls.some((p) => p.channelAutopostIntervalMinutes === 45)).toBe(true);
     });
   });
 
@@ -661,13 +731,16 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     // 4. Click "Inventory"
     fireEvent.click(screen.getByRole('button', { name: /^Inventory$/i }));
     await waitFor(() => {
-      expect(screen.getByText('Number Inventory Inspector')).toBeInTheDocument();
+      expect(screen.queryByText('Number Inventory Inspector')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Inspect live claims/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Selected Campaign')).toBeInTheDocument();
     });
 
     // 5. Click "Payment Reviews"
     fireEvent.click(screen.getByRole('button', { name: /Payment Reviews/i }));
     await waitFor(() => {
-      expect(screen.getByText('Payment Evidence Reviews')).toBeInTheDocument();
+      expect(screen.queryByText('Payment Evidence Reviews')).not.toBeInTheDocument();
+      expect(screen.getByText('Categorize by Campaign')).toBeInTheDocument();
     });
 
     // 6. Verify "Reservations" / "Ticket Ledger" is removed from navigation
@@ -677,6 +750,9 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     fireEvent.click(screen.getByRole('button', { name: /Customers/i }));
     await waitFor(() => {
       expect(screen.getByText('Customer Accounts & Activity')).toBeInTheDocument();
+      expect(screen.queryByText(/Registered Telegram players/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /With Tickets/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Active Holds/i })).not.toBeInTheDocument();
     });
 
     // 8. Verify "Outbox Queue" is removed from sidebar
@@ -980,32 +1056,54 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     render(<PaymentReviewsView />);
 
-    // 1. Verify Campaign Categorization Dropdown exists
+    // 1. Verify Campaign Categorization Dropdown exists and removed header/subtitles stay hidden
     await waitFor(() => {
       expect(screen.getByText('Categorize by Campaign')).toBeInTheDocument();
       expect(screen.getAllByText('All Campaigns').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('Abbaa Carraa Lotu').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('Admin Review Campaign').length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.queryByText('Payment Evidence Reviews')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Audit customer proof/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing payments across all/i)).not.toBeInTheDocument();
 
-    // 2. Verify Expected ETB Volume and Fraud Alerts summary cards are removed & Structured Table Headers remain
+    // 2. Verify Expected ETB Volume, Fraud Alerts, and Filtered Queue are removed; summary buttons & Reference header exist
     expect(screen.queryByText(/Expected ETB Volume/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Fraud Alerts$/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Filtered Queue')).toBeInTheDocument();
-    expect(screen.getByText('Customer')).toBeInTheDocument();
+    expect(screen.queryByText('Filtered Queue')).not.toBeInTheDocument();
+    expect(screen.queryByText('Customer')).not.toBeInTheDocument();
+    expect(screen.getByText('Reference')).toBeInTheDocument();
     expect(screen.getByText('Campaign')).toBeInTheDocument();
     expect(screen.getByText('Tickets & Total')).toBeInTheDocument();
     expect(screen.getByText('Status & Flags')).toBeInTheDocument();
     expect(screen.getByText('Submitted At')).toBeInTheDocument();
 
-    // 3. Verify To Be Approved vs Payment History navigation
-    const pendingTab = screen.getByRole('button', { name: /To Be Approved/i });
+    // Verify customer username and Telegram ID are hidden from the payment table rows
+    expect(screen.queryByText(/@campuser1/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/TG: 111111/i)).not.toBeInTheDocument();
+
+    // 3. Verify compact summary buttons (Total Approved Today / To Be Approved) & tabs
+    const approvedTodayBtn = screen.getByRole('button', { name: /Total Approved Today/i });
+    const pendingButtons = screen.getAllByRole('button', { name: /To Be Approved/i });
     const historyTab = screen.getByRole('button', { name: /Payment History/i });
-    expect(pendingTab).toBeInTheDocument();
+    expect(approvedTodayBtn).toBeInTheDocument();
+    expect(pendingButtons.length).toBe(2);
     expect(historyTab).toBeInTheDocument();
 
     // In SUBMITTED mode (default), pending item is rendered
     expect(screen.getByText('RES-CAMP-111111')).toBeInTheDocument();
+
+    // Clicking Total Approved Today jumps to approved payment history
+    fireEvent.click(approvedTodayBtn);
+    await waitFor(() => {
+      expect(screen.getByText('RES-CAMP-222222')).toBeInTheDocument();
+    });
+
+    // Clicking summary To Be Approved button switches back to pending queue
+    fireEvent.click(screen.getAllByRole('button', { name: /To Be Approved/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByText('RES-CAMP-111111')).toBeInTheDocument();
+    });
 
     // 4. Click specific campaign card to filter
     const abbaaCard = screen.getAllByText('Abbaa Carraa Lotu')[0];
@@ -1150,18 +1248,32 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     render(<InventoryView initialLotteryId={mockCampaignDraft.id} />);
 
-    // Open Manual Reserve Modal on ticket #0001
+    // Wait for inventory table row to appear without #000 padding
     const reserveBtn = await screen.findByRole('button', { name: /^Reserve$/i });
+    expect(screen.queryByText('Number Inventory Inspector')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inspect live claims/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('#0001')).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '1' })).toBeInTheDocument();
+
+    // Open Manual Reserve Modal on ticket #1
     fireEvent.click(reserveBtn);
 
     expect(await screen.findByText('Manual Ticket Reservation')).toBeInTheDocument();
+    expect(screen.getByText('#1')).toBeInTheDocument();
+    expect(screen.queryByText('#0001')).not.toBeInTheDocument();
 
-    // Payment Reference field must NOT exist
+    // Removed clutter fields & descriptions must NOT exist
     expect(screen.queryByText(/Payment Reference/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/CBE-TX-98432/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Telegram Username or ID/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Admin Notes \/ Remarks/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Marks this number as/i)).not.toBeInTheDocument();
 
-    // Telegram field must be marked Optional; Phone Number is strictly required
-    expect(screen.getByText(/Telegram Username or ID/i)).toBeInTheDocument();
+    // Required Phone Number & Optional Full Name labels are white
+    const phoneLabel = screen.getByText(/Customer Phone Number/i);
+    const nameLabel = screen.getByText(/Customer Full Name/i);
+    expect(phoneLabel).toHaveClass('text-white');
+    expect(nameLabel).toHaveClass('text-white');
     expect(screen.getByText(/Phone Number required \*/i)).toBeInTheDocument();
 
     const confirmBtn = screen.getByRole('button', { name: /Confirm & Reserve Ticket/i });
@@ -1169,11 +1281,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
 
     // Filling ONLY Full Name keeps Confirm disabled because Phone Number is mandatory
     const nameInput = screen.getByPlaceholderText('e.g. Abebe Kebede');
+    const phoneInput = screen.getByPlaceholderText('e.g. 0912 345 678');
+    expect(nameInput).toHaveClass('placeholder-white');
+    expect(phoneInput).toHaveClass('placeholder-white');
     fireEvent.change(nameInput, { target: { value: 'Abebe Kebede' } });
     expect(confirmBtn).toBeDisabled();
 
-    // Filling Phone Number enables Confirm (Telegram stays blank)
-    const phoneInput = screen.getByPlaceholderText('e.g. 0912 345 678');
+    // Filling Phone Number enables Confirm
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
     expect(confirmBtn).not.toBeDisabled();
 
@@ -1199,6 +1313,44 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(screen.queryByText('RES-MANUAL-123456')).not.toBeInTheDocument();
     const columnHeaders = screen.getAllByRole('columnheader').map((header) => header.textContent?.trim());
     expect(columnHeaders).toEqual(['Number', 'Status', 'Customer', 'Action']);
+  });
+
+  it('11b. InventoryView pagination keeps Previous and Next on a single non-wrapping row and lists 1, 2, 3 without zero-padding', async () => {
+    const manyNumbers = Array.from({ length: 45 }, (_, idx) => ({
+      id: `num-${idx + 1}`,
+      numberValue: idx + 1,
+      status: 'AVAILABLE',
+      activeClaim: null,
+    }));
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/inventory')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => manyNumbers,
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [mockCampaignDraft],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<InventoryView initialLotteryId={mockCampaignDraft.id} />);
+
+    const prevBtn = await screen.findByRole('button', { name: /Previous/i });
+    const nextBtn = screen.getByRole('button', { name: /Next/i });
+    expect(prevBtn.parentElement).toBe(nextBtn.parentElement);
+    expect(prevBtn.parentElement).toHaveClass('flex-nowrap');
+    expect(screen.queryByText('#0001')).not.toBeInTheDocument();
+    expect(screen.queryByText('#0002')).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '20' })).toBeInTheDocument();
   });
 
   it('12. CampaignsView card hides Campaign Slug / mini app link path while keeping Ticket Range, Hold Timeout, and action groups structured', async () => {
@@ -1951,7 +2103,7 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     fireEvent.change(searchInput, { target: { value: '5000' } });
 
     await waitFor(() => {
-      expect(screen.getByText('#5000')).toBeInTheDocument();
+      expect(screen.getByRole('cell', { name: '5000' })).toBeInTheDocument();
     });
   });
 });

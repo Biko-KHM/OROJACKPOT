@@ -51,7 +51,7 @@ describe('Campaign Approved Members Excel Export Service', () => {
     await expect(exportApprovedCampaignMembers(LOTTERY_ID)).rejects.toThrow(LotteryError);
   });
 
-  it('returns CONFIRMED ticket holders with extracted Ticket Number, Full Name, Phone Number, and Telegram Username / ID', async () => {
+  it('returns CONFIRMED ticket holders with unpadded ticket labels and extracted Ticket Number, Full Name, and Phone Number', async () => {
     mocks.lotteryFindUnique.mockResolvedValue({
       id: LOTTERY_ID,
       title: '9pm perfume',
@@ -130,7 +130,7 @@ describe('Campaign Approved Members Excel Export Service', () => {
     expect(result.rows).toEqual([
       {
         ticketNumber: 7,
-        ticketLabel: '#0007',
+        ticketLabel: '7',
         fullName: 'Abebe Kebede',
         phoneNumber: '0912345678',
         telegramContact: '@abebe_k',
@@ -138,7 +138,7 @@ describe('Campaign Approved Members Excel Export Service', () => {
       },
       {
         ticketNumber: 12,
-        ticketLabel: '#0012',
+        ticketLabel: '12',
         fullName: 'Kebede Tadesse',
         phoneNumber: '0911223344',
         telegramContact: '',
@@ -146,7 +146,7 @@ describe('Campaign Approved Members Excel Export Service', () => {
       },
       {
         ticketNumber: 42,
-        ticketLabel: '#0042',
+        ticketLabel: '42',
         fullName: 'Dawit Bekele',
         phoneNumber: '',
         telegramContact: '554433221',

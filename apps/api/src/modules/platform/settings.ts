@@ -11,8 +11,17 @@ export interface PlatformSettingsState {
   maintenanceMode?: boolean;
   customerSupportTelegram?: string;
   telegramChannelId?: string;
+  channelAutopostIntervalMinutes?: number;
   autoDeleteJoinLeave?: boolean;
   autoDeleteLinks?: boolean;
+}
+
+export function normalizeAutopostIntervalMinutes(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num <= 0) {
+    return 0;
+  }
+  return Math.min(10_080, Math.floor(num));
 }
 
 let platformSettings: PlatformSettingsState = {
@@ -22,6 +31,7 @@ let platformSettings: PlatformSettingsState = {
   maintenanceMode: false,
   customerSupportTelegram: '@orojackpotsupport',
   telegramChannelId: config.TELEGRAM_CHANNEL_ID || '',
+  channelAutopostIntervalMinutes: 0,
   autoDeleteJoinLeave: true,
   autoDeleteLinks: true,
 };
@@ -100,6 +110,12 @@ function applySettingsSnapshot(
     ...platformSettings,
     ...snapshot,
   };
+
+  if (Object.prototype.hasOwnProperty.call(snapshot, 'channelAutopostIntervalMinutes')) {
+    platformSettings.channelAutopostIntervalMinutes = normalizeAutopostIntervalMinutes(
+      snapshot.channelAutopostIntervalMinutes,
+    );
+  }
 
   if (hasSupportField && typeof snapshot.customerSupportTelegram === 'string') {
     platformSettings.customerSupportTelegram = normalizeCustomerSupportTelegram(snapshot.customerSupportTelegram);

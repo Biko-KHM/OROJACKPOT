@@ -8,13 +8,14 @@ import {
   ensurePlatformSettingsLoaded,
   refreshPlatformSettingsFromStore,
   normalizeTelegramChannelTarget,
+  normalizeAutopostIntervalMinutes,
   updatePlatformSettingsState,
 } from '../platform/settings.js';
 import {
   approvePaymentSubmission,
   rejectPaymentSubmission,
 } from '../admin-review/service.js';
-import { NumberStatus, ReservationStatus, PaymentStatus, UserRole } from '@prisma/client';
+import { LotteryStatus, NumberStatus, ReservationStatus, PaymentStatus, UserRole } from '@prisma/client';
 import { clearSummaryCache, extractApprovedMemberContact } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
 import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
@@ -1717,6 +1718,10 @@ async function executeChannelProgressPost(
       }
     }
 
+    await cache
+      .set(`channel_autopost:last_posted:${lotteryId}`, String(Date.now()), 7 * 24 * 60 * 60)
+      .catch(() => undefined);
+
     return {
       success: true,
       channelConfigured: true,
@@ -1784,5 +1789,140 @@ async function executeChannelProgressPost(
   }
   } finally {
     await cache.del(syncLockKey).catch(() => undefined);
+  }
+}
+
+export interface ScheduledAutopostResult {
+  checkedCount: number;
+  postedCount: number;
+  skippedReason?: 'running' | 'disabled' | 'no_channel' | 'bot_not_admin' | 'no_open_lotteries';
+}
+
+let isScheduledAutopostRunning = false;
+
+/**
+ * Periodically broadcasts open campaign ticket boards to the Superadmin-configured
+ * Telegram channel or supergroup according to `channelAutopostIntervalMinutes`.
+ * When interval is 0 (Manual Only), this returns immediately without posting.
+ */
+export async function runScheduledChannelAutopost(): Promise<ScheduledAutopostResult> {
+  if (isScheduledAutopostRunning) {
+    return { checkedCount: 0, postedCount: 0, skippedReason: 'running' };
+  }
+
+  isScheduledAutopostRunning = true;
+  try {
+    const settings = await refreshPlatformSettingsFromStore();
+    const intervalMinutes = normalizeAutopostIntervalMinutes(settings.channelAutopostIntervalMinutes);
+    if (intervalMinutes <= 0) {
+      return { checkedCount: 0, postedCount: 0, skippedReason: 'disabled' };
+    }
+
+    const rawConfigured = getPlatformTelegramChannelId();
+    const { target: channelTarget, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
+    if (!channelTarget || isInviteLink) {
+      return { checkedCount: 0, postedCount: 0, skippedReason: 'no_channel' };
+    }
+
+    const client = getTelegramClient();
+    if (typeof client.getMe === 'function' && typeof client.getChatMember === 'function') {
+      try {
+        const bot = await client.getMe();
+        const member = await client.getChatMember(channelTarget, bot.id);
+        const isAdmin = member?.status === 'administrator' || member?.status === 'creator';
+        if (!isAdmin) {
+          logger.warn(
+            { channelTarget, botUsername: bot.username },
+            'Scheduled autopost skipped: bot is not an administrator in configured channel/supergroup',
+          );
+          return { checkedCount: 0, postedCount: 0, skippedReason: 'bot_not_admin' };
+        }
+      } catch (memberErr: unknown) {
+        const msg = memberErr instanceof Error ? memberErr.message : String(memberErr);
+        if (
+          msg.includes('chat not found') ||
+          msg.includes('bot is not a member') ||
+          msg.includes('Forbidden') ||
+          msg.includes('kicked')
+        ) {
+          logger.warn({ channelTarget, errMsg: msg }, 'Scheduled autopost skipped: bot cannot access configured channel/supergroup');
+          return { checkedCount: 0, postedCount: 0, skippedReason: 'bot_not_admin' };
+        }
+      }
+    }
+
+    if (typeof (prisma as unknown as { lottery?: { findMany?: unknown } }).lottery?.findMany !== 'function') {
+      return { checkedCount: 0, postedCount: 0, skippedReason: 'no_open_lotteries' };
+    }
+
+    const openLotteries = await prisma.lottery.findMany({
+      where: { status: LotteryStatus.OPEN },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, title: true },
+    });
+
+    if (!Array.isArray(openLotteries) || openLotteries.length === 0) {
+      return { checkedCount: 0, postedCount: 0, skippedReason: 'no_open_lotteries' };
+    }
+
+    const intervalMs = intervalMinutes * 60 * 1000;
+    const nowMs = Date.now();
+    let postedCount = 0;
+
+    for (let idx = 0; idx < openLotteries.length; idx++) {
+      const lottery = openLotteries[idx]!;
+      const lastPostedCacheKey = `channel_autopost:last_posted:${lottery.id}`;
+      const lockKey = `channel_autopost:lock:${lottery.id}`;
+
+      const cachedLastStr = await cache.get<string>(lastPostedCacheKey).catch(() => null);
+      const cachedLastMs = cachedLastStr ? Number(cachedLastStr) : 0;
+
+      let dbLastMs = 0;
+      if (typeof (prisma as unknown as { channelPost?: { findFirst?: unknown } }).channelPost?.findFirst === 'function') {
+        const latestPost = await prisma.channelPost
+          .findFirst({
+            where: { lotteryId: lottery.id, postType: 'PROGRESS' },
+            orderBy: { lastPublishedAt: 'desc' },
+            select: { lastPublishedAt: true },
+          })
+          .catch(() => null);
+        if (latestPost?.lastPublishedAt) {
+          dbLastMs = new Date(latestPost.lastPublishedAt).getTime();
+        }
+      }
+
+      const lastPostedMs = Math.max(Number.isFinite(cachedLastMs) ? cachedLastMs : 0, dbLastMs);
+      if (lastPostedMs > 0 && nowMs - lastPostedMs < intervalMs) {
+        continue;
+      }
+
+      const lockAcquired = await cache.setNx(lockKey, String(nowMs), 60).catch(() => true);
+      if (!lockAcquired) {
+        continue;
+      }
+
+      try {
+        const res = await updateChannelProgressPost(lottery.id, { force: true });
+        if (res.success && (res.messagesSent ?? 0) > 0) {
+          postedCount += 1;
+          await cache
+            .set(lastPostedCacheKey, String(Date.now()), 7 * 24 * 60 * 60)
+            .catch(() => undefined);
+          if (idx < openLotteries.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+          }
+        } else if (res.throttled) {
+          break;
+        }
+      } catch (err) {
+        logger.warn({ err, lotteryId: lottery.id }, 'Scheduled autopost failed for campaign');
+      } finally {
+        await cache.del(lockKey).catch(() => undefined);
+      }
+    }
+
+    return { checkedCount: openLotteries.length, postedCount };
+  } finally {
+    isScheduledAutopostRunning = false;
   }
 }
