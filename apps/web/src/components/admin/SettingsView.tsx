@@ -1665,12 +1665,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <form
-              onSubmit={handleOwnPasswordChange}
-              noValidate
-              className="lg:col-span-7 space-y-3 p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80"
-            >
+          <form
+            onSubmit={handleOwnPasswordChange}
+            noValidate
+            className="max-w-xl space-y-3 p-3.5 sm:p-4 rounded-xl bg-slate-950/90 border border-slate-800/80"
+          >
               {passwordChangeError && (
                 <div
                   role="alert"
@@ -1829,41 +1828,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   </>
                 )}
               </button>
-            </form>
-
-            <div className="lg:col-span-5 space-y-3">
-              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-2.5">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-white">
-                  <ShieldCheck className="w-4 h-4 text-[#00d26a]" />
-                  <span>Credential Rotation Status</span>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-[11px] space-y-1">
-                  <span className="text-white/90 block">Last Password Update</span>
-                  <span className="font-bold text-white block">
-                    {effectivePasswordUpdatedAt
-                      ? new Date(effectivePasswordUpdatedAt).toLocaleString()
-                      : 'Not rotated since initial account setup'}
-                  </span>
-                </div>
-
-                <ul className="space-y-1.5 text-[11px] text-white/90 leading-snug">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
-                    <span>Existing tokens issued before this change are invalidated immediately across other devices.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
-                    <span>Every password rotation and invalid-password attempt is written to the immutable audit log.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
-                    <span>Simple 4+ character passwords are accepted with Argon2id hashing at rest.</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
+          </form>
         </div>
       )}
 

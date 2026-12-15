@@ -13,6 +13,7 @@ import { AdminOverview } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { useAppQuery } from '../../lib/queryClient.js';
 import { queryKeys } from '../../lib/queryKeys.js';
+import { isTelegramMiniAppEnvironment } from '../../utils/excelExport.js';
 import { ReviewerBadge } from './ReviewerBadge.js';
 
 interface AdminOverviewViewProps {
@@ -20,6 +21,7 @@ interface AdminOverviewViewProps {
 }
 
 export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({ onNavigateTab }) => {
+  const isMiniApp = isTelegramMiniAppEnvironment();
   const initialCached = peekCached<AdminOverview>('admin_overview') ?? undefined;
   const {
     data: metrics,
@@ -270,27 +272,29 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
         </div>
       )}
 
-      {/* Operational Highlights Banner */}
-      <div className="p-6 rounded-3xl fulus-card border-[#123c2a] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <span className="text-[10px] font-black text-[#00d26a] tracking-wider uppercase">
-            Audit Trail & Fraud Prevention Active
-          </span>
-          <h3 className="text-base font-bold text-white font-display">
-            Mandatory Bank Statement Verification
-          </h3>
-          <p className="text-xs text-white/90 max-w-xl">
-            To prevent fraud from fabricated screenshots, operator reviews require explicit confirmation
-            that payment evidence matches official CBE/Telebirr statements before approval is enabled.
-          </p>
+      {/* Operational Highlights Banner (Desktop/PC only; hidden in Mini App) */}
+      {!isMiniApp && (
+        <div className="hidden lg:flex p-6 rounded-3xl fulus-card border-[#123c2a] flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <span className="text-[10px] font-black text-[#00d26a] tracking-wider uppercase">
+              Audit Trail &amp; Fraud Prevention Active
+            </span>
+            <h3 className="text-base font-bold text-white font-display">
+              Mandatory Bank Statement Verification
+            </h3>
+            <p className="text-xs text-white/90 max-w-xl">
+              To prevent fraud from fabricated screenshots, operator reviews require explicit confirmation
+              that payment evidence matches official CBE/Telebirr statements before approval is enabled.
+            </p>
+          </div>
+          <button
+            onClick={() => onNavigateTab('reviews')}
+            className="fulus-btn-primary px-5 py-3 text-xs font-bold shrink-0"
+          >
+            Review Submissions
+          </button>
         </div>
-        <button
-          onClick={() => onNavigateTab('reviews')}
-          className="fulus-btn-primary px-5 py-3 text-xs font-bold shrink-0"
-        >
-          Review Submissions
-        </button>
-      </div>
+      )}
     </div>
   );
 });

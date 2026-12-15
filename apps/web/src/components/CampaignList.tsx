@@ -247,7 +247,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
             </div>
 
             <p className="mt-1 text-[11.5px] sm:text-xs text-slate-300 font-medium leading-snug">
-              <span className="text-emerald-300 font-semibold">Online &amp; easy on-hand Ekub</span>{' '}
+              <span className="text-emerald-300 font-semibold">Online &amp; easy on-hand Online House</span>{' '}
               to change your future.
             </p>
           </div>
@@ -596,8 +596,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
               key={camp.id}
               onClick={() => handleCampaignClick(camp)}
               className={`group relative rounded-[28px] p-2.5 sm:p-3 cursor-pointer transition-all duration-200 active:scale-[0.99] select-none shadow-[0_18px_40px_rgba(0,0,0,0.55)] border ${isDraft
-                  ? 'bg-[#151520] border-amber-500/35 hover:border-amber-400/60'
-                  : 'bg-[#101824] border-[#213042] hover:border-emerald-500/45'
+                ? 'bg-[#151520] border-amber-500/35 hover:border-amber-400/60'
+                : 'bg-[#101824] border-[#213042] hover:border-emerald-500/45'
                 }`}
             >
               {/* Upper Visual Showcase Frame */}
@@ -613,8 +613,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                 ) : (
                   <div
                     className={`w-full h-full relative flex items-center justify-center ${isDraft
-                        ? 'bg-gradient-to-br from-[#231b0e] via-[#121622] to-[#1a1426]'
-                        : 'bg-gradient-to-br from-[#0c2d20] via-[#0c1a28] to-[#10261e]'
+                      ? 'bg-gradient-to-br from-[#231b0e] via-[#121622] to-[#1a1426]'
+                      : 'bg-gradient-to-br from-[#0c2d20] via-[#0c1a28] to-[#10261e]'
                       }`}
                   >
                     <div
@@ -623,8 +623,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                     />
                     <div
                       className={`relative w-16 h-16 rounded-2xl flex items-center justify-center border backdrop-blur-sm shadow-xl ${isDraft
-                          ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
-                          : 'bg-[#00d26a]/15 border-[#00d26a]/35 text-[#00d26a]'
+                        ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                        : 'bg-[#00d26a]/15 border-[#00d26a]/35 text-[#00d26a]'
                         }`}
                     >
                       <Trophy className="w-8 h-8" />
@@ -663,8 +663,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
 
                   <div
                     className={`shrink-0 px-3.5 py-1.5 rounded-full backdrop-blur-md border shadow-lg ${isDraft
-                        ? 'bg-amber-500/20 border-amber-300/35 text-amber-100'
-                        : 'bg-white/15 border-white/25 text-white'
+                      ? 'bg-amber-500/20 border-amber-300/35 text-amber-100'
+                      : 'bg-white/15 border-white/25 text-white'
                       }`}
                   >
                     <span className="text-xs sm:text-sm font-black tracking-tight font-mono">
@@ -677,8 +677,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
               {/* Lower Recessed Info Tray */}
               <div
                 className={`mt-2.5 rounded-[20px] px-3.5 py-3 border shadow-inner flex items-center justify-between gap-3 ${isDraft
-                    ? 'bg-[#101019] border-amber-500/20'
-                    : 'bg-[#0a1018]/95 border-[#1c293a]'
+                  ? 'bg-[#101019] border-amber-500/20'
+                  : 'bg-[#0a1018]/95 border-[#1c293a]'
                   }`}
               >
                 {/* Left Details + Thin Progress Line + 3-Column Metrics */}
@@ -710,8 +710,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   >
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${isDraft
-                          ? 'bg-gradient-to-r from-amber-500/60 via-amber-400 to-amber-500/60 animate-pulse'
-                          : 'bg-gradient-to-r from-[#00d26a] to-[#10b981]'
+                        ? 'bg-gradient-to-r from-amber-500/60 via-amber-400 to-amber-500/60 animate-pulse'
+                        : 'bg-gradient-to-r from-[#00d26a] to-[#10b981]'
                         }`}
                       style={{ width: isDraft ? '100%' : `${progressFillWidth}%` }}
                     />
@@ -751,8 +751,8 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   }}
                   aria-label={isDraft ? t('comingSoon') : t('pickNumberBtn')}
                   className={`shrink-0 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold tracking-tight flex items-center gap-1 transition-all duration-200 active:scale-95 border whitespace-nowrap ${isDraft
-                      ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-[1.03]'
-                      : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-[1.03]'
+                    ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-300/60 shadow-[0_6px_18px_rgba(245,158,11,0.3)] group-hover:scale-[1.03]'
+                    : 'bg-gradient-to-tr from-[#00d26a] via-[#12e87a] to-[#34ffa8] text-[#041910] border-emerald-300/50 shadow-[0_6px_20px_rgba(0,210,106,0.35)] group-hover:scale-[1.03]'
                     }`}
                 >
                   {isDraft ? (

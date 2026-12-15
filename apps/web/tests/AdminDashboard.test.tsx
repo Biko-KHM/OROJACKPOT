@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import './setup.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import React from 'react';
 import { AdminLogin } from '../src/components/admin/AdminLogin.js';
 import { AdminDashboard } from '../src/components/admin/AdminDashboard.js';
@@ -225,7 +225,38 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByText('Recent Approved Payments')).toBeInTheDocument();
       expect(screen.getByText('RES-OV-101')).toBeInTheDocument();
       expect(screen.getByText('Lami Getch')).toBeInTheDocument();
+      // Desktop PC view keeps the Audit Trail & Fraud Prevention banner (hidden lg:flex hides on <1024px)
+      const desktopAuditBanner = screen.getByText(/Audit Trail & Fraud Prevention Active/i).closest('.fulus-card');
+      expect(desktopAuditBanner).toHaveClass('hidden', 'lg:flex');
+      expect(screen.getByText('Mandatory Bank Statement Verification')).toBeInTheDocument();
     });
+
+    // When opened inside Telegram Mini App, hide the Audit Trail / Mandatory Bank Statement Verification card completely
+    const prevTelegram = (window as unknown as { Telegram?: unknown }).Telegram;
+    (window as unknown as { Telegram?: unknown }).Telegram = {
+      WebApp: { initData: 'user=%7B%22id%22%3A123%7D', platform: 'android' },
+    };
+    try {
+      cleanup();
+      render(
+        <AdminDashboard
+          admin={mockSuperadmin}
+          onLogout={vi.fn()}
+          onSwitchToMiniApp={vi.fn()}
+        />,
+      );
+      await waitFor(() => {
+        expect(screen.getByText('Total Confirmed Revenue')).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/Audit Trail & Fraud Prevention Active/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Mandatory Bank Statement Verification')).not.toBeInTheDocument();
+    } finally {
+      if (prevTelegram === undefined) {
+        delete (window as unknown as { Telegram?: unknown }).Telegram;
+      } else {
+        (window as unknown as { Telegram?: unknown }).Telegram = prevTelegram;
+      }
+    }
   });
 
   it('3. Mandatory Bank Statement Verification (Requirement FR-21): Approve button is disabled until checkbox is ticked', async () => {
@@ -1931,6 +1962,11 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     fireEvent.click(securityTab);
 
     expect(screen.getByText(/Account Password & Compromise Protection/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Credential Rotation Status/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last Password Update/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not rotated since initial account setup/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Existing tokens issued before this change/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Argon2id hashing at rest/i)).not.toBeInTheDocument();
     const submitBtn = screen.getByRole('button', { name: /Update Account Password/i });
     expect(submitBtn).toBeDisabled();
 
