@@ -174,7 +174,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           <h1 className="text-base sm:text-lg font-bold font-display tracking-tight text-white leading-tight">
             Operator & Admin Portal
           </h1>
-          <p className="text-[10.5px] text-fulus-muted mt-0.5 leading-tight">
+          <p className="text-[10.5px] text-white/90 mt-0.5 leading-tight">
             Abera Hailu House Equb Management System • Secure Access
           </p>
         </div>
@@ -183,7 +183,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         {savedAccounts.length > 0 && (
           <div className="mb-2.5">
             <div className="flex items-center justify-between mb-1 px-0.5">
-              <span className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider flex items-center gap-1">
+              <span className="text-[10px] font-bold text-white/90 uppercase tracking-wider flex items-center gap-1">
                 <UserCheck className="w-3 h-3 text-[#00d26a]" />
                 <span>Saved Accounts ({savedAccounts.length})</span>
               </span>
@@ -239,7 +239,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                           )}
                         </div>
                         {acc.name && (
-                          <p className="text-[9.5px] text-[#94a3b8] truncate leading-tight">
+                          <p className="text-[9.5px] text-white/90 truncate leading-tight">
                             {acc.name}
                           </p>
                         )}
@@ -254,7 +254,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                         type="button"
                         onClick={(e) => handleRemoveSavedAccount(e, acc.email)}
                         aria-label={`Remove ${acc.email} from saved accounts`}
-                        className="p-1 rounded-md text-[#64748b] hover:text-rose-400 hover:bg-rose-500/15 opacity-60 group-hover:opacity-100 transition-all active:scale-95"
+                        className="p-1 rounded-md text-white/90 hover:text-rose-400 hover:bg-rose-500/15 opacity-60 group-hover:opacity-100 transition-all active:scale-95"
                         title="Forget account"
                       >
                         <X className="w-3 h-3" />
@@ -289,25 +289,25 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         {/* Credentials Form */}
         <form onSubmit={handleSubmit} className="space-y-2.5">
           <div>
-            <label className="block text-[10px] font-bold text-[#94a3b8] mb-1 uppercase tracking-wider">
+            <label className="block text-[10px] font-bold text-white mb-1 uppercase tracking-wider">
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Mail className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@lottery.et"
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors"
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors"
               />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
+              <label className="block text-[10px] font-bold text-white uppercase tracking-wider">
                 Password
               </label>
               <button
@@ -334,7 +334,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               </button>
             </div>
             <div className="relative">
-              <Lock className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={passwordInputRef}
                 type={showPassword ? 'text' : 'password'}
@@ -342,7 +342,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
+                className="w-full pl-9 pr-9 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
               />
               <button
                 type="button"
@@ -351,7 +351,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   setShowPassword((prev) => !prev);
                 }}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#64748b] hover:text-[#00d26a] hover:bg-[#1a2230] transition-colors active:scale-95 focus:outline-none"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-white/90 hover:text-[#00d26a] hover:bg-[#1a2230] transition-colors active:scale-95 focus:outline-none"
                 tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -361,7 +361,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
           {/* Remember this account toggle */}
           <div>
-            <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] text-[#94a3b8] hover:text-white transition-colors group">
+            <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] text-white hover:text-white transition-colors group">
               <input
                 type="checkbox"
                 checked={rememberAccount}
@@ -401,7 +401,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             <button
               type="button"
               onClick={onBackToApp}
-              className="text-[11px] text-[#94a3b8] hover:text-[#00d26a] transition-colors py-1 px-2.5 rounded-lg hover:bg-[#131923] inline-flex items-center gap-1 font-medium active:scale-95"
+              className="text-[11px] text-white/90 hover:text-[#00d26a] transition-colors py-1 px-2.5 rounded-lg hover:bg-[#131923] inline-flex items-center gap-1 font-medium active:scale-95"
             >
               <span>←</span>
               <span>Back to Customer App</span>
@@ -410,7 +410,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         )}
 
         <div className="mt-2.5 pt-2.5 border-t border-[#1a2230] text-center">
-          <p className="text-[10px] leading-tight text-[#64748b]">
+          <p className="text-[10px] leading-tight text-white/90">
             Sessions auto-expire after 30 minutes of inactivity. All actions are logged to the immutable audit trail.
           </p>
         </div>

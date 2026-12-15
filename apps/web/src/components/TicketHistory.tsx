@@ -190,12 +190,12 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
   if (tickets.length === 0) {
     return (
       <div className="max-w-md mx-auto my-8 p-6 sm:p-8 text-center fulus-card space-y-4">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#131923] border border-[#1a2230] flex items-center justify-center text-[#94a3b8]">
-          <Ticket className="w-7 h-7 text-fulus-muted" />
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#131923] border border-[#1a2230] flex items-center justify-center text-white/90">
+          <Ticket className="w-7 h-7 text-white/90" />
         </div>
         <div>
           <h3 className="text-base font-bold text-white font-display">{t('myHistory')}</h3>
-          <p className="text-xs text-[#94a3b8] mt-1">{t('noPurchasesYet')}</p>
+          <p className="text-xs text-white/90 mt-1">{t('noPurchasesYet')}</p>
         </div>
         {onExploreCampaigns && (
           <button
@@ -372,7 +372,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
 
                 {/* Lucky Numbers Display */}
                 <div className="fulus-card-nested p-3">
-                  <span className="text-xs text-[#94a3b8] block mb-1.5 font-semibold">
+                  <span className="text-xs text-white/90 block mb-1.5 font-semibold">
                     {t('luckyNumbers')} ({res.ticketCount || numbers.length}):
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -396,13 +396,13 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
                   </div>
                   {res.totalAmountMinor && (
                     <div className="flex items-center justify-between text-xs pt-2 mt-2 border-t border-[#1a2230]">
-                      <span className="text-[#94a3b8]">
+                      <span className="text-white/90">
                         {isUnderReview ? 'Amount Submitted:' : 'Total Paid:'}
                       </span>
                       <span className={`font-mono font-bold ${isUnderReview ? 'text-purple-300' : 'text-[#00d26a]'}`}>
                         {(Number(res.totalAmountMinor) / 100).toFixed(2)} ETB
                         {(res.ticketCount || numbers.length) > 1 && res.lottery?.ticketPriceMinor && (
-                          <span className="text-[10px] text-slate-400 font-normal ml-1">
+                          <span className="text-[10px] text-white/90 font-normal ml-1">
                             ({res.ticketCount || numbers.length} × {(Number(res.lottery.ticketPriceMinor) / 100).toFixed(2)} ETB)
                           </span>
                         )}
@@ -412,17 +412,17 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
                 </div>
 
                 {/* Bottom Stub Info with 1-Tap Copy & Status Pill */}
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94a3b8]">
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-white/90">
                   <button
                     onClick={() => handleCopy(res.publicReference)}
-                    className="font-mono text-[#94a3b8] hover:text-white flex items-center gap-1 transition-colors active:scale-95 text-xs font-semibold"
+                    className="font-mono text-white/90 hover:text-white flex items-center gap-1 transition-colors active:scale-95 text-xs font-semibold"
                     title="Click to copy ref"
                   >
                     <span>Ref: {res.publicReference}</span>
                     {isCopied ? (
                       <Check className="w-3.5 h-3.5 text-[#00d26a]" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <Copy className="w-3.5 h-3.5 text-white/90" />
                     )}
                   </button>
 
@@ -455,7 +455,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
                       </div>
                     )}
 
-                    <span className="flex items-center gap-1 text-[#94a3b8] text-xs font-medium">
+                    <span className="flex items-center gap-1 text-white/90 text-xs font-medium">
                       <Calendar className="w-3.5 h-3.5" />
                       {dateStr}
                     </span>

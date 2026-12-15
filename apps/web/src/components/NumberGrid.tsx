@@ -316,19 +316,19 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
       {/* Search Input & Selection Counter */}
       <div className="px-2.5 sm:px-4 py-1.5 bg-[#0a0d14] border-b border-[#1a2230] flex items-center gap-2 shrink-0">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="number"
             inputMode="numeric"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('searchNumber')}
-            className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[#0e131b] border border-[#1a2230] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-fulus-green transition-colors font-mono"
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[#0e131b] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-fulus-green transition-colors font-mono"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-0.5"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-white/90 hover:text-white p-0.5"
             >
               <X className="w-3 h-3" />
             </button>
@@ -355,7 +355,7 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
 
       {/* Minimal Accessible Status Legend */}
       <div className="px-2.5 sm:px-4 py-1 bg-[#080b10] border-b border-[#1a2230] flex items-center justify-between text-[9px] sm:text-[9.5px] overflow-x-auto no-scrollbar gap-1.5 shrink-0">
-        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-0.5">
+        <span className="text-[9px] font-bold text-white/90 uppercase tracking-wider shrink-0 mr-0.5">
           {t('legend')}:
         </span>
         <div className="flex items-center gap-1 text-emerald-400 font-medium shrink-0">
@@ -403,12 +403,12 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
         style={{ contain: 'strict' }}
       >
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
+          <div className="flex flex-col items-center justify-center h-full text-white/90 space-y-2">
             <Loader2 className="w-6 h-6 animate-spin text-fulus-green" />
             <p className="text-xs">{t('loading')}</p>
           </div>
         ) : filteredNumbers.length === 0 ? (
-          <div className="text-center py-12 text-slate-400 text-xs">
+          <div className="text-center py-12 text-white/90 text-xs">
             No numbers match your search "{searchQuery}".
           </div>
         ) : (
@@ -446,7 +446,7 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
       {selectedNumbers.length > 0 && (
         <div className="p-3 sm:p-4 bg-[#0e131b]/95 border-t border-fulus-border backdrop-blur-2xl flex items-center justify-between gap-3 shadow-2xl shrink-0 z-30 mb-14 sm:mb-16">
           <div>
-            <div className="text-[10px] text-fulus-muted uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <div className="text-[10px] text-white/90 uppercase font-bold tracking-wider flex items-center gap-1.5">
               <span>
                 {t('totalPrice')} ({selectedNumbers.length} {selectedNumbers.length === 1 ? 'ticket' : 'tickets'} × {pricePerTicket.toFixed(2)} ETB)
               </span>
@@ -455,7 +455,7 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
               </span>
             </div>
             <span className="text-base sm:text-lg font-black text-fulus-green font-mono">
-              {totalPrice} <span className="text-xs font-semibold text-fulus-muted">ETB</span>
+              {totalPrice} <span className="text-xs font-semibold text-white/90">ETB</span>
             </span>
           </div>
 

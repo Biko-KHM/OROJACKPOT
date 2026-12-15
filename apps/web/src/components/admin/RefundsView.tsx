@@ -112,7 +112,7 @@ export const RefundsView: React.FC = () => {
               <span>Cancellation Refunds Queue</span>
             </h2>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-white/90 mt-1">
             Confirmed ticket buyers whose Online House was cancelled. Mark records as PAID after manual CBE / Telebirr transfers.
           </p>
         </div>
@@ -136,43 +136,43 @@ export const RefundsView: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center justify-between text-xs text-white/90">
             <span>Pending Payouts</span>
             <Clock className="w-4 h-4 text-amber-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-black text-amber-400">{pendingCount}</span>
-            <span className="text-xs font-mono text-slate-400">
+            <span className="text-xs font-mono text-white/90">
               ({(Number(pendingTotalMinor) / 100).toFixed(2)} ETB)
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">Awaiting manual bank / Telebirr transfer</p>
+          <p className="text-[11px] text-white/90 mt-1">Awaiting manual bank / Telebirr transfer</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center justify-between text-xs text-white/90">
             <span>Completed Refunds</span>
             <CheckCircle className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-black text-emerald-400">{paidCount}</span>
-            <span className="text-xs font-mono text-slate-400">
+            <span className="text-xs font-mono text-white/90">
               ({(Number(paidTotalMinor) / 100).toFixed(2)} ETB)
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">Confirmed refunded outside system</p>
+          <p className="text-[11px] text-white/90 mt-1">Confirmed refunded outside system</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center justify-between text-xs text-white/90">
             <span>Total Claims</span>
             <CreditCard className="w-4 h-4 text-teal-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-black text-white">{total}</span>
-            <span className="text-xs text-slate-400">cancelled reservations</span>
+            <span className="text-xs text-white/90">cancelled reservations</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">All-time cancellation claims</p>
+          <p className="text-[11px] text-white/90 mt-1">All-time cancellation claims</p>
         </div>
       </div>
 
@@ -186,7 +186,7 @@ export const RefundsView: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                 statusFilter === status
                   ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-white/90 hover:text-white'
               }`}
             >
               {status}
@@ -195,13 +195,13 @@ export const RefundsView: React.FC = () => {
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search ref, campaign, TG ID..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
           />
         </div>
       </div>
@@ -215,16 +215,16 @@ export const RefundsView: React.FC = () => {
             subtitle="Tracking cancellation settlements and payment accounts"
           />
         ) : filteredRefunds.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500">
-            <RotateCcw className="w-8 h-8 mx-auto mb-2 text-slate-700" />
-            <p className="font-bold text-slate-400">No refunds found</p>
+          <div className="p-12 text-center text-xs text-white/90">
+            <RotateCcw className="w-8 h-8 mx-auto mb-2 text-white/90" />
+            <p className="font-bold text-white/90">No refunds found</p>
             <p className="text-[11px] mt-0.5">Cancelled Online House ticket holders will appear here automatically.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/50 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                <tr className="border-b border-slate-800 bg-slate-950/50 text-[11px] font-bold text-white/90 uppercase tracking-wider">
                   <th className="py-3.5 px-4">Reservation Ref</th>
                   <th className="py-3.5 px-4">Campaign</th>
                   <th className="py-3.5 px-4">Customer</th>
@@ -245,10 +245,10 @@ export const RefundsView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-slate-500" />
+                        <User className="w-3.5 h-3.5 text-white/90" />
                         <span className="font-mono text-slate-200">{r.customer.telegramUserId}</span>
                         {r.customer.username && (
-                          <span className="text-slate-400 text-[11px]">(@{r.customer.username})</span>
+                          <span className="text-white/90 text-[11px]">(@{r.customer.username})</span>
                         )}
                       </div>
                     </td>
@@ -269,7 +269,7 @@ export const RefundsView: React.FC = () => {
                     <td className="py-3.5 px-4 max-w-xs">
                       {r.note && <div className="text-slate-300 text-[11px] truncate">{r.note}</div>}
                       {r.handler && (
-                        <div className="text-slate-500 text-[10px]">Handled by {r.handler.email}</div>
+                        <div className="text-white/90 text-[10px]">Handled by {r.handler.email}</div>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -282,7 +282,7 @@ export const RefundsView: React.FC = () => {
                           Mark Paid
                         </button>
                       ) : (
-                        <span className="text-[11px] text-slate-500 font-mono">Completed</span>
+                        <span className="text-[11px] text-white/90 font-mono">Completed</span>
                       )}
                     </td>
                   </tr>
@@ -305,7 +305,7 @@ export const RefundsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedRefund(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -313,21 +313,21 @@ export const RefundsView: React.FC = () => {
 
             <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">Reservation:</span>
+                <span className="text-white/90">Reservation:</span>
                 <span className="font-mono font-bold text-white">{selectedRefund.reservationReference}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Campaign:</span>
+                <span className="text-white/90">Campaign:</span>
                 <span className="text-slate-200 font-medium truncate max-w-[200px]">
                   {selectedRefund.lotteryTitle}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Customer TG ID:</span>
+                <span className="text-white/90">Customer TG ID:</span>
                 <span className="font-mono text-slate-200">{selectedRefund.customer.telegramUserId}</span>
               </div>
               <div className="flex justify-between items-baseline pt-1 border-t border-slate-800">
-                <span className="text-slate-400 font-bold">Refund Amount:</span>
+                <span className="text-white/90 font-bold">Refund Amount:</span>
                 <span className="font-mono text-base font-black text-emerald-400">
                   {(Number(selectedRefund.amountMinor) / 100).toFixed(2)} ETB
                 </span>
@@ -336,7 +336,7 @@ export const RefundsView: React.FC = () => {
 
             <form onSubmit={handleConfirmMarkPaid} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                <label className="block text-xs font-bold text-white mb-1.5">
                   Transfer Reference / Note (Optional)
                 </label>
                 <textarea
@@ -344,7 +344,7 @@ export const RefundsView: React.FC = () => {
                   onChange={(e) => setPaymentNote(e.target.value)}
                   placeholder="e.g. Telebirr reference #123456789 or CBE account transfer"
                   rows={2}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 resize-none"
                 />
               </div>
 

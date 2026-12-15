@@ -79,7 +79,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
 
   if (!reservation) {
     return (
-      <div className="max-w-md mx-auto p-6 text-center text-[#94a3b8] space-y-4 pb-safe-dock select-none">
+      <div className="max-w-md mx-auto p-6 text-center text-white/90 space-y-4 pb-safe-dock select-none">
         <p className="text-sm">Reservation details not found.</p>
         <button
           onClick={() => {
@@ -118,35 +118,35 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
 
           <div className="fulus-card-nested p-4 text-left space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Campaign:</span>
+              <span className="text-white/90">Campaign:</span>
               <span className="font-bold text-white truncate max-w-[200px]">
                 {lottery?.title || 'Online House'}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Ref Code:</span>
+              <span className="text-white/90">Ref Code:</span>
               <button
                 onClick={() => handleCopyRef(publicReference)}
                 className="font-mono font-bold text-[#00d26a] flex items-center gap-1 active:scale-95"
                 title="Copy reference"
               >
                 <span>{publicReference}</span>
-                {hasCopiedRef ? <Check className="w-3 h-3 text-[#00d26a]" /> : <Copy className="w-3 h-3 text-slate-400" />}
+                {hasCopiedRef ? <Check className="w-3 h-3 text-[#00d26a]" /> : <Copy className="w-3 h-3 text-white/90" />}
               </button>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Total Amount:</span>
+              <span className="text-white/90">Total Amount:</span>
               <span className="font-mono font-bold text-[#00d26a]">
                 {(Number(reservation.totalAmountMinor) / 100).toFixed(2)} ETB
                 {ticketCount > 1 && (
-                  <span className="text-[10px] text-slate-400 font-normal ml-1">
+                  <span className="text-[10px] text-white/90 font-normal ml-1">
                     ({ticketCount} × {(Number(lottery?.ticketPriceMinor || Number(reservation.unitPriceMinor) || 0) / 100).toFixed(2)} ETB)
                   </span>
                 )}
               </span>
             </div>
             <div className="pt-2 border-t border-[#1a2230]">
-              <span className="text-xs text-[#94a3b8] block mb-1.5 font-medium">
+              <span className="text-xs text-white/90 block mb-1.5 font-medium">
                 Confirmed Lucky Numbers ({ticketCount}):
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -162,7 +162,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-1.5 text-xs text-[#94a3b8]">
+          <div className="flex items-center justify-center gap-1.5 text-xs text-white/90">
             <Trophy className="w-4 h-4 text-[#f59e0b]" />
             <span>Prize: <b className="text-white">{lottery?.prizeDescription}</b></span>
           </div>
@@ -196,19 +196,19 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
 
           <div className="fulus-card-nested p-4 text-left space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Reference:</span>
+              <span className="text-white/90">Reference:</span>
               <span className="font-mono font-bold text-[#f59e0b]">{publicReference}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Tickets Held:</span>
+              <span className="text-white/90">Tickets Held:</span>
               <span className="font-mono font-bold text-[#00d26a]">[ {numbers.join(', ')} ]</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#94a3b8]">Total Amount:</span>
+              <span className="text-white/90">Total Amount:</span>
               <span className="font-mono font-bold text-white">
                 {(Number(reservation.totalAmountMinor) / 100).toFixed(2)} ETB
                 {ticketCount > 1 && (
-                  <span className="text-[10px] text-slate-400 font-normal ml-1">
+                  <span className="text-[10px] text-white/90 font-normal ml-1">
                     ({ticketCount} × {(Number(lottery?.ticketPriceMinor || Number(reservation.unitPriceMinor) || 0) / 100).toFixed(2)} ETB)
                   </span>
                 )}
@@ -257,7 +257,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             </div>
           )}
 
-          <p className="text-xs text-[#94a3b8]">
+          <p className="text-xs text-white/90">
             Your held numbers have been released back to the campaign inventory.
           </p>
 
@@ -276,7 +276,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
       {/* 4. EXPIRED / CANCELLED */}
       {(status === 'EXPIRED' || status === 'CANCELLED') && (
         <div className="fulus-card p-5 sm:p-6 text-center space-y-4 shadow-2xl">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#131923] border border-[#1a2230] text-[#94a3b8] flex items-center justify-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#131923] border border-[#1a2230] text-white/90 flex items-center justify-center">
             <AlertTriangle className="w-9 h-9" />
           </div>
 
@@ -284,7 +284,7 @@ export const ReservationStatusScreen: React.FC<ReservationStatusScreenProps> = (
             <h2 className="text-base sm:text-lg font-bold text-white font-display">
               {status === 'EXPIRED' ? t('statusExpired') : t('statusCancelled')}
             </h2>
-            <p className="text-xs text-[#94a3b8] mt-1">
+            <p className="text-xs text-white/90 mt-1">
               {status === 'EXPIRED'
                 ? 'The 10-minute hold window expired before payment verification.'
                 : 'This reservation was cancelled.'}

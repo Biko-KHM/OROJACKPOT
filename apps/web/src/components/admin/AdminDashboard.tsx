@@ -140,7 +140,7 @@ class AdminErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBounda
           </div>
           <div>
             <h3 className="text-base font-extrabold text-white">View Load Interrupted</h3>
-            <p className="text-xs text-[#94a3b8] mt-1 max-w-md mx-auto">
+            <p className="text-xs text-white/90 mt-1 max-w-md mx-auto">
               An unexpected condition occurred while loading {this.props.fallbackViewName || 'this page'}. The rest of the dashboard remains operational.
             </p>
             {this.state.error?.message && (
@@ -367,7 +367,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {filteredNavItems.length === 0 ? (
                 !isSidebarCollapsed && (
-                  <div className="py-4 px-2 text-center text-xs text-[#64748b]">
+                  <div className="py-4 px-2 text-center text-xs text-white/90">
                     No matching views
                   </div>
                 )
@@ -388,12 +388,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all group active:scale-95 ${
                           isActive
                             ? 'bg-[#00d26a] text-white shadow-md shadow-[#00d26a]/20'
-                            : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'
+                            : 'text-white/90 hover:text-white hover:bg-[#131923]'
                         }`}
                       >
                         <Icon
                           className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                            isActive ? 'text-white' : 'text-[#94a3b8] group-hover:text-white'
+                            isActive ? 'text-white' : 'text-white/90 group-hover:text-white'
                           }`}
                         />
                         {badge && id === 'reviews' && (
@@ -422,14 +422,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       aria-current={isActive ? 'page' : undefined}
                       className={`w-full flex items-center justify-between px-3 py-1.5 xl:py-2 rounded-xl font-semibold text-xs transition-all text-left group ${isActive
                         ? 'bg-[#00d26a] text-white font-bold shadow-md shadow-[#00d26a]/20'
-                        : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'
+                        : 'text-white/90 hover:text-white hover:bg-[#131923]'
                         }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Icon
                           className={`w-4 h-4 shrink-0 transition-colors ${isActive
                             ? 'text-white'
-                            : 'text-[#64748b] group-hover:text-[#00d26a]'
+                            : 'text-white/90 group-hover:text-[#00d26a]'
                             }`}
                         />
                         <span className="tracking-wide text-[11.5px] xl:text-xs truncate">{label}</span>
@@ -480,14 +480,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="button"
                 onClick={onSwitchToMiniApp}
                 aria-label="Customer View"
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white text-[11px] font-medium transition-all border border-[#1a2230]"
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-white text-[11px] font-medium transition-all border border-[#1a2230]"
                 title="Open Customer Mini App View"
               >
                 <span className="flex items-center gap-2">
                   <Smartphone className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
                   <span>Customer View</span>
                 </span>
-                <ExternalLink className="w-3 h-3 text-[#64748b] shrink-0" />
+                <ExternalLink className="w-3 h-3 text-white/90 shrink-0" />
               </button>
             )}
 
@@ -498,7 +498,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() => void handleLogout()}
                 aria-label="Logout"
                 title="Log Out"
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 transition-all active:scale-95"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-white/90 hover:text-rose-400 hover:bg-rose-500/10 transition-all active:scale-95"
               >
                 <LogOut className="w-4 h-4 shrink-0 transform -rotate-180" />
               </button>
@@ -507,10 +507,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="button"
                 onClick={() => void handleLogout()}
                 aria-label="Logout"
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[#94a3b8] hover:text-rose-400 hover:bg-rose-500/10 rounded-xl text-[11px] font-semibold transition-all group"
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-white/90 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl text-[11px] font-semibold transition-all group"
                 title="Log Out"
               >
-                <LogOut className="w-3.5 h-3.5 text-[#64748b] group-hover:text-rose-400 transition-colors transform -rotate-180 shrink-0" />
+                <LogOut className="w-3.5 h-3.5 text-white/90 group-hover:text-rose-400 transition-colors transform -rotate-180 shrink-0" />
                 <span>Logout</span>
               </button>
             )}
@@ -545,10 +545,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <currentItem.icon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[10px] text-[#64748b] font-medium leading-none">
+                <div className="flex items-center gap-1.5 text-[10px] text-white/90 font-medium leading-none">
                   <span>Portal</span>
                   <span>/</span>
-                  <span className="text-[#94a3b8] truncate">{admin.role === 'SUPERADMIN' ? 'Superadmin' : 'Coordinator'}</span>
+                  <span className="text-white/90 truncate">{admin.role === 'SUPERADMIN' ? 'Superadmin' : 'Coordinator'}</span>
                 </div>
                 <h2 className="text-sm sm:text-base font-bold font-display text-white tracking-tight leading-none mt-1 truncate">
                   {currentItem.label}
@@ -561,13 +561,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Search Input on Desktop */}
             <div className="relative hidden md:block w-60 xl:w-80">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/90" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search..."
-                className="w-full bg-[#131923] border border-[#1a2230] rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all shadow-inner"
+                className="w-full bg-[#131923] border border-[#1a2230] rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all shadow-inner"
               />
             </div>
 
@@ -688,7 +688,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div
                       className={`relative w-8 h-8 flex items-center justify-center transition-colors duration-200 ${isActive
                         ? 'text-[#00d26a]'
-                        : 'text-[#64748b] group-hover:text-[#94a3b8]'
+                        : 'text-white/90 group-hover:text-white'
                         }`}
                     >
                       <Icon className="w-5 h-5" />
@@ -708,7 +708,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     {/* Label below icon */}
                     <span
-                      className={`text-[9.5px] tracking-tight truncate max-w-full leading-tight mt-0.5 transition-colors ${isActive ? 'font-bold text-[#00d26a]' : 'font-medium text-[#64748b]'
+                      className={`text-[9.5px] tracking-tight truncate max-w-full leading-tight mt-0.5 transition-colors ${isActive ? 'font-bold text-[#00d26a]' : 'font-medium text-white/90'
                         }`}
                     >
                       {shortLabel || label}

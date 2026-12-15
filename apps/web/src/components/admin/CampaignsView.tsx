@@ -917,7 +917,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
       case 'ARCHIVED':
         return <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/30">DELETED</span>;
       default:
-        return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400">{status}</span>;
+        return <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-white/90">{status}</span>;
     }
   };
 
@@ -975,13 +975,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
         </div>
 
         <div className="relative sm:w-64">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search campaigns..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
           />
         </div>
       </div>
@@ -994,7 +994,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
           subtitle="Fetching active and historical Online House campaigns"
         />
       ) : filteredCampaigns.length === 0 ? (
-        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800/80 text-slate-400 text-xs">
+        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800/80 text-white/90 text-xs">
           No campaigns found matching filter.
         </div>
       ) : (
@@ -1078,7 +1078,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           </div>
                         )}
                       {camp.description && (
-                        <p className="text-[11px] text-slate-400 mt-0.5 max-w-2xl line-clamp-2">{camp.description}</p>
+                        <p className="text-[11px] text-white/90 mt-0.5 max-w-2xl line-clamp-2">{camp.description}</p>
                       )}
                     </div>
                   </div>
@@ -1087,7 +1087,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     <div className="text-xs sm:text-sm font-black text-white font-mono whitespace-nowrap">
                       {ticketPriceFormatted} ETB
                     </div>
-                    <div className="text-[10px] text-slate-400 leading-tight">per ticket</div>
+                    <div className="text-[10px] text-white/90 leading-tight">per ticket</div>
                   </div>
                 </div>
 
@@ -1095,7 +1095,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="bg-[#030508] border border-black ring-1 ring-slate-800/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
+                      <span className="text-[10px] text-white/90 font-medium flex items-center gap-1">
                         <Ticket className="w-3 h-3 text-[#00d26a] shrink-0" />
                         <span>Ticket Range</span>
                       </span>
@@ -1103,14 +1103,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         #{camp.numberStart} – #{camp.numberEnd}
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-mono shrink-0 hidden sm:inline">
+                    <span className="text-[10px] text-white/90 font-mono shrink-0 hidden sm:inline">
                       {totalNumbers.toLocaleString()} total
                     </span>
                   </div>
 
                   <div className="bg-[#030508] border border-black ring-1 ring-slate-800/90 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
+                      <span className="text-[10px] text-white/90 font-medium flex items-center gap-1">
                         <Clock className="w-3 h-3 text-amber-400 shrink-0" />
                         <span>Hold Timeout</span>
                       </span>
@@ -1118,7 +1118,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         {camp.holdMinutes} min
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 shrink-0 hidden sm:inline">
+                    <span className="text-[10px] text-white/90 shrink-0 hidden sm:inline">
                       auto-release
                     </span>
                   </div>
@@ -1335,7 +1335,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1349,7 +1349,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
               )}
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                <label className="block text-[11px] font-bold text-white mb-0.5">
                   Campaign Title *
                 </label>
                 <input
@@ -1359,13 +1359,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setNewTitle(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="e.g. Ethiopian Meskel Grand Draw 2026"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                  <label className="block text-[11px] font-bold text-white mb-0.5">
                     Slug / URL Path
                   </label>
                   <input
@@ -1374,11 +1374,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     onChange={(e) => setNewSlug(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="e.g. meskel-draw-2026"
-                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                  <label className="block text-[11px] font-bold text-white mb-0.5">
                     Set Price of Each Ticket (ETB) *
                   </label>
                   <input
@@ -1390,14 +1390,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     onChange={(e) => setNewPriceEtb(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="100.00"
-                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors font-mono"
+                    className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors font-mono"
                   />
-                  <span className="text-[10px] text-slate-500">Wired to card badge (e.g. +{parseFloat(newPriceEtb || '0').toFixed(2)} ETB)</span>
+                  <span className="text-[10px] text-white/90">Wired to card badge (e.g. +{parseFloat(newPriceEtb || '0').toFixed(2)} ETB)</span>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                <label className="block text-[11px] font-bold text-white mb-0.5">
                   Prize of the Chance (Grand Prize) *
                 </label>
                 <input
@@ -1407,14 +1407,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setNewPrize(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="e.g. Abbaan carraa 1000 nyaata or 1,000,000 ETB + Car"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                 />
-                <span className="text-[10px] text-slate-500">Prominently shown as main prize title on the campaign card</span>
+                <span className="text-[10px] text-white/90">Prominently shown as main prize title on the campaign card</span>
               </div>
 
               {/* Live Preview of Campaign Card (Matching Customer View) */}
               <div className="p-2.5 rounded-xl bg-slate-950 border border-emerald-900/50 space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase font-bold tracking-wider">
+                <div className="flex items-center justify-between text-[10px] text-white/90 uppercase font-bold tracking-wider">
                   <span>Customer Card Preview</span>
                   <span className="text-emerald-400 font-mono text-[9px] bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800">Live Preview</span>
                 </div>
@@ -1431,7 +1431,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                       <h4 className="text-xs font-extrabold text-white truncate">
                         {newPrize || 'Prize of the Chance'}
                       </h4>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-white/90 truncate mt-0.5">
                         {newTitle || 'Campaign Title'}
                       </p>
                     </div>
@@ -1447,10 +1447,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               {/* Campaign / Prize Image Upload & Live Preview in Trophy Footprint */}
               <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[11px] font-bold text-slate-300">
-                    Campaign Prize Image <span className="text-slate-500 font-normal">(Optional)</span>
+                  <label className="block text-[11px] font-bold text-white">
+                    Campaign Prize Image <span className="text-white/90 font-normal">(Optional)</span>
                   </label>
-                  <span className="text-[10px] text-slate-500">Rendered in trophy icon place</span>
+                  <span className="text-[10px] text-white/90">Rendered in trophy icon place</span>
                 </div>
 
                 <div className="flex items-center gap-2.5">
@@ -1486,7 +1486,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   <div className="flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <label
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingImage ? 'pointer-events-none opacity-60' : ''
                         }`}
                       >
@@ -1502,7 +1502,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         />
                       </label>
                       <label
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingImage ? 'pointer-events-none opacity-60' : ''
                         }`}
                         title="Browse Downloads / Files picker on mobile devices"
@@ -1537,11 +1537,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                       }}
                       onFocus={handleInputFocus}
                       placeholder="Or paste image URL (https://...)"
-                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white placeholder-white focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-500">
+                <p className="text-[10px] text-white/90">
                   {newImageUrl || localPreviewUrl
                     ? '✓ Custom image will appear on the campaign card in place of trophy.'
                     : 'ℹ If unassigned, the green trophy icon shown above will be used.'}
@@ -1551,7 +1551,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               {/* Numbers Grid: Start #, End #, Hold (min) */}
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5 text-center sm:text-left">Start #</label>
+                  <label className="block text-[10px] font-bold text-white mb-0.5 text-center sm:text-left">Start #</label>
                   <input
                     type="number"
                     min="0"
@@ -1563,7 +1563,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5 text-center sm:text-left">End #</label>
+                  <label className="block text-[10px] font-bold text-white mb-0.5 text-center sm:text-left">End #</label>
                   <input
                     type="number"
                     min="0"
@@ -1575,7 +1575,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 mb-0.5 text-center sm:text-left">Hold (min)</label>
+                  <label className="block text-[10px] font-bold text-white mb-0.5 text-center sm:text-left">Hold (min)</label>
                   <input
                     type="number"
                     min="1"
@@ -1594,8 +1594,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <label className="text-[11px] font-bold text-slate-200">
-                      Payment Accounts <span className="text-slate-500 font-normal">({paymentAccounts.length}/4)</span>
+                    <label className="text-[11px] font-bold text-white">
+                      Payment Accounts <span className="text-white/90 font-normal">({paymentAccounts.length}/4)</span>
                     </label>
                   </div>
                   {paymentAccounts.length < 4 ? (
@@ -1608,12 +1608,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                       <span>Add Another ({paymentAccounts.length}/4)</span>
                     </button>
                   ) : (
-                    <span className="text-[10px] text-slate-500 font-medium">(Max 4 accounts)</span>
+                    <span className="text-[10px] text-white/90 font-medium">(Max 4 accounts)</span>
                   )}
                 </div>
 
                 {/* Column Headers for sm screens */}
-                <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-1 text-[10px] font-bold text-slate-400">
+                <div className="hidden sm:grid sm:grid-cols-12 gap-2 px-1 text-[10px] font-bold text-white/90">
                   <span className="sm:col-span-4">Bank / Institution Name *</span>
                   <span className="sm:col-span-4">Account / Phone Number *</span>
                   <span className={paymentAccounts.length > 1 ? "sm:col-span-3" : "sm:col-span-4"}>Name Associated</span>
@@ -1636,7 +1636,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           onChange={(e) => handleUpdateAccount(acc.id, 'title', e.target.value)}
                           onFocus={handleInputFocus}
                           placeholder="Institution (e.g. CBE, Telebirr)"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                         />
                       </div>
 
@@ -1649,7 +1649,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           onChange={(e) => handleUpdateAccount(acc.id, 'accountNumber', e.target.value)}
                           onFocus={handleInputFocus}
                           placeholder="Account / Phone #"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono font-semibold text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                         />
                       </div>
 
@@ -1661,7 +1661,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           onChange={(e) => handleUpdateAccount(acc.id, 'accountName', e.target.value)}
                           onFocus={handleInputFocus}
                           placeholder="Name Associated (Beneficiary)"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                         />
                       </div>
 
@@ -1671,7 +1671,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           <button
                             type="button"
                             onClick={() => handleRemoveAccount(acc.id)}
-                            className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            className="p-1 rounded-lg text-white/90 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                             title="Remove account"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1689,7 +1689,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     onChange={(e) => setPaymentNote(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="Payment note / deposit instructions (optional)"
-                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900/60 border border-slate-800/80 text-[10px] text-slate-300 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    className="w-full px-2.5 py-1 rounded-lg bg-slate-900/60 border border-slate-800/80 text-[10px] text-slate-300 placeholder-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -1702,17 +1702,17 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   className={`p-2.5 rounded-lg border text-left transition-all ${
                     !publishImmediately
                       ? 'bg-amber-500/15 border-amber-500/50 text-white shadow-sm shadow-amber-500/10'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                      : 'bg-slate-900/60 border-slate-800 text-white/90 hover:text-white'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Clock className={`w-3.5 h-3.5 ${!publishImmediately ? 'text-amber-400' : 'text-slate-400'}`} />
+                    <Clock className={`w-3.5 h-3.5 ${!publishImmediately ? 'text-amber-400' : 'text-white/90'}`} />
                     <span className="text-xs font-bold">Save as Draft</span>
                     <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-black uppercase">
                       Coming Soon
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 leading-tight">
+                  <p className="text-[10px] text-white/90 leading-tight">
                     Saves campaign. Shown as &quot;Coming Soon&quot; on Mini App without opening ticket reservations.
                   </p>
                 </button>
@@ -1723,17 +1723,17 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   className={`p-2.5 rounded-lg border text-left transition-all ${
                     publishImmediately
                       ? 'bg-emerald-500/15 border-emerald-500/50 text-white shadow-sm shadow-emerald-500/10'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                      : 'bg-slate-900/60 border-slate-800 text-white/90 hover:text-white'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Play className={`w-3.5 h-3.5 ${publishImmediately ? 'text-emerald-400' : 'text-slate-400'}`} />
+                    <Play className={`w-3.5 h-3.5 ${publishImmediately ? 'text-emerald-400' : 'text-white/90'}`} />
                     <span className="text-xs font-bold">Publish Live Now</span>
                     <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-black uppercase">
                       Live Sales
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 leading-tight">
+                  <p className="text-[10px] text-white/90 leading-tight">
                     Generates inventory ({parseInt(newEnd, 10) - parseInt(newStart, 10) + 1 || 0} tickets) and immediately makes Online House live.
                   </p>
                 </button>
@@ -1789,12 +1789,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               <div className="flex items-center gap-2 text-white font-extrabold text-sm">
                 <Edit3 className="w-4 h-4 text-amber-400" />
                 <span>Edit Prize & Campaign Details</span>
-                <span className="text-[10px] text-slate-400 font-mono">/{editingLottery.slug}</span>
+                <span className="text-[10px] text-white/90 font-mono">/{editingLottery.slug}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingLottery(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1808,7 +1808,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
               )}
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                <label className="block text-[11px] font-bold text-white mb-0.5">
                   Campaign Title *
                 </label>
                 <input
@@ -1818,12 +1818,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setEditTitle(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="e.g. Ethiopian Meskel Grand Draw 2026"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                <label className="block text-[11px] font-bold text-white mb-0.5">
                   Prize of the Chance (Grand Prize) *
                 </label>
                 <input
@@ -1833,13 +1833,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setEditPrize(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="e.g. Abbaan carraa 1000 nyaata or 1,000,000 ETB + Car"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                 />
-                <span className="text-[10px] text-slate-500">Prominently shown as main prize title on the campaign card</span>
+                <span className="text-[10px] text-white/90">Prominently shown as main prize title on the campaign card</span>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
+                <label className="block text-[11px] font-bold text-white mb-0.5">
                   Set Price of Each Ticket (ETB) *
                 </label>
                 <input
@@ -1851,14 +1851,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setEditPriceEtb(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="100.00"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors font-mono"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors font-mono"
                 />
-                <span className="text-[10px] text-slate-500">Wired to card badge (e.g. +{parseFloat(editPriceEtb || '0').toFixed(2)} ETB)</span>
+                <span className="text-[10px] text-white/90">Wired to card badge (e.g. +{parseFloat(editPriceEtb || '0').toFixed(2)} ETB)</span>
               </div>
 
               {/* Live Preview of Campaign Card (Matching Customer View) */}
               <div className="p-2.5 rounded-xl bg-slate-950 border border-emerald-900/50 space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase font-bold tracking-wider">
+                <div className="flex items-center justify-between text-[10px] text-white/90 uppercase font-bold tracking-wider">
                   <span>Customer Card Preview</span>
                   <span className="text-emerald-400 font-mono text-[9px] bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800">Live Preview</span>
                 </div>
@@ -1875,7 +1875,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                       <h4 className="text-xs font-extrabold text-white truncate">
                         {editPrize || 'Prize of the Chance'}
                       </h4>
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-white/90 truncate mt-0.5">
                         {editTitle || 'Campaign Title'}
                       </p>
                     </div>
@@ -1891,10 +1891,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               {/* Campaign / Prize Image Upload */}
               <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[11px] font-bold text-slate-300">
-                    Campaign Prize Image <span className="text-slate-500 font-normal">(Optional)</span>
+                  <label className="block text-[11px] font-bold text-white">
+                    Campaign Prize Image <span className="text-white/90 font-normal">(Optional)</span>
                   </label>
-                  <span className="text-[10px] text-slate-500">Rendered in trophy icon place</span>
+                  <span className="text-[10px] text-white/90">Rendered in trophy icon place</span>
                 </div>
 
                 <div className="flex items-center gap-2.5">
@@ -1928,7 +1928,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   <div className="flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <label
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingEditImage ? 'pointer-events-none opacity-60' : ''
                         }`}
                       >
@@ -1943,7 +1943,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         />
                       </label>
                       <label
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/80 text-[11px] font-semibold cursor-pointer transition-colors active:scale-95 ${
                           isUploadingEditImage ? 'pointer-events-none opacity-60' : ''
                         }`}
                         title="Browse Downloads / Files picker on mobile devices"
@@ -1978,7 +1978,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                       }}
                       onFocus={handleInputFocus}
                       placeholder="Or paste image URL (https://...)"
-                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                      className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-white placeholder-white focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                 </div>
@@ -1986,8 +1986,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
 
               {/* Description */}
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-0.5">
-                  Detailed Description <span className="text-slate-500 font-normal">(Optional)</span>
+                <label className="block text-[11px] font-bold text-white mb-0.5">
+                  Detailed Description <span className="text-white/90 font-normal">(Optional)</span>
                 </label>
                 <textarea
                   rows={2}
@@ -1995,13 +1995,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   onChange={(e) => setEditDesc(e.target.value)}
                   onFocus={handleInputFocus}
                   placeholder="Official Online House rules, terms, drawing details..."
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
 
               {/* Hold Minutes */}
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-0.5">Hold Time (minutes)</label>
+                <label className="block text-[10px] font-bold text-white mb-0.5">Hold Time (minutes)</label>
                 <input
                   type="number"
                   min="1"
@@ -2053,14 +2053,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white">Manual Draw & Finish</h3>
-                  <p className="text-[11px] text-slate-400 truncate max-w-[280px]">{manualDrawLottery.title}</p>
+                  <p className="text-[11px] text-white/90 truncate max-w-[280px]">{manualDrawLottery.title}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => !isSubmittingDraw && setManualDrawLottery(null)}
                 disabled={isSubmittingDraw}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2092,7 +2092,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Winning Ticket Number *
                   </label>
                   <input
@@ -2105,14 +2105,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     placeholder={`e.g. ${Math.floor((manualDrawLottery.numberStart + manualDrawLottery.numberEnd) / 2)}`}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm font-mono text-white placeholder-white/85 focus:outline-none focus:border-amber-500 transition-colors"
                   />
-                  <p className="text-[10px] text-slate-500 mt-1">
+                  <p className="text-[10px] text-white/90 mt-1">
                     Enter the ticket number drawn during your offline physical Online House event.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
-                    Winner Name <span className="text-slate-500 font-normal">(Displayed on completed card)</span>
+                  <label className="block text-xs font-bold text-white mb-1">
+                    Winner Name <span className="text-white/90 font-normal">(Displayed on completed card)</span>
                   </label>
                   <input
                     type="text"
@@ -2124,8 +2124,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
-                    Prize Label <span className="text-slate-500 font-normal">(Optional)</span>
+                  <label className="block text-xs font-bold text-white mb-1">
+                    Prize Label <span className="text-white/90 font-normal">(Optional)</span>
                   </label>
                   <input
                     type="text"
@@ -2140,7 +2140,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-200">
-                      Additional Winners <span className="text-slate-500 font-normal">(Optional)</span>
+                      Additional Winners <span className="text-white/90 font-normal">(Optional)</span>
                     </span>
                     <button
                       type="button"
@@ -2210,8 +2210,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
-                    Draw Video Recording <span className="text-slate-500 font-normal">(Optional, max 50MB)</span>
+                  <label className="block text-xs font-bold text-white mb-1">
+                    Draw Video Recording <span className="text-white/90 font-normal">(Optional, max 50MB)</span>
                   </label>
                   <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
                     <input
@@ -2226,7 +2226,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     />
                     <label
                       htmlFor="manual-draw-video-input"
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold cursor-pointer transition-colors"
                     >
                       <Upload className="w-3.5 h-3.5 text-amber-400" />
                       <span>{drawVideoFile ? 'Change Video File' : 'Select Draw Video'}</span>
@@ -2237,7 +2237,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         <div className="flex items-center gap-2 min-w-0">
                           <Video className="w-4 h-4 text-emerald-400 shrink-0" />
                           <span className="truncate">{drawVideoFile.name}</span>
-                          <span className="text-[10px] text-slate-500 shrink-0">
+                          <span className="text-[10px] text-white/90 shrink-0">
                             ({(drawVideoFile.size / (1024 * 1024)).toFixed(1)} MB)
                           </span>
                         </div>
@@ -2297,14 +2297,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white">Manage Draw Winners</h3>
-                  <p className="text-[11px] text-slate-400 truncate max-w-[280px]">{editWinnersLottery.title}</p>
+                  <p className="text-[11px] text-white/90 truncate max-w-[280px]">{editWinnersLottery.title}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => !isSavingWinners && setEditWinnersLottery(null)}
                 disabled={isSavingWinners}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2320,7 +2320,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Winning Ticket Number *
                   </label>
                   <input
@@ -2335,7 +2335,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Winner Name
                   </label>
                   <input
@@ -2343,12 +2343,12 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     value={editWinnerName}
                     onChange={(e) => setEditWinnerName(e.target.value)}
                     placeholder="e.g. Abebe Kebede"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Prize Label
                   </label>
                   <input
@@ -2356,7 +2356,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     value={editWinnerPrize}
                     onChange={(e) => setEditWinnerPrize(e.target.value)}
                     placeholder="e.g. Grand Prize"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -2476,14 +2476,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                   <h3 className="text-sm font-black text-white">
                     {uploadVideoLottery.drawVideoUrl ? 'Replace Draw Video' : 'Upload Draw Video'}
                   </h3>
-                  <p className="text-[11px] text-slate-400 truncate max-w-[280px]">{uploadVideoLottery.title}</p>
+                  <p className="text-[11px] text-white/90 truncate max-w-[280px]">{uploadVideoLottery.title}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => !isUploadingVideoStandalone && setUploadVideoLottery(null)}
                 disabled={isUploadingVideoStandalone}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2506,7 +2506,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">Current Video Status:</span>
+                    <span className="text-white/90">Current Video Status:</span>
                     <span className={uploadVideoLottery.drawVideoUrl ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
                       {uploadVideoLottery.drawVideoUrl ? 'Attached on Telegram CDN' : 'Pending Upload'}
                     </span>
@@ -2514,7 +2514,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-200 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Select Video File (MP4, MOV, WebM - Max 50MB) *
                   </label>
                   <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
@@ -2541,7 +2541,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         <div className="flex items-center gap-2 min-w-0">
                           <Video className="w-4 h-4 text-purple-400 shrink-0" />
                           <span className="truncate font-medium">{videoFileToUpload.name}</span>
-                          <span className="text-[10px] text-slate-400 shrink-0">
+                          <span className="text-[10px] text-white/90 shrink-0">
                             ({(videoFileToUpload.size / (1024 * 1024)).toFixed(1)} MB)
                           </span>
                         </div>
@@ -2607,7 +2607,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
               </div>
               <button
                 onClick={() => setPreviewVideoModal(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2623,7 +2623,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                 Your browser does not support the video tag.
               </video>
             </div>
-            <div className="px-4 py-2.5 bg-slate-900/90 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-slate-900/90 border-t border-slate-800 text-[11px] text-white/90 flex items-center justify-between">
               <span>Streaming from Telegram Bot CDN</span>
               <button
                 onClick={() => setPreviewVideoModal(null)}

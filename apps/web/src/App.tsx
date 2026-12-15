@@ -641,7 +641,7 @@ const MainApp: React.FC = () => {
               />
             </div>
             <h2 className="text-xl font-black text-white font-display tracking-tight">{t('appTitle')}</h2>
-            <p className="text-xs text-fulus-muted leading-relaxed">
+            <p className="text-xs text-white/90 leading-relaxed">
               Launch this app inside Telegram for instant account sync, or continue to browse campaigns.
             </p>
             <div className="space-y-2.5 pt-2">
@@ -658,14 +658,14 @@ const MainApp: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void loginAsDemoUser()}
-                className="w-full py-2.5 rounded-xl text-xs font-semibold text-[#94a3b8] hover:text-white transition-colors border border-[#1a2230] hover:border-[#222e40] bg-[#131923] active:scale-95"
+                className="w-full py-2.5 rounded-xl text-xs font-semibold text-white/90 hover:text-white transition-colors border border-[#1a2230] hover:border-[#222e40] bg-[#131923] active:scale-95"
               >
                 Continue to Mini App
               </button>
             </div>
           </div>
         </div>
-        <div className="p-4 text-center text-[10px] text-fulus-dim font-medium pb-safe">
+        <div className="p-4 text-center text-[10px] text-white/90 font-medium pb-safe">
           Abera Hailu House Equb • Your chance. Your destiny.
         </div>
       </div>
@@ -698,7 +698,7 @@ const MainApp: React.FC = () => {
                 <div className="text-xs sm:text-sm font-bold text-white tracking-tight truncate">
                   {user?.role === 'ADMIN' ? 'Admin Account' : 'Superadmin Account'}
                 </div>
-                <p className="text-xs text-[#94a3b8] truncate mt-0.5">
+                <p className="text-xs text-white/90 truncate mt-0.5">
                   {user?.mustChangePassword
                     ? 'Tap to set up your admin password'
                     : 'Log in to manage campaigns & payments'}
@@ -724,14 +724,14 @@ const MainApp: React.FC = () => {
               <span className="text-sm">⚡</span>
               <div>
                 <span className="font-bold block text-white">Active Hold Session Restored</span>
-                <span className="text-[11px] text-[#94a3b8]">
+                <span className="text-[11px] text-white/90">
                   Resumed your ticket hold ({activeReservation.ticketCount} {activeReservation.ticketCount === 1 ? 'ticket' : 'tickets'})
                 </span>
               </div>
             </div>
             <button
               onClick={() => setSessionRecoveredBanner(false)}
-              className="text-[#94a3b8] hover:text-white font-bold text-xs p-1 active:scale-95"
+              className="text-white/90 hover:text-white font-bold text-xs p-1 active:scale-95"
             >
               ✕
             </button>
@@ -912,7 +912,7 @@ class AppErrorBoundary extends React.Component<
           <div className="max-w-sm w-full p-6 rounded-2xl bg-[#0e131b] border border-[#1a2230] text-center space-y-4 shadow-2xl">
             <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
             <h2 className="text-base font-extrabold text-white">Connection or Display Interrupted</h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-white/90 leading-relaxed">
               Your device had trouble loading the latest view. Tap below to reload cleanly.
             </p>
             <button

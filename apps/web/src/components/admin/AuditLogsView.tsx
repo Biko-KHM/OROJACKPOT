@@ -198,7 +198,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
   // Helper to extract high-value detail snippets
   const renderDetailSnippet = (details: any) => {
     if (!details || typeof details !== 'object') {
-      return <span className="text-slate-500 font-mono text-[11px]">—</span>;
+      return <span className="text-white/90 font-mono text-[11px]">—</span>;
     }
 
     const items: Array<{ key: string; val: string }> = [];
@@ -236,7 +236,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
       // Fallback: truncated JSON
       const jsonStr = JSON.stringify(details);
       return (
-        <span className="font-mono text-[10px] text-slate-400 truncate max-w-xs block" title={jsonStr}>
+        <span className="font-mono text-[10px] text-white/90 truncate max-w-xs block" title={jsonStr}>
           {jsonStr.length > 50 ? `${jsonStr.slice(0, 50)}...` : jsonStr}
         </span>
       );
@@ -249,7 +249,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             key={idx}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-300"
           >
-            <span className="text-slate-500">{item.key}:</span>
+            <span className="text-white/90">{item.key}:</span>
             <strong className="text-white truncate max-w-[120px]">{item.val}</strong>
           </span>
         ))}
@@ -268,7 +268,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               TAMPER-PROOF APPEND-ONLY
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-white/90 mt-1">
             Zero-trust immutable audit logs with real player and operator actor resolution
           </p>
         </div>
@@ -310,11 +310,11 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               <span className="text-[10px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
                 1-WEEK RETENTION ACTIVE
               </span>
-              <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full font-mono">
+              <span className="text-[10px] bg-slate-800 text-white/90 px-2 py-0.5 rounded-full font-mono">
                 PostgreSQL Engine Protected
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-white/90 mt-1 max-w-2xl leading-relaxed">
               Audit logs are maintained on a strict 7-day rolling window to optimize database overhead and keep records focused and actionable. Active logs within the 1-week window are strictly protected by database triggers that forbid unauthorized tampering or deletion.
             </p>
           </div>
@@ -324,7 +324,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-stretch sm:self-auto justify-end">
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] font-mono text-slate-300">
             <Database className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-slate-500">Active Records:</span>
+            <span className="text-white/90">Active Records:</span>
             <strong className="text-white">{logs.length}</strong>
           </div>
 
@@ -352,7 +352,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-black text-white">Execute 7-Day Retention Purge</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Automated Rolling Audit Log Cleanup</p>
+                <p className="text-xs text-white/90 mt-0.5">Automated Rolling Audit Log Cleanup</p>
               </div>
             </div>
 
@@ -360,7 +360,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               This action permanently deletes all audit trail records older than <strong>7 days (168 hours)</strong> from PostgreSQL storage. Records within the active 1-week window will remain strictly intact and protected.
             </p>
 
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-400 flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-white/90 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>An immutable audit row of this purge operation will be recorded.</span>
             </div>
@@ -401,7 +401,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                   {selectedUserName ? `@${selectedUserName}` : selectedUserFilter}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono">
+              <div className="text-[10px] text-white/90 font-mono">
                 User UUID: {selectedUserFilter}
               </div>
             </div>
@@ -432,7 +432,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
       <div className="bg-slate-900/70 p-4 rounded-2xl border border-slate-800 space-y-3 shadow-sm">
         {/* Retention Window Filter Pills */}
         <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-slate-800/80">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-white/90 mr-1 flex items-center gap-1">
             <Clock className="w-3 h-3 text-emerald-400" />
             Retention Window:
           </span>
@@ -441,7 +441,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
               timeframeFilter === '7d'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             Past 7 Days (1-Week Active)
@@ -451,7 +451,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
               timeframeFilter === '24h'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             Past 24 Hours
@@ -461,7 +461,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
               timeframeFilter === '3d'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             Past 3 Days
@@ -470,7 +470,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
 
         {/* Action Category Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-white/90 mr-1 flex items-center gap-1">
             <Filter className="w-3 h-3" />
             Category:
           </span>
@@ -479,7 +479,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
               categoryFilter === 'ALL'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             All Events
@@ -489,7 +489,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'SECURITY'
                 ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <Shield className="w-3 h-3" />
@@ -500,7 +500,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'DRAWS'
                 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <Trophy className="w-3 h-3" />
@@ -511,7 +511,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'RESERVATIONS'
                 ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <Ticket className="w-3 h-3" />
@@ -522,7 +522,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'PAYMENTS'
                 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <CreditCard className="w-3 h-3" />
@@ -533,7 +533,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'ADMIN'
                 ? 'bg-purple-500/20 text-purple-400 border border-purple-500/40 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <Settings className="w-3 h-3" />
@@ -544,7 +544,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               categoryFilter === 'SYSTEM'
                 ? 'bg-slate-700 text-white border border-slate-600 shadow-sm'
-                : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+                : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
             }`}
           >
             <Cpu className="w-3 h-3" />
@@ -555,18 +555,18 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
         {/* Search & Entity Filters Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
           <div className="relative sm:col-span-2">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search action, actor username/name/email, or request ID..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -599,16 +599,16 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
           subtitle="Verifying PostgreSQL non-repudiation constraints & resolving real user actors"
         />
       ) : logs.length === 0 ? (
-        <div className="text-center py-20 bg-slate-900/40 rounded-3xl border border-slate-800 text-slate-400 text-xs">
-          <Shield className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+        <div className="text-center py-20 bg-slate-900/40 rounded-3xl border border-slate-800 text-white/90 text-xs">
+          <Shield className="w-8 h-8 text-white/90 mx-auto mb-2" />
           <div className="font-bold text-white text-sm">No audit logs recorded for this criteria</div>
-          <p className="text-slate-500 mt-1">Try resetting the category filter or searching a different term.</p>
+          <p className="text-white/90 mt-1">Try resetting the category filter or searching a different term.</p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900/60 shadow-xl">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/70 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-slate-800 bg-slate-950/70 text-white/90 font-bold uppercase tracking-wider text-[10px]">
                 <th className="py-3.5 px-4">Action Event</th>
                 <th className="py-3.5 px-4">Target Entity</th>
                 <th className="py-3.5 px-4">Operator / Real User Actor</th>
@@ -645,11 +645,11 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                         <span className="font-bold text-white text-[11px] bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
                           {log.entityType}
                         </span>
-                        <div className="flex items-center gap-1 mt-1 text-[10px] text-slate-400 font-mono">
+                        <div className="flex items-center gap-1 mt-1 text-[10px] text-white/90 font-mono">
                           <span className="truncate max-w-[100px]">{log.entityId}</span>
                           <button
                             onClick={() => handleCopy(log.entityId, `ent-${log.id}`)}
-                            className="text-slate-500 hover:text-white"
+                            className="text-white/90 hover:text-white"
                             title="Copy Entity UUID"
                           >
                             {copiedId === `ent-${log.id}` ? (
@@ -666,12 +666,12 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                     <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                       {log.actor.isSystem || !log.actor.userId ? (
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center shrink-0 border border-slate-700">
+                          <div className="w-7 h-7 rounded-lg bg-slate-800 text-white/90 flex items-center justify-center shrink-0 border border-slate-700">
                             <Cpu className="w-3.5 h-3.5" />
                           </div>
                           <div>
                             <div className="font-bold text-slate-300 text-xs">Automated Worker</div>
-                            <div className="text-[10px] text-slate-500 font-mono">System Background Task</div>
+                            <div className="text-[10px] text-white/90 font-mono">System Background Task</div>
                           </div>
                         </div>
                       ) : log.actor.role === 'SUPERADMIN' || log.actor.role === 'ADMIN' ? (
@@ -698,7 +698,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                                 {log.actor.role}
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-400 font-mono">
+                            <div className="text-[10px] text-white/90 font-mono">
                               {log.actor.telegramUserId ? `TG: ${log.actor.telegramUserId}` : 'Internal Console'}
                             </div>
                           </div>
@@ -725,11 +725,11 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                               >
                                 <span>{log.actor.username ? `@${log.actor.username}` : log.actor.firstName || 'Customer'}</span>
                               </button>
-                              <span className="text-[9px] font-bold text-slate-400 bg-slate-800 px-1.5 py-0.2 rounded">
+                              <span className="text-[9px] font-bold text-white/90 bg-slate-800 px-1.5 py-0.2 rounded">
                                 PLAYER
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-400 font-mono">
+                            <div className="text-[10px] text-white/90 font-mono">
                               TG: {log.actor.telegramUserId || '—'}
                             </div>
                           </div>
@@ -746,12 +746,12 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                     <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                       {log.requestId ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 truncate max-w-[90px]">
+                          <span className="font-mono text-[10px] text-white/90 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 truncate max-w-[90px]">
                             {log.requestId}
                           </span>
                           <button
                             onClick={() => handleCopy(log.requestId!, `req-${log.id}`)}
-                            className="text-slate-500 hover:text-white"
+                            className="text-white/90 hover:text-white"
                             title="Copy Request ID"
                           >
                             {copiedId === `req-${log.id}` ? (
@@ -762,14 +762,14 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <span className="text-slate-600 font-mono text-[10px]">—</span>
+                        <span className="text-white/90 font-mono text-[10px]">—</span>
                       )}
                     </td>
 
                     {/* Timestamp */}
-                    <td className="py-3 px-4 text-slate-400 text-[11px] whitespace-nowrap">
+                    <td className="py-3 px-4 text-white/90 text-[11px] whitespace-nowrap">
                       <div>{new Date(log.createdAt).toLocaleDateString()}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">
+                      <div className="text-[10px] text-white/90 font-mono">
                         {new Date(log.createdAt).toLocaleTimeString()}
                       </div>
                     </td>
@@ -809,14 +809,14 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                       {inspectLog.action}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                  <p className="text-xs text-white/90 mt-0.5 font-mono">
                     Event UUID: {inspectLog.id}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setInspectLog(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="p-2 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -827,36 +827,36 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               {/* Event Metadata Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                 <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Target Entity</span>
+                  <span className="text-[10px] uppercase font-bold text-white/90">Target Entity</span>
                   <div className="font-mono font-bold text-white mt-0.5">{inspectLog.entityType}</div>
-                  <div className="font-mono text-[10px] text-slate-500 truncate mt-0.5">
+                  <div className="font-mono text-[10px] text-white/90 truncate mt-0.5">
                     {inspectLog.entityId}
                   </div>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Actor Role</span>
+                  <span className="text-[10px] uppercase font-bold text-white/90">Actor Role</span>
                   <div className="font-mono font-bold text-emerald-400 mt-0.5">
                     {inspectLog.actor.role || 'SYSTEM'}
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                  <div className="text-[10px] text-white/90 truncate mt-0.5">
                     {inspectLog.actor.username ? `@${inspectLog.actor.username}` : inspectLog.actor.email || 'Automated'}
                   </div>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Request Trace</span>
+                  <span className="text-[10px] uppercase font-bold text-white/90">Request Trace</span>
                   <div className="font-mono text-[10px] text-slate-300 truncate mt-1">
                     {inspectLog.requestId || 'Internal'}
                   </div>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                  <span className="text-[10px] uppercase font-bold text-slate-400">Logged At</span>
+                  <span className="text-[10px] uppercase font-bold text-white/90">Logged At</span>
                   <div className="text-[11px] font-bold text-slate-300 mt-0.5">
                     {new Date(inspectLog.createdAt).toLocaleTimeString()}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-[10px] text-white/90">
                     {new Date(inspectLog.createdAt).toLocaleDateString()}
                   </div>
                 </div>
@@ -865,7 +865,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               {/* JSON Payload Inspector */}
               <div>
                 <div className="flex items-center justify-between pb-1.5">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-white/90 uppercase tracking-wider flex items-center gap-1.5">
                     <Database className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Audit Payload Details</span>
                   </span>

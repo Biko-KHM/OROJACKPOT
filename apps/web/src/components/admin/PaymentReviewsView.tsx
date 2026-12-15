@@ -552,13 +552,13 @@ export const PaymentReviewsView: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-[#131923] text-slate-400 border border-[#1a2230]">
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-[#131923] text-white/90 border border-[#1a2230]">
                   {selectedCampaign === 'ALL'
                     ? `${submissions.length} Total`
                     : `${campaignStats.find((c) => c.title === selectedCampaign)?.total || 0} Total`}
                 </span>
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 group-hover:text-emerald-400 ${isCampaignDropdownOpen ? 'rotate-180 text-emerald-400' : ''
+                  className={`w-4 h-4 text-white/90 transition-transform duration-200 group-hover:text-emerald-400 ${isCampaignDropdownOpen ? 'rotate-180 text-emerald-400' : ''
                     }`}
                 />
               </div>
@@ -572,13 +572,13 @@ export const PaymentReviewsView: React.FC = () => {
               {/* Quick Search inside dropdown if more than 3 campaigns */}
               {campaignStats.length > 3 && (
                 <div className="relative px-1 pt-1 pb-1.5">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={campaignSearchQuery}
                     onChange={(e) => setCampaignSearchQuery(e.target.value)}
                     placeholder="Search campaign name..."
-                    className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#080b10] border border-[#1a2230] text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#080b10] border border-[#1a2230] text-[11px] text-white placeholder-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               )}
@@ -606,7 +606,7 @@ export const PaymentReviewsView: React.FC = () => {
                     <span className="font-bold truncate">All Campaigns</span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-                    <span className="text-slate-400">{submissions.length} Total</span>
+                    <span className="text-white/90">{submissions.length} Total</span>
                     {totalPendingAll > 0 && (
                       <span className="px-1.5 py-0.2 rounded-full font-bold bg-[#261a0c] text-amber-400 border border-[#422b13]">
                         {totalPendingAll} pending
@@ -643,7 +643,7 @@ export const PaymentReviewsView: React.FC = () => {
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-                        <span className="text-slate-400">{camp.total} Total</span>
+                        <span className="text-white/90">{camp.total} Total</span>
                         {camp.pending > 0 ? (
                           <span className="px-1.5 py-0.2 rounded-full font-bold bg-[#261a0c] text-amber-400 border border-[#422b13]">
                             {camp.pending} to approve
@@ -660,7 +660,7 @@ export const PaymentReviewsView: React.FC = () => {
                             setIsCampaignDropdownOpen(false);
                             handleOpenPurgeModal(camp.lotteryId);
                           }}
-                          className="p-1 rounded-md text-slate-500 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          className="p-1 rounded-md text-white/90 hover:text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer"
                           title={`Erase payments for single campaign: "${camp.title}"`}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -737,7 +737,7 @@ export const PaymentReviewsView: React.FC = () => {
               onClick={() => setStatusFilter('SUBMITTED')}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${statusFilter === 'SUBMITTED'
                 ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-                : 'text-slate-400 hover:text-white'
+                : 'text-white/90 hover:text-white'
                 }`}
             >
               <span>To Be Approved</span>
@@ -750,11 +750,11 @@ export const PaymentReviewsView: React.FC = () => {
             </button>
             <button
               onClick={() => setStatusFilter('ALL')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${statusFilter === 'ALL' ? 'bg-slate-700 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${statusFilter === 'ALL' ? 'bg-slate-700 text-white shadow-md' : 'text-white/90 hover:text-white'
                 }`}
             >
               <span>Payment History</span>
-              <span className="text-[10px] text-slate-400 font-bold">
+              <span className="text-[10px] text-white/90 font-bold">
                 ({submissions.length})
               </span>
             </button>
@@ -773,7 +773,7 @@ export const PaymentReviewsView: React.FC = () => {
                       : subFilter === 'REJECTED'
                         ? 'bg-rose-950/50 text-rose-300 border border-rose-900/50'
                         : 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:text-white'
+                    : 'text-white/90 hover:text-white'
                     }`}
                 >
                   {subFilter}
@@ -786,13 +786,13 @@ export const PaymentReviewsView: React.FC = () => {
         {/* Search & Page Size Select */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search customer, campaign, approver..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-medium"
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 font-medium"
             />
           </div>
 
@@ -816,7 +816,7 @@ export const PaymentReviewsView: React.FC = () => {
           <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap flex-1 min-w-0">
             <label
               htmlFor="approver-filter-select"
-              className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-300 shrink-0"
+              className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-white shrink-0"
             >
               Approved / Reviewed By:
             </label>
@@ -865,13 +865,13 @@ export const PaymentReviewsView: React.FC = () => {
           subtitle="Fetching bank statement verification queue and fraud flags"
         />
       ) : filteredSubmissions.length === 0 ? (
-        <div className="text-center py-16 bg-[#0e131b]/60 rounded-3xl border border-[#1a2230] text-slate-400 text-xs space-y-1">
+        <div className="text-center py-16 bg-[#0e131b]/60 rounded-3xl border border-[#1a2230] text-white/90 text-xs space-y-1">
           <p className="font-bold text-sm text-slate-300">
             {statusFilter === 'SUBMITTED'
               ? 'No pending payment reviews in queue'
               : 'No payment submissions found'}
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-white/90">
             {selectedCampaign !== 'ALL'
               ? `No entries match campaign "${selectedCampaign}" with current filters.`
               : 'Try clearing your search or switching filters.'}
@@ -881,7 +881,7 @@ export const PaymentReviewsView: React.FC = () => {
         <div className="overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-xl custom-scrollbar">
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
-              <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-slate-400 font-bold uppercase tracking-wider text-[9px] sm:text-[9.5px]">
+              <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-white/90 font-bold uppercase tracking-wider text-[9px] sm:text-[9.5px]">
                 <th className="py-2.5 px-3 whitespace-nowrap">Reference</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Campaign</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Receipt</th>
@@ -962,7 +962,7 @@ export const PaymentReviewsView: React.FC = () => {
                         <span className="font-extrabold text-emerald-400 text-[11px] block font-mono leading-tight">
                           {formatETB(sub.reservation.totalAmountMinor)}
                         </span>
-                        <span className="text-[9.5px] text-slate-400 font-medium block">
+                        <span className="text-[9.5px] text-white/90 font-medium block">
                           {sub.reservation.ticketCount} {sub.reservation.ticketCount === 1 ? 'ticket' : 'tickets'}
                         </span>
                       </div>
@@ -1022,7 +1022,7 @@ export const PaymentReviewsView: React.FC = () => {
                             }
                           />
                           {submissionReviewer.reviewedAt && (
-                            <span className="text-[9px] text-slate-400 font-mono">
+                            <span className="text-[9px] text-white/90 font-mono">
                               {new Date(submissionReviewer.reviewedAt).toLocaleString(undefined, {
                                 month: 'short',
                                 day: 'numeric',
@@ -1037,14 +1037,14 @@ export const PaymentReviewsView: React.FC = () => {
                           Verified • Legacy
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-500 font-medium italic whitespace-nowrap">
+                        <span className="text-[10px] text-white/90 font-medium italic whitespace-nowrap">
                           Awaiting review
                         </span>
                       )}
                     </td>
 
                     {/* Submitted At */}
-                    <td className="py-2 px-3 align-middle text-[10px] text-slate-400 font-mono">
+                    <td className="py-2 px-3 align-middle text-[10px] text-white/90 font-mono">
                       <div>
                         {new Date(sub.createdAt).toLocaleDateString(undefined, {
                           month: 'short',
@@ -1052,7 +1052,7 @@ export const PaymentReviewsView: React.FC = () => {
                           year: 'numeric',
                         })}
                       </div>
-                      <span className="text-slate-500 text-[9px] block font-mono">
+                      <span className="text-white/90 text-[9px] block font-mono">
                         {new Date(sub.createdAt).toLocaleTimeString(undefined, {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -1069,7 +1069,7 @@ export const PaymentReviewsView: React.FC = () => {
 
       {/* Pagination Controls */}
       {pageSize > 0 && totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-2 text-xs text-slate-400 pt-1">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-2 text-xs text-white/90 pt-1">
           <div>
             Showing <span className="font-bold text-white font-mono">{startIndex + 1}</span> to{' '}
             <span className="font-bold text-white font-mono">{endIndex}</span> of{' '}
@@ -1088,7 +1088,7 @@ export const PaymentReviewsView: React.FC = () => {
 
             {getVisiblePages().map((pageNum, idx) =>
               pageNum === '...' ? (
-                <span key={`dots-${idx}`} className="px-2 text-slate-600">
+                <span key={`dots-${idx}`} className="px-2 text-white/90">
                   ...
                 </span>
               ) : (
@@ -1141,14 +1141,14 @@ export const PaymentReviewsView: React.FC = () => {
                       @{activeReviewItem.reservation.customerUsername || 'Customer'}
                     </span>
                   </div>
-                  <p className="text-[10px] sm:text-xs text-slate-400 truncate">
+                  <p className="text-[10px] sm:text-xs text-white/90 truncate">
                     {activeReviewItem.reservation.lotteryTitle} • {activeReviewItem.reservation.ticketCount} Tickets
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setActiveReviewItem(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-[#1a2230] transition-colors shrink-0"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-[#1a2230] transition-colors shrink-0"
                 title="Close"
               >
                 <X className="w-5 h-5" />
@@ -1179,7 +1179,7 @@ export const PaymentReviewsView: React.FC = () => {
 
                   <div className="rounded-2xl border border-[#1a2230] bg-[#080b10] overflow-hidden flex items-center justify-center min-h-[300px] relative p-2">
                     {isLoadingEvidence ? (
-                      <div className="flex flex-col items-center justify-center p-8 text-slate-400 space-y-2">
+                      <div className="flex flex-col items-center justify-center p-8 text-white/90 space-y-2">
                         <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
                         <span className="text-xs">Generating secure signed preview URL...</span>
                       </div>
@@ -1197,7 +1197,7 @@ export const PaymentReviewsView: React.FC = () => {
                         <div className="p-8 text-center space-y-3">
                           <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
                           <p className="text-xs font-bold text-white">Receipt preview could not be displayed directly in-app</p>
-                          <p className="text-[11px] text-slate-400">File is securely stored on server and can be viewed or downloaded:</p>
+                          <p className="text-[11px] text-white/90">File is securely stored on server and can be viewed or downloaded:</p>
                           <div className="flex items-center justify-center gap-2 pt-1">
                             <a
                               href={evidenceUrl}
@@ -1219,7 +1219,7 @@ export const PaymentReviewsView: React.FC = () => {
                         </div>
                       ) : (
                         <div className="p-8 text-center space-y-2">
-                          <FileText className="w-12 h-12 text-slate-500 mx-auto" />
+                          <FileText className="w-12 h-12 text-white/90 mx-auto" />
                           <p className="text-xs font-bold text-white">{activeReviewItem.originalFilename}</p>
                           <a
                             href={evidenceUrl}
@@ -1233,15 +1233,15 @@ export const PaymentReviewsView: React.FC = () => {
                         </div>
                       )
                     ) : (
-                      <div className="text-slate-500 text-xs p-6 text-center">
+                      <div className="text-white/90 text-xs p-6 text-center">
                         Unable to render evidence. File signature may have expired.
                       </div>
                     )}
                   </div>
 
-                  <div className="text-[11px] text-slate-500 space-y-0.5">
-                    <div>Receipt ID: <span className="font-mono text-slate-400">{activeReviewItem.fileSha256.substring(0, 16)}...</span></div>
-                    <div>Private storage key: <span className="font-mono text-slate-400">{activeReviewItem.id}</span></div>
+                  <div className="text-[11px] text-white/90 space-y-0.5">
+                    <div>Receipt ID: <span className="font-mono text-white/90">{activeReviewItem.fileSha256.substring(0, 16)}...</span></div>
+                    <div>Private storage key: <span className="font-mono text-white/90">{activeReviewItem.id}</span></div>
                   </div>
                 </div>
 
@@ -1249,19 +1249,19 @@ export const PaymentReviewsView: React.FC = () => {
                 <div className="space-y-4 flex flex-col justify-between">
                   <div className="space-y-3">
                     <div className="p-3.5 rounded-2xl bg-[#080b10] border border-[#1a2230] space-y-2 text-xs">
-                      <span className="font-bold text-slate-400 uppercase tracking-wider block text-[10px]">
+                      <span className="font-bold text-white/90 uppercase tracking-wider block text-[10px]">
                         Verification Details
                       </span>
 
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Expected Total:</span>
+                        <span className="text-white/90">Expected Total:</span>
                         <span className="font-extrabold text-emerald-400 text-sm font-mono">
                           {formatETB(activeReviewItem.reservation.totalAmountMinor)}
                         </span>
                       </div>
 
                       <div className="flex items-start justify-between gap-3">
-                        <span className="text-slate-400 shrink-0">Reserved Tickets:</span>
+                        <span className="text-white/90 shrink-0">Reserved Tickets:</span>
                         <span className="font-bold text-white font-mono text-right break-words">
                           {activeReviewItem.reservation.ticketNumbers &&
                             activeReviewItem.reservation.ticketNumbers.length > 0
@@ -1272,7 +1272,7 @@ export const PaymentReviewsView: React.FC = () => {
 
 
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400">Customer TG:</span>
+                        <span className="text-white/90">Customer TG:</span>
                         <span className="font-mono text-slate-300">
                           {activeReviewItem.reservation.customerTelegramId}
                         </span>
@@ -1299,7 +1299,7 @@ export const PaymentReviewsView: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
                         Internal Audit Note (Optional)
                       </label>
                       <input
@@ -1307,7 +1307,7 @@ export const PaymentReviewsView: React.FC = () => {
                         value={reviewNote}
                         onChange={(e) => setReviewNote(e.target.value)}
                         placeholder="e.g. Verified on CBE Mobile App reference TX-9842"
-                        className="w-full px-3 py-2 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 font-medium"
+                        className="w-full px-3 py-2 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 font-medium"
                       />
                     </div>
                   </div>
@@ -1371,7 +1371,7 @@ export const PaymentReviewsView: React.FC = () => {
                               </span>
                             </span>
                             {modalApprover?.reviewedAt && (
-                              <span className="text-[10px] font-mono text-slate-400">
+                              <span className="text-[10px] font-mono text-white/90">
                                 {new Date(modalApprover.reviewedAt).toLocaleString()}
                               </span>
                             )}
@@ -1407,7 +1407,7 @@ export const PaymentReviewsView: React.FC = () => {
                                       {modalApprover.role}
                                     </span>
                                   </div>
-                                  <p className="text-[10px] text-slate-400 truncate font-mono">
+                                  <p className="text-[10px] text-white/90 truncate font-mono">
                                     {modalApprover.email ||
                                       (modalApprover.username ? `@${modalApprover.username}` : modalApprover.id)}
                                   </p>
@@ -1415,21 +1415,21 @@ export const PaymentReviewsView: React.FC = () => {
                               </div>
                             </div>
                           ) : (
-                            <p className="text-slate-400 text-[11px]">
+                            <p className="text-white/90 text-[11px]">
                               This submission is already {activeReviewItem.status}.
                             </p>
                           )}
 
                           {reviewChain.length > 0 && reviewChain[0]?.reason && (
                             <div className="px-2.5 py-1.5 rounded-xl bg-[#080b10]/80 border border-[#1a2230] text-[11px] text-slate-300">
-                              <span className="text-slate-500 font-semibold">Note: </span>
+                              <span className="text-white/90 font-semibold">Note: </span>
                               <span>{reviewChain[0].reason}</span>
                             </div>
                           )}
 
                           {reviewChain.length > 1 && (
                             <div className="space-y-1 pt-1 border-t border-[#1a2230]/70">
-                              <span className="text-[9.5px] uppercase font-bold text-slate-500 tracking-wider block">
+                              <span className="text-[9.5px] uppercase font-bold text-white/90 tracking-wider block">
                                 Verification Chain
                               </span>
                               {reviewChain.map((step) => (
@@ -1441,7 +1441,7 @@ export const PaymentReviewsView: React.FC = () => {
                                     <strong className="text-slate-200">{step.decision}</strong> by{' '}
                                     {step.reviewer ? resolveReviewerLabel(step.reviewer) : step.reviewerId}
                                   </span>
-                                  <span className="font-mono text-[9.5px] text-slate-500">
+                                  <span className="font-mono text-[9.5px] text-white/90">
                                     {new Date(step.createdAt).toLocaleTimeString()}
                                   </span>
                                 </div>
@@ -1460,7 +1460,7 @@ export const PaymentReviewsView: React.FC = () => {
                       onClick={() => setActiveReviewItem(null)}
                       className="w-full py-2.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-slate-300 hover:text-white border border-[#1a2230] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-98 shadow-sm"
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 text-slate-400" />
+                      <ArrowLeft className="w-3.5 h-3.5 text-white/90" />
                       <span>Back to Submissions Table</span>
                     </button>
                   </div>
@@ -1490,7 +1490,7 @@ export const PaymentReviewsView: React.FC = () => {
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="e.g. Transaction reference not found on bank statement, or amount does not match ticket total."
-              className="w-full p-3 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-slate-600 focus:outline-none focus:border-rose-500 font-medium"
+              className="w-full p-3 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-rose-500 font-medium"
             />
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -1527,7 +1527,7 @@ export const PaymentReviewsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsPurgeModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#1a2230]"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-[#1a2230]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1539,7 +1539,7 @@ export const PaymentReviewsView: React.FC = () => {
 
             {/* Target Campaign (Strictly Single Campaign) */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">
+              <label className="block text-xs font-bold text-white">
                 Target Single Campaign
               </label>
               <div className="p-3.5 rounded-2xl bg-[#080b10] border border-[#1a2230] flex items-center justify-between">
@@ -1547,7 +1547,7 @@ export const PaymentReviewsView: React.FC = () => {
                   <span className="text-sm font-extrabold text-white">
                     {lotteries.find((l) => l.id === purgeTargetLotteryId)?.title || selectedCampaign || 'Single Campaign'}
                   </span>
-                  <span className="block text-[11px] text-slate-400">
+                  <span className="block text-[11px] text-white/90">
                     Campaign ID: <code className="text-slate-300">{purgeTargetLotteryId}</code>
                   </span>
                 </div>
@@ -1563,7 +1563,7 @@ export const PaymentReviewsView: React.FC = () => {
 
             {/* Purge Mode Selection */}
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">
+              <label className="block text-xs font-bold text-white">
                 Purge Mode
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1572,14 +1572,14 @@ export const PaymentReviewsView: React.FC = () => {
                   onClick={() => setPurgeMode('ALL')}
                   className={`p-3 rounded-2xl border text-left transition-all space-y-1 ${purgeMode === 'ALL'
                     ? 'bg-rose-950/60 border-rose-500 text-rose-200 shadow-md'
-                    : 'bg-[#080b10] border-[#1a2230] text-slate-400 hover:text-white'
+                    : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:text-white'
                     }`}
                 >
                   <div className="flex items-center gap-1.5 font-extrabold text-xs">
                     <span className={`w-2.5 h-2.5 rounded-full ${purgeMode === 'ALL' ? 'bg-rose-400' : 'bg-slate-600'}`} />
                     <span>All Payments & Holds</span>
                   </div>
-                  <p className="text-[10.5px] leading-tight text-slate-400">
+                  <p className="text-[10.5px] leading-tight text-white/90">
                     Full wipe. Clears all submissions & reservations. Restores 100% of tickets back to AVAILABLE.
                   </p>
                 </button>
@@ -1589,14 +1589,14 @@ export const PaymentReviewsView: React.FC = () => {
                   onClick={() => setPurgeMode('PENDING_ONLY')}
                   className={`p-3 rounded-2xl border text-left transition-all space-y-1 ${purgeMode === 'PENDING_ONLY'
                     ? 'bg-amber-950/60 border-amber-500 text-amber-200 shadow-md'
-                    : 'bg-[#080b10] border-[#1a2230] text-slate-400 hover:text-white'
+                    : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:text-white'
                     }`}
                 >
                   <div className="flex items-center gap-1.5 font-extrabold text-xs">
                     <span className={`w-2.5 h-2.5 rounded-full ${purgeMode === 'PENDING_ONLY' ? 'bg-amber-400' : 'bg-slate-600'}`} />
                     <span>Pending / Unapproved Only</span>
                   </div>
-                  <p className="text-[10.5px] leading-tight text-slate-400">
+                  <p className="text-[10.5px] leading-tight text-white/90">
                     Removes only unreviewed submissions and held numbers. Keeps already confirmed tickets intact.
                   </p>
                 </button>
@@ -1613,7 +1613,7 @@ export const PaymentReviewsView: React.FC = () => {
                 value={purgeConfirmText}
                 onChange={(e) => setPurgeConfirmText(e.target.value)}
                 placeholder="Type PURGE to confirm"
-                className="w-full px-3 py-2 rounded-xl bg-[#0e131b] border border-rose-900/60 text-xs font-mono font-bold text-white uppercase placeholder-slate-600 focus:outline-none focus:border-rose-500"
+                className="w-full px-3 py-2 rounded-xl bg-[#0e131b] border border-rose-900/60 text-xs font-mono font-bold text-white uppercase placeholder-white focus:outline-none focus:border-rose-500"
               />
             </div>
 

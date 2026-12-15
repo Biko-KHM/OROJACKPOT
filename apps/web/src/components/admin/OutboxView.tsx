@@ -63,7 +63,7 @@ export const OutboxView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
         <div>
           <h2 className="text-xl font-black text-white tracking-tight">Outbox & Telegram Queue Monitor</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-white/90 mt-0.5">
             Monitor undelivered Telegram notifications and channel updates with dead-letter retry
           </p>
         </div>
@@ -90,7 +90,7 @@ export const OutboxView: React.FC = () => {
       <div className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
         <div>
           <div className="text-sm font-extrabold text-white">Outbox Reliability Engine</div>
-          <div className="text-xs text-slate-400 mt-0.5">
+          <div className="text-xs text-white/90 mt-0.5">
             PostgreSQL SKIP LOCKED worker retries events up to 8 times with exponential backoff.
           </div>
         </div>
@@ -107,16 +107,16 @@ export const OutboxView: React.FC = () => {
           subtitle="Checking undelivered Telegram notifications and dead-letter jobs"
         />
       ) : safeEvents.length === 0 ? (
-        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800 text-slate-400 text-xs space-y-1">
+        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800 text-white/90 text-xs space-y-1">
           <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
           <p className="text-white font-bold">All outbox events successfully dispatched!</p>
-          <p className="text-slate-500">Zero failed events in queue.</p>
+          <p className="text-white/90">Zero failed events in queue.</p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900/60">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-slate-800 bg-slate-950/60 text-white/90 font-bold uppercase tracking-wider text-[10px]">
                 <th className="py-3.5 px-4">Event Type</th>
                 <th className="py-3.5 px-4">Attempts</th>
                 <th className="py-3.5 px-4">Last Error Reason</th>
@@ -136,7 +136,7 @@ export const OutboxView: React.FC = () => {
                   <td className="py-3 px-4 text-rose-300 max-w-md truncate font-mono text-[11px]">
                     {ev.lastError || 'Unknown delivery failure'}
                   </td>
-                  <td className="py-3 px-4 text-slate-400 text-[11px]">
+                  <td className="py-3 px-4 text-white/90 text-[11px]">
                     {new Date(ev.createdAt).toLocaleString()}
                   </td>
                   <td className="py-3 px-4">

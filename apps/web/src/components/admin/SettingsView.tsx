@@ -688,7 +688,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               setSelectedUserForResetPassword(u);
               setResetPasswordValue('');
             }}
-            className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-[#00d26a] border border-[#1a2230] transition-colors"
+            className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-[#00d26a] border border-[#1a2230] transition-colors"
             title="Set New Temporary Password"
           >
             <KeyRound className="w-3.5 h-3.5" />
@@ -701,7 +701,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             disabled={isProcessingAction === u.id || isCurrent || isLastActiveSuperadmin}
             onClick={() => void handleDelete(u)}
             aria-label={`Remove ${targetLabel}`}
-            className="px-2 py-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-[#94a3b8] hover:text-rose-400 border border-[#1a2230] hover:border-rose-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#131923] disabled:hover:text-[#94a3b8] disabled:hover:border-[#1a2230]"
+            className="px-2 py-1.5 rounded-lg bg-[#131923] hover:bg-rose-500/20 text-white/90 hover:text-rose-400 border border-[#1a2230] hover:border-rose-500/30 font-bold text-[11px] inline-flex items-center gap-1 transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#131923] disabled:hover:text-[#94a3b8] disabled:hover:border-[#1a2230]"
             title={
               isCurrent
                 ? 'Signed-in account — use another superadmin to remove this account'
@@ -728,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               setTimeout(() => setCopiedEmail(null), 2000);
             }
           }}
-          className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white border border-[#1a2230] transition-colors"
+          className="p-1.5 rounded-lg bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-white border border-[#1a2230] transition-colors"
           title="Copy Email"
         >
           {copiedEmail === u.email ? (
@@ -764,7 +764,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             <Crown className="w-3 h-3 text-[#f59e0b]" />
             <span>SUPERADMIN</span>
           </span>
-          {!compact && <span className="block text-[10px] text-[#64748b]">Full Root Access</span>}
+          {!compact && <span className="block text-[10px] text-white/90">Full Root Access</span>}
         </div>
       );
     }
@@ -774,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
           <ShieldCheck className="w-3 h-3 text-[#00d26a]" />
           <span>ADMIN</span>
         </span>
-        {!compact && <span className="block text-[10px] text-[#64748b]">Reviews &amp; Operations</span>}
+        {!compact && <span className="block text-[10px] text-white/90">Reviews &amp; Operations</span>}
       </div>
     );
   };
@@ -787,7 +787,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             <Lock className="w-3 h-3 text-amber-400" />
             <span>Console Revoked</span>
           </span>
-          {!compact && <span className="block text-[10px] text-[#64748b]">Treated as Normal User</span>}
+          {!compact && <span className="block text-[10px] text-white/90">Treated as Normal User</span>}
         </div>
       );
     }
@@ -819,7 +819,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
           <CheckCircle className="w-3 h-3 text-[#00d26a]" />
           <span>Active</span>
         </span>
-        {!compact && <span className="block text-[10px] text-[#64748b]">Password Verified</span>}
+        {!compact && <span className="block text-[10px] text-white/90">Password Verified</span>}
       </div>
     );
   };
@@ -834,7 +834,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">Platform Settings &amp; Security</h2>
-          <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+          <p className="text-[11px] sm:text-xs text-white/90 mt-0.5">
             Switch between Channels, Group Moderation, Operators, and Password Security
           </p>
         </div>
@@ -896,7 +896,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               className={`flex flex-col sm:flex-row items-center justify-center lg:justify-between gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1.5 sm:py-2 rounded-lg border transition-all active:scale-[0.98] min-w-0 ${
                 isActive
                   ? 'bg-gradient-to-br from-[#0c251b] to-[#111b27] border-[#00d26a]/50 text-white shadow-sm shadow-[#00d26a]/15'
-                  : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-[#131923]'
+                  : 'bg-transparent border-transparent text-white/90 hover:text-white hover:bg-[#131923]'
               }`}
             >
               <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 min-w-0">
@@ -904,7 +904,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md flex items-center justify-center shrink-0 ${
                     isActive
                       ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/30'
-                      : 'bg-[#131923] text-slate-400'
+                      : 'bg-[#131923] text-white/90'
                   }`}
                 >
                   <Icon className="w-3 h-3" />
@@ -917,7 +917,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 className={`hidden lg:inline-flex px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide shrink-0 ${
                   tab.badgeActive
                     ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                    : 'bg-slate-800 text-slate-400 border border-slate-700'
+                    : 'bg-slate-800 text-white/90 border border-slate-700'
                 }`}
               >
                 {tab.badge}
@@ -967,7 +967,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-white leading-tight">Channels &amp; Support Configuration</h3>
-              <p className="text-[10.5px] text-slate-400">Customer support Telegram handle and channel broadcast sync</p>
+              <p className="text-[10.5px] text-white/90">Customer support Telegram handle and channel broadcast sync</p>
             </div>
           </div>
 
@@ -999,9 +999,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 setSettings({ ...settings, customerSupportTelegram: e.target.value })
               }
               placeholder="@YourSupportHandle"
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
             />
-            <p className="text-[10.5px] text-slate-400 leading-snug">
+            <p className="text-[10.5px] text-white/90 leading-snug">
               Shown to players on receipts and help screens.
             </p>
           </div>
@@ -1035,7 +1035,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 onChange={(e) =>
                   setSettings({ ...settings, telegramChannelId: e.target.value })
                 }
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
               />
               <button
                 type="button"
@@ -1117,14 +1117,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                           channelAutopostIntervalMinutes: Number.isFinite(raw) && raw > 0 ? Math.min(10080, raw) : 1,
                         });
                       }}
-                      className="w-24 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                      className="w-24 px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500 disabled:opacity-50"
                     />
                     <span className="text-[11px] font-bold text-slate-300">min</span>
                   </div>
                 )}
               </div>
 
-              <p className="text-[10.5px] text-slate-400 leading-snug">
+              <p className="text-[10.5px] text-white/90 leading-snug">
                 {(Number(settings.channelAutopostIntervalMinutes) || 0) > 0
                   ? `Automatically posts ticket availability to your admin channel/supergroup every ${settings.channelAutopostIntervalMinutes} minute(s). Save settings to apply.`
                   : 'Automatic schedule is OFF. Posts are sent only when Sync Channel is clicked.'}
@@ -1189,13 +1189,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     Instant
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-white/90 mt-0.5">
                   Switches apply immediately in connected Telegram groups
                 </p>
               </div>
             </div>
 
-            <span className="text-[10.5px] text-slate-400 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+            <span className="text-[10.5px] text-white/90 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
               Bot needs Admin Delete Messages permission
             </span>
           </div>
@@ -1208,7 +1208,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   <Link2Off className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="text-xs font-bold text-white truncate">Auto-Delete Spam Links</span>
                 </div>
-                <p className="text-[10.5px] text-slate-400 mt-1 leading-snug">
+                <p className="text-[10.5px] text-white/90 mt-1 leading-snug">
                   Deletes non-admin URLs &amp; invite links automatically
                 </p>
               </div>
@@ -1223,7 +1223,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-extrabold text-[11px] border transition-all active:scale-95 disabled:opacity-50 ${
                   settings.autoDeleteLinks !== false
                     ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white/90 border-slate-700'
                 }`}
               >
                 {togglingModerationKey === 'autoDeleteLinks' ? (
@@ -1242,7 +1242,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   <UserMinus className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <span className="text-xs font-bold text-white truncate">Auto-Delete Join &amp; Leave</span>
                 </div>
-                <p className="text-[10.5px] text-slate-400 mt-1 leading-snug">
+                <p className="text-[10.5px] text-white/90 mt-1 leading-snug">
                   Cleans member join &amp; left service notices from chat
                 </p>
               </div>
@@ -1257,7 +1257,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-extrabold text-[11px] border transition-all active:scale-95 disabled:opacity-50 ${
                   settings.autoDeleteJoinLeave !== false
                     ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-700'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white/90 border-slate-700'
                 }`}
               >
                 {togglingModerationKey === 'autoDeleteJoinLeave' ? (
@@ -1287,7 +1287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   {safeUsers.length}
                 </span>
               </div>
-              <p className="text-[11px] text-[#94a3b8]">
+              <p className="text-[11px] text-white/90">
                 Manage credentials, Telegram bindings, and operator access
               </p>
             </div>
@@ -1313,7 +1313,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'ALL'
                   ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/20'
-                  : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
+                  : 'text-white/90 hover:text-white hover:bg-[#1a2230]'
               }`}
             >
               All ({safeUsers.length})
@@ -1324,7 +1324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'SUPERADMIN'
                   ? 'bg-[#f59e0b] text-black shadow-sm shadow-[#f59e0b]/20'
-                  : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
+                  : 'text-white/90 hover:text-white hover:bg-[#1a2230]'
               }`}
             >
               Superadmins ({safeUsers.filter((u) => u.role === 'SUPERADMIN').length})
@@ -1335,7 +1335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
                 roleFilter === 'ADMIN'
                   ? 'bg-[#00d26a] text-black shadow-sm shadow-[#00d26a]/20'
-                  : 'text-[#94a3b8] hover:text-white hover:bg-[#1a2230]'
+                  : 'text-white/90 hover:text-white hover:bg-[#1a2230]'
               }`}
             >
               Admins ({safeUsers.filter((u) => !u.isDeactivated && u.role === 'ADMIN').length})
@@ -1369,13 +1369,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
           </div>
 
           <div className="relative sm:min-w-[210px]">
-            <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-white/90 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search name, email, TG..."
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] transition-all"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] transition-all"
             />
           </div>
         </div>
@@ -1383,7 +1383,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
         {/* Mobile Compact Cards (< md) */}
         <div className="md:hidden space-y-2">
           {filteredUsers.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#64748b] rounded-xl border border-[#1a2230] bg-[#090d14]">
+            <div className="py-8 text-center text-xs text-white/90 rounded-xl border border-[#1a2230] bg-[#090d14]">
               No operators match your filter criteria.
             </div>
           ) : (
@@ -1430,7 +1430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#94a3b8] font-mono truncate">
+                        <p className="text-[11px] text-white/90 font-mono truncate">
                           {u.email || u.username || 'No email registered'}
                         </p>
                       </div>
@@ -1459,7 +1459,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
         <div className="hidden md:block overflow-x-auto rounded-2xl border border-[#1a2230] bg-[#090d14] no-scrollbar">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-[#1a2230] bg-[#0e131b]/90 text-[#64748b] font-bold uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-[#1a2230] bg-[#0e131b]/90 text-white/90 font-bold uppercase tracking-wider text-[10px]">
                 <th className="py-3 px-4">Admin Email &amp; Name</th>
                 <th className="py-3 px-4">Role &amp; Access</th>
                 <th className="py-3 px-4">Security / Lockout</th>
@@ -1470,7 +1470,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
             <tbody className="divide-y divide-[#1a2230]/70">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-xs text-[#64748b]">
+                  <td colSpan={5} className="py-10 text-center text-xs text-white/90">
                     No operators match your filter criteria.
                   </td>
                 </tr>
@@ -1520,11 +1520,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-[#94a3b8] font-mono truncate">
+                            <div className="flex items-center gap-1.5 text-[11px] text-white/90 font-mono truncate">
                               <span>{u.email || u.username || 'No email registered'}</span>
                               {u.telegramUserId && (
                                 <>
-                                  <span className="text-[#64748b]">•</span>
+                                  <span className="text-white/90">•</span>
                                   <span className="text-[#00d26a] font-bold">TG: {u.telegramUserId}</span>
                                 </>
                               )}
@@ -1540,9 +1540,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       <td className="py-2.5 px-4">{renderSecurityBadge(u, isDeactivated, isLocked)}</td>
 
                       {/* Registered Date */}
-                      <td className="py-2.5 px-4 text-[#94a3b8] text-[11px] font-medium">
+                      <td className="py-2.5 px-4 text-white/90 text-[11px] font-medium">
                         <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3 h-3 text-[#64748b]" />
+                          <Calendar className="w-3 h-3 text-white/90" />
                           <span>{new Date(u.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                         </div>
                       </td>
@@ -1560,7 +1560,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
         {/* Pagination Toolbar */}
         {filteredUsers.length > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 px-1 border-t border-[#1a2230]">
-            <div className="text-xs text-[#94a3b8]">
+            <div className="text-xs text-white/90">
               Showing <span className="font-bold text-white">{startIndex + 1}</span> to{' '}
               <span className="font-bold text-white">
                 {Math.min(startIndex + pageSize, filteredUsers.length)}
@@ -1573,7 +1573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed border border-[#1a2230]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-white font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed border border-[#1a2230]"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 <span>Previous</span>
@@ -1591,7 +1591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       className={`w-7 h-7 rounded-lg text-xs font-bold transition-all ${
                         isActive
                           ? 'bg-[#00d26a] text-black shadow-md shadow-[#00d26a]/20'
-                          : 'text-[#94a3b8] hover:text-white hover:bg-[#131923]'
+                          : 'text-white/90 hover:text-white hover:bg-[#131923]'
                       }`}
                     >
                       {pageNum}
@@ -1604,7 +1604,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-md shadow-[#00d26a]/20 transition-all disabled:opacity-40 disabled:bg-[#131923] disabled:text-[#64748b] disabled:shadow-none disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#00d26a] hover:bg-[#00bf60] text-black font-extrabold text-xs shadow-md shadow-[#00d26a]/20 transition-all disabled:opacity-40 disabled:bg-[#131923] disabled:text-white/50 disabled:shadow-none disabled:cursor-not-allowed"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1631,7 +1631,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight">
                   Account Password &amp; Compromise Protection
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-white/90 mt-0.5">
                   Change your password anytime if you suspect unauthorized access. Older sessions are signed out automatically.
                 </p>
               </div>
@@ -1675,12 +1675,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               <div>
                 <label
                   htmlFor="settings-current-password"
-                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                  className="block text-xs font-bold text-white mb-1 uppercase tracking-wider"
                 >
                   Current Password *
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="settings-current-password"
                     type={showCurrentPasswordInput ? 'text' : 'password'}
@@ -1693,13 +1693,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       if (passwordChangeError) setPasswordChangeError(null);
                     }}
                     placeholder="Enter your current password"
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCurrentPasswordInput((v) => !v)}
                     aria-label={showCurrentPasswordInput ? 'Hide current password' : 'Show current password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                   >
                     {showCurrentPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1709,12 +1709,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               <div>
                 <label
                   htmlFor="settings-new-password"
-                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                  className="block text-xs font-bold text-white mb-1 uppercase tracking-wider"
                 >
                   New Password *
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="settings-new-password"
                     type={showNewPasswordInput ? 'text' : 'password'}
@@ -1728,13 +1728,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       if (passwordChangeError) setPasswordChangeError(null);
                     }}
                     placeholder="Minimum 4 characters"
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPasswordInput((v) => !v)}
                     aria-label={showNewPasswordInput ? 'Hide new password' : 'Show new password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                   >
                     {showNewPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1744,12 +1744,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               <div>
                 <label
                   htmlFor="settings-confirm-password"
-                  className="block text-xs font-bold text-[#94a3b8] mb-1 uppercase tracking-wider"
+                  className="block text-xs font-bold text-white mb-1 uppercase tracking-wider"
                 >
                   Confirm New Password *
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="settings-confirm-password"
                     type={showConfirmPasswordInput ? 'text' : 'password'}
@@ -1763,13 +1763,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       if (passwordChangeError) setPasswordChangeError(null);
                     }}
                     placeholder="Re-enter new password"
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPasswordInput((v) => !v)}
                     aria-label={showConfirmPasswordInput ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                   >
                     {showConfirmPasswordInput ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1778,11 +1778,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
 
               {/* Simple 2-Rule Password Requirements (4+ characters & match, no strict complexity rules) */}
               <div className="p-2.5 rounded-xl bg-[#090d14] border border-[#1a2230] space-y-1 text-[11px]">
-                <div className={`flex items-center gap-2 ${ownHasMinLength ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+                <div className={`flex items-center gap-2 ${ownHasMinLength ? 'text-[#00d26a]' : 'text-white/90'}`}>
                   <Check className={`w-3.5 h-3.5 ${ownHasMinLength ? 'opacity-100' : 'opacity-30'}`} />
                   <span>At least 4 characters long</span>
                 </div>
-                <div className={`flex items-center gap-2 ${ownPasswordsMatch ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+                <div className={`flex items-center gap-2 ${ownPasswordsMatch ? 'text-[#00d26a]' : 'text-white/90'}`}>
                   <Check className={`w-3.5 h-3.5 ${ownPasswordsMatch ? 'opacity-100' : 'opacity-30'}`} />
                   <span>New password and confirmation match</span>
                 </div>
@@ -1820,7 +1820,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                 </div>
 
                 <div className="p-2.5 rounded-lg bg-[#090d14] border border-[#1a2230] text-[11px] space-y-1">
-                  <span className="text-slate-400 block">Last Password Update</span>
+                  <span className="text-white/90 block">Last Password Update</span>
                   <span className="font-bold text-white block">
                     {effectivePasswordUpdatedAt
                       ? new Date(effectivePasswordUpdatedAt).toLocaleString()
@@ -1828,7 +1828,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   </span>
                 </div>
 
-                <ul className="space-y-1.5 text-[11px] text-slate-400 leading-snug">
+                <ul className="space-y-1.5 text-[11px] text-white/90 leading-snug">
                   <li className="flex items-start gap-2">
                     <CheckCircle className="w-3.5 h-3.5 text-[#00d26a] shrink-0 mt-0.5" />
                     <span>Existing tokens issued before this change are invalidated immediately across other devices.</span>
@@ -1868,7 +1868,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   }
                 }}
                 disabled={isCreatingUser}
-                className="p-1.5 rounded-xl text-[#94a3b8] hover:text-white hover:bg-[#131923] transition-colors disabled:opacity-40"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-[#131923] transition-colors disabled:opacity-40"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1892,7 +1892,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-xs font-bold text-slate-300">
+                  <label className="block text-xs font-bold text-white">
                     Telegram ID or @Username *
                   </label>
                   <div className="inline-flex rounded-lg bg-[#080b10] border border-[#1a2230] p-0.5 text-[10px] font-bold">
@@ -1905,7 +1905,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       className={`px-2 py-0.5 rounded-md transition-colors ${
                         createIdMode === 'ID'
                           ? 'bg-[#0c251b] text-[#00d26a] border border-[#123c2a]'
-                          : 'text-[#94a3b8] hover:text-white'
+                          : 'text-white/90 hover:text-white'
                       }`}
                     >
                       Telegram ID
@@ -1919,7 +1919,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       className={`px-2 py-0.5 rounded-md transition-colors ${
                         createIdMode === 'USERNAME'
                           ? 'bg-[#0c251b] text-[#00d26a] border border-[#123c2a]'
-                          : 'text-[#94a3b8] hover:text-white'
+                          : 'text-white/90 hover:text-white'
                       }`}
                     >
                       @Username
@@ -1942,9 +1942,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     }
                   }}
                   placeholder={createIdMode === 'USERNAME' ? 'e.g. @lami_operator' : 'e.g. 6488956493 or @username'}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono disabled:opacity-60"
                 />
-                <p className="text-[10px] text-[#64748b] mt-1">
+                <p className="text-[10px] text-white/90 mt-1">
                   {createIdMode === 'USERNAME'
                     ? 'Matches an existing @username immediately or binds their Telegram account automatically on first Mini App open.'
                     : 'Enter either numerical Telegram User ID or @username — works instantly in both cases.'}
@@ -1952,19 +1952,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Email Address *</label>
+                <label className="block text-xs font-bold text-white mb-1">Email Address *</label>
                 <input
                   type="email"
                   required
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="operator@lottery.et"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Temporary Password *</label>
+                <label className="block text-xs font-bold text-white mb-1">Temporary Password *</label>
                 <div className="relative">
                   <input
                     type={showCreatePasswordEye ? 'text' : 'password'}
@@ -1973,21 +1973,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCreatePasswordEye(!showCreatePasswordEye)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                     title={showCreatePasswordEye ? 'Hide password' : 'Show password'}
                   >
-                    {showCreatePasswordEye ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5 text-[#64748b]" />}
+                    {showCreatePasswordEye ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5 text-white/90" />}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">Authority Role *</label>
+                <label className="block text-xs font-bold text-white mb-1.5">Authority Role *</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -1995,14 +1995,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     className={`p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 ${
                       newRole === 'ADMIN'
                         ? 'bg-[#0c251b] border-[#00d26a] text-white ring-1 ring-[#00d26a]'
-                        : 'bg-[#080b10] border-[#1a2230] text-[#94a3b8] hover:border-[#222e40]'
+                        : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:border-[#222e40]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <ShieldCheck className={`w-4 h-4 ${newRole === 'ADMIN' ? 'text-[#00d26a]' : 'text-[#64748b]'}`} />
+                      <ShieldCheck className={`w-4 h-4 ${newRole === 'ADMIN' ? 'text-[#00d26a]' : 'text-white/90'}`} />
                       <span className="font-bold text-xs">ADMIN</span>
                     </div>
-                    <span className="text-[10px] text-[#64748b] leading-tight">Operator & Payment Reviewer</span>
+                    <span className="text-[10px] text-white/90 leading-tight">Operator & Payment Reviewer</span>
                   </button>
 
                   <button
@@ -2011,21 +2011,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     className={`p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 ${
                       newRole === 'SUPERADMIN'
                         ? 'bg-[#1c1404] border-amber-400 text-white ring-1 ring-amber-400'
-                        : 'bg-[#080b10] border-[#1a2230] text-[#94a3b8] hover:border-[#222e40]'
+                        : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:border-[#222e40]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <Crown className={`w-4 h-4 ${newRole === 'SUPERADMIN' ? 'text-amber-400' : 'text-[#64748b]'}`} />
+                      <Crown className={`w-4 h-4 ${newRole === 'SUPERADMIN' ? 'text-amber-400' : 'text-white/90'}`} />
                       <span className="font-bold text-xs text-amber-300">SUPERADMIN</span>
                     </div>
-                    <span className="text-[10px] text-[#64748b] leading-tight">Full Platform & Settings Control</span>
+                    <span className="text-[10px] text-white/90 leading-tight">Full Platform & Settings Control</span>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     First Name <span className="text-rose-400">*</span>
                   </label>
                   <input
@@ -2037,11 +2037,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       if (createUserError) setCreateUserError(null);
                     }}
                     placeholder="e.g. Dawit"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-white mb-1">
                     Last Name <span className="text-rose-400">*</span>
                   </label>
                   <input
@@ -2053,7 +2053,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                       if (createUserError) setCreateUserError(null);
                     }}
                     placeholder="e.g. Bekele"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all"
                   />
                 </div>
               </div>
@@ -2066,7 +2066,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     setCreateUserError(null);
                     setIsCreateModalOpen(false);
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white font-bold text-xs transition-colors disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-white font-bold text-xs transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -2101,7 +2101,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                   setSelectedUserForResetPassword(null);
                   setResetPasswordValue('');
                 }}
-                className="p-1.5 rounded-xl text-[#94a3b8] hover:text-white hover:bg-[#131923] transition-colors"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-[#131923] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2109,7 +2109,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
 
             <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
               <div className="p-3 rounded-2xl bg-[#131923] border border-[#1a2230] text-xs space-y-1">
-                <span className="text-[#94a3b8] block">Target Operator:</span>
+                <span className="text-white/90 block">Target Operator:</span>
                 <span className="font-bold text-white block">
                   {[selectedUserForResetPassword.firstName, selectedUserForResetPassword.lastName].filter(Boolean).join(' ') || selectedUserForResetPassword.username || 'Operator'}
                 </span>
@@ -2119,11 +2119,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">
+                <label className="block text-xs font-bold text-white mb-1.5 uppercase tracking-wider">
                   New Temporary Password *
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type={showResetPasswordEye ? 'text' : 'password'}
                     required
@@ -2131,18 +2131,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     value={resetPasswordValue}
                     onChange={(e) => setResetPasswordValue(e.target.value)}
                     placeholder="Enter at least 8 characters"
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-all font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowResetPasswordEye(!showResetPasswordEye)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                     title={showResetPasswordEye ? 'Hide password' : 'Show password'}
                   >
-                    {showResetPasswordEye ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#64748b]" />}
+                    {showResetPasswordEye ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-white/90" />}
                   </button>
                 </div>
-                <p className="text-[11px] text-[#94a3b8] mt-1.5">
+                <p className="text-[11px] text-white/90 mt-1.5">
                   The operator will be required to establish a new private password upon their next login.
                 </p>
               </div>
@@ -2154,7 +2154,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ currentAdmin, onAdmi
                     setSelectedUserForResetPassword(null);
                     setResetPasswordValue('');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-[#94a3b8] hover:text-white font-bold text-xs transition-colors"
+                  className="px-4 py-2 rounded-xl bg-[#131923] hover:bg-[#1a2230] text-white/90 hover:text-white font-bold text-xs transition-colors"
                 >
                   Cancel
                 </button>

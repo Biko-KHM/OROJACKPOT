@@ -90,17 +90,17 @@ export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername
           </div>
           <div>
             <h2 className="text-lg font-black text-white tracking-tight">{t('appTitle')}</h2>
-            <p className="text-xs text-fulus-muted">{t('appMotto')}</p>
+            <p className="text-xs text-white/90">{t('appMotto')}</p>
           </div>
         </div>
 
-        <p className="text-xs text-fulus-muted leading-relaxed">
+        <p className="text-xs text-white/90 leading-relaxed">
           {t('aboutIntro')}
         </p>
 
         <div className="space-y-2.5 pt-1">
           <h3 className="text-sm font-black text-white">{t('aboutHowItWorksTitle')}</h3>
-          <p className="text-xs text-fulus-muted leading-relaxed">
+          <p className="text-xs text-white/90 leading-relaxed">
             {t('aboutHowItWorksDesc')}
           </p>
         </div>
@@ -110,7 +110,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername
             <CheckCircle className="w-4 h-4 text-[#00d26a] mt-0.5 shrink-0" />
             <div>
               <h4 className="text-xs font-bold text-white">{t('aboutFairTitle')}</h4>
-              <p className="text-[11px] text-fulus-muted mt-0.5 leading-relaxed">
+              <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
                 {t('aboutFairDesc')}
               </p>
             </div>
@@ -120,7 +120,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername
             <ShieldCheck className="w-4 h-4 text-[#00d26a] mt-0.5 shrink-0" />
             <div>
               <h4 className="text-xs font-bold text-white">{t('aboutInstantTitle')}</h4>
-              <p className="text-[11px] text-fulus-muted mt-0.5 leading-relaxed">
+              <p className="text-[11px] text-white/90 mt-0.5 leading-relaxed">
                 {t('aboutInstantDesc')}
               </p>
             </div>
@@ -136,7 +136,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-black text-white">{t('aboutNeedHelp')}</h3>
-            <p className="text-xs text-fulus-muted truncate">{t('aboutContactSupport')}</p>
+            <p className="text-xs text-white/90 truncate">{t('aboutContactSupport')}</p>
           </div>
         </div>
 
@@ -158,7 +158,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ supportHandle, botUsername
           <h3 className="text-sm font-black text-white">{t('aboutRulesTitle')}</h3>
         </div>
 
-        <ul className="space-y-2 text-xs text-fulus-muted list-disc pl-4 leading-relaxed">
+        <ul className="space-y-2 text-xs text-white/90 list-disc pl-4 leading-relaxed">
           <li>{t('aboutRule1')}</li>
           <li>{t('aboutRule2')}</li>
           <li>{t('aboutRule3')}</li>

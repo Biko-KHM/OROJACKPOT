@@ -78,7 +78,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
         {/* Total Revenue */}
         <div className="fulus-card-nested p-5 rounded-2xl flex flex-col justify-between relative overflow-hidden group hover:border-[#00d26a]/40 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
               Total Confirmed Revenue
             </span>
             <div className="w-10 h-10 rounded-2xl bg-[#0c251b] border border-[#123c2a] text-[#00d26a] flex items-center justify-center">
@@ -93,7 +93,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
         {/* Tickets Sold */}
         <div className="fulus-card-nested p-5 rounded-2xl flex flex-col justify-between hover:border-[#00d26a]/40 transition-all">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
               Tickets Sold
             </span>
             <div className="w-10 h-10 rounded-2xl bg-[#0c251b] border border-[#123c2a] text-[#00d26a] flex items-center justify-center">
@@ -114,13 +114,13 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
             }`}
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
               Pending Evidence Reviews
             </span>
             <div
               className={`w-10 h-10 rounded-2xl flex items-center justify-center ${(metrics?.pendingReviewsCount || 0) > 0
                 ? 'bg-[#261a0c] border border-[#422b13] text-[#f59e0b] animate-pulse'
-                : 'bg-[#151c27] border border-[#1a2230] text-[#94a3b8]'
+                : 'bg-[#151c27] border border-[#1a2230] text-white/90'
                 }`}
             >
               <Clock className="w-5 h-5" />
@@ -148,7 +148,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           className="fulus-card-nested p-5 rounded-2xl hover:border-[#00d26a]/40 cursor-pointer transition-all"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
               Open Campaigns
             </span>
             <div className="w-10 h-10 rounded-2xl bg-[#0c251b] border border-[#123c2a] text-[#00d26a] flex items-center justify-center">
@@ -158,7 +158,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           <div className="text-2xl font-black text-white tracking-tight font-display">
             {metrics?.activeCampaignsCount || 0}
           </div>
-          <div className="mt-3 text-[11px] text-[#94a3b8] flex items-center gap-1 font-bold">
+          <div className="mt-3 text-[11px] text-white/90 flex items-center gap-1 font-bold">
             <span>Manage Online House</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </div>
@@ -170,17 +170,17 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           className="fulus-card-nested p-5 rounded-2xl hover:border-[#1a2230] cursor-pointer transition-all"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span className="text-xs font-bold text-white/90 uppercase tracking-wider">
               Registered Customers
             </span>
-            <div className="w-10 h-10 rounded-2xl bg-[#151c27] border border-[#1a2230] text-[#94a3b8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-[#151c27] border border-[#1a2230] text-white/90 flex items-center justify-center">
               <Users className="w-5 h-5" />
             </div>
           </div>
           <div className="text-2xl font-black text-white tracking-tight font-display">
             {(metrics?.totalCustomersCount || 0).toLocaleString()}
           </div>
-          <div className="mt-3 text-[11px] text-[#94a3b8] flex items-center gap-1 font-bold">
+          <div className="mt-3 text-[11px] text-white/90 flex items-center gap-1 font-bold">
             <span>View Customers</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </div>
@@ -195,7 +195,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
               <h3 className="text-sm sm:text-base font-black text-white tracking-tight font-display">
                 Recent Approved Payments
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-white/90">
                 Shows which Admin or Superadmin verified and approved each payment
               </p>
             </div>
@@ -212,7 +212,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           <div className="overflow-x-auto rounded-xl border border-[#1a2230] bg-[#080b10]">
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
-                <tr className="border-b border-[#1a2230] text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-[#1a2230] text-[9.5px] font-bold uppercase tracking-wider text-white/90">
                   <th className="py-2.5 px-3">Customer</th>
                   <th className="py-2.5 px-3">Campaign</th>
                   <th className="py-2.5 px-3">Amount & Tickets</th>
@@ -229,7 +229,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
                     <tr key={item.id} className="hover:bg-[#131923]/60 transition-colors">
                       <td className="py-2.5 px-3">
                         <div className="font-bold text-white">{customerLabel}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">
+                        <div className="text-[10px] text-white/90 font-mono">
                           {item.publicReference}
                         </div>
                       </td>
@@ -242,7 +242,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
                         <div className="font-extrabold text-emerald-400 font-mono">
                           {formatETB(item.totalAmountMinor)}
                         </div>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-white/90">
                           {item.ticketCount} {item.ticketCount === 1 ? 'ticket' : 'tickets'}
                         </div>
                       </td>
@@ -250,10 +250,10 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
                         {item.approvedBy ? (
                           <ReviewerBadge reviewer={item.approvedBy} prefix="Approved by" />
                         ) : (
-                          <span className="text-[10px] text-slate-400">Verified • Legacy</span>
+                          <span className="text-[10px] text-white/90">Verified • Legacy</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-[10.5px] text-slate-400 font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right text-[10.5px] text-white/90 font-mono whitespace-nowrap">
                         {new Date(item.approvedAt).toLocaleString(undefined, {
                           month: 'short',
                           day: 'numeric',
@@ -279,7 +279,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = React.memo(({
           <h3 className="text-base font-bold text-white font-display">
             Mandatory Bank Statement Verification
           </h3>
-          <p className="text-xs text-[#94a3b8] max-w-xl">
+          <p className="text-xs text-white/90 max-w-xl">
             To prevent fraud from fabricated screenshots, operator reviews require explicit confirmation
             that payment evidence matches official CBE/Telebirr statements before approval is enabled.
           </p>

@@ -223,12 +223,12 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by username, full name, or Telegram ID..."
-            className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500 transition-colors"
+            className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500 transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -241,7 +241,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             onClick={() => setStatusFilter('ALL')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${statusFilter === 'ALL'
               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-              : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+              : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
               }`}
           >
             All ({totalCustomersCount})
@@ -250,7 +250,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             onClick={() => setStatusFilter('ACTIVE')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${statusFilter === 'ACTIVE'
               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
-              : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+              : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
               }`}
           >
             Active ({activeCustomersCount})
@@ -259,7 +259,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             onClick={() => setStatusFilter('BLOCKED')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${statusFilter === 'BLOCKED'
               ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-sm'
-              : 'bg-slate-950/60 text-slate-400 hover:text-slate-200 border border-slate-800'
+              : 'bg-slate-950/60 text-white/90 hover:text-white border border-slate-800'
               }`}
           >
             Blocked ({blockedCustomersCount})
@@ -280,11 +280,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               <option value="activeHolds">Most Active Holds</option>
               <option value="totalReservations">Total Reservations</option>
             </select>
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ArrowUpDown className="w-3.5 h-3.5 text-white/90 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <button
             onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
-            className="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+            className="p-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-white/90 hover:text-white transition-colors"
             title={sortOrder === 'desc' ? 'Sort Descending' : 'Sort Ascending'}
           >
             <span className="text-xs font-bold font-mono">{sortOrder.toUpperCase()}</span>
@@ -300,16 +300,16 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           subtitle="Querying player accounts, Telegram IDs, and ticket volumes"
         />
       ) : customers.length === 0 ? (
-        <div className="text-center py-20 bg-slate-900/40 rounded-3xl border border-slate-800 text-slate-400 text-xs">
-          <Users className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+        <div className="text-center py-20 bg-slate-900/40 rounded-3xl border border-slate-800 text-white/90 text-xs">
+          <Users className="w-8 h-8 text-white/90 mx-auto mb-2" />
           <div className="font-bold text-white text-sm">No customer records found</div>
-          <p className="text-slate-500 mt-1">Try adjusting your search criteria or filter pills above.</p>
+          <p className="text-white/90 mt-1">Try adjusting your search criteria or filter pills above.</p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900/60 shadow-xl">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/70 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-slate-800 bg-slate-950/70 text-white/90 font-bold uppercase tracking-wider text-[10px]">
                 <th className="py-3.5 px-4">Customer Player</th>
                 <th className="py-3.5 px-4">Telegram ID</th>
                 <th className="py-3.5 px-4 text-center">Status</th>
@@ -362,7 +362,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                 @{c.username}
                               </span>
                             ) : (
-                              <span className="text-[11px] text-slate-500 font-mono">No username</span>
+                              <span className="text-[11px] text-white/90 font-mono">No username</span>
                             )}
                           </div>
                         </div>
@@ -377,7 +377,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                         </span>
                         <button
                           onClick={() => handleCopy(c.telegramUserId, `tg-${c.id}`)}
-                          className="p-1 rounded-md text-slate-500 hover:text-white transition-colors"
+                          className="p-1 rounded-md text-white/90 hover:text-white transition-colors"
                           title="Copy Telegram ID"
                         >
                           {copiedId === `tg-${c.id}` ? (
@@ -412,7 +412,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           {c.activeHolds} active
                         </span>
                       ) : (
-                        <span className="font-mono text-slate-500 text-xs">0</span>
+                        <span className="font-mono text-white/90 text-xs">0</span>
                       )}
                     </td>
 
@@ -424,7 +424,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           {c.confirmedTickets}
                         </span>
                       ) : (
-                        <span className="font-mono text-slate-500 text-xs">0</span>
+                        <span className="font-mono text-white/90 text-xs">0</span>
                       )}
                     </td>
 
@@ -433,13 +433,13 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                       <div className="font-mono font-bold text-emerald-400 text-xs">
                         {formatETB(c.totalSpentMinor)}
                       </div>
-                      <div className="text-[10px] text-slate-500 font-mono">
+                      <div className="text-[10px] text-white/90 font-mono">
                         {c.totalReservations} reservations
                       </div>
                     </td>
 
                     {/* Joined Date */}
-                    <td className="py-3 px-4 text-slate-400 text-[11px] whitespace-nowrap">
+                    <td className="py-3 px-4 text-white/90 text-[11px] whitespace-nowrap">
                       {new Date(c.createdAt).toLocaleDateString()}
                     </td>
 
@@ -523,7 +523,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     )}
                   </div>
                   {customerDetail && (
-                    <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400 font-mono">
+                    <div className="flex items-center gap-2 mt-0.5 text-xs text-white/90 font-mono">
                       {customerDetail.username && (
                         <span className="text-emerald-400 font-bold">@{customerDetail.username}</span>
                       )}
@@ -567,7 +567,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 )}
                 <button
                   onClick={handleCloseCustomerDetail}
-                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                  className="p-2 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -584,38 +584,38 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 {/* 6 Metrics Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Lifetime Spend</span>
+                    <span className="text-[10px] uppercase font-bold text-white/90">Lifetime Spend</span>
                     <div className="text-sm font-black text-emerald-400 mt-1 font-mono">
                       {formatETB(customerDetail.stats.totalSpentMinor)}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Confirmed Tickets</span>
+                    <span className="text-[10px] uppercase font-bold text-white/90">Confirmed Tickets</span>
                     <div className="text-sm font-black text-white mt-1 font-mono">
                       {customerDetail.stats.confirmedTickets}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Active Holds</span>
+                    <span className="text-[10px] uppercase font-bold text-white/90">Active Holds</span>
                     <div className="text-sm font-black text-amber-400 mt-1 font-mono">
                       {customerDetail.stats.activeHolds}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Draw Victories</span>
+                    <span className="text-[10px] uppercase font-bold text-white/90">Draw Victories</span>
                     <div className="text-sm font-black text-teal-400 mt-1 font-mono flex items-center gap-1">
                       <Trophy className="w-3.5 h-3.5 text-teal-400" />
                       {customerDetail.stats.wonDrawsCount}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Expired Holds</span>
-                    <div className="text-sm font-black text-slate-400 mt-1 font-mono">
+                    <span className="text-[10px] uppercase font-bold text-white/90">Expired Holds</span>
+                    <div className="text-sm font-black text-white/90 mt-1 font-mono">
                       {customerDetail.stats.expiredReservations}
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Joined Equb</span>
+                    <span className="text-[10px] uppercase font-bold text-white/90">Joined Equb</span>
                     <div className="text-xs font-bold text-slate-300 mt-1">
                       {new Date(customerDetail.createdAt).toLocaleDateString()}
                     </div>
@@ -628,7 +628,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     onClick={() => setDetailTab('overview')}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${detailTab === 'overview'
                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-white/90 hover:text-white'
                       }`}
                   >
                     Player Overview
@@ -637,7 +637,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     onClick={() => setDetailTab('reservations')}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${detailTab === 'reservations'
                       ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-white/90 hover:text-white'
                       }`}
                   >
                     Ticket History ({customerDetail.reservations.length})
@@ -646,7 +646,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     onClick={() => setDetailTab('audit')}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${detailTab === 'audit'
                       ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/40'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-white/90 hover:text-white'
                       }`}
                   >
                     Audit Trail ({customerDetail.auditLogs.length})
@@ -670,21 +670,21 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-white/90 block">
                           Player Identification
                         </span>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Telegram User ID:</span>
+                          <span className="text-white/90">Telegram User ID:</span>
                           <span className="font-mono text-white font-bold">{customerDetail.telegramUserId}</span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Username:</span>
+                          <span className="text-white/90">Username:</span>
                           <span className="font-mono text-emerald-400 font-bold">
                             {customerDetail.username ? `@${customerDetail.username}` : '—'}
                           </span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Full Name:</span>
+                          <span className="text-white/90">Full Name:</span>
                           <span className="text-white font-bold">
                             {customerDetail.firstName || customerDetail.lastName
                               ? `${customerDetail.firstName || ''} ${customerDetail.lastName || ''}`.trim()
@@ -692,17 +692,17 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           </span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1">
-                          <span className="text-slate-400">Account Role:</span>
+                          <span className="text-white/90">Account Role:</span>
                           <span className="text-slate-300 font-mono font-bold">{customerDetail.role}</span>
                         </div>
                       </div>
 
                       <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-white/90 block">
                           Security & Non-Repudiation Status
                         </span>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Anti-Fraud Status:</span>
+                          <span className="text-white/90">Anti-Fraud Status:</span>
                           <span
                             className={`font-bold ${customerDetail.isBlocked ? 'text-rose-400' : 'text-emerald-400'
                               }`}
@@ -711,19 +711,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           </span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Registered At:</span>
+                          <span className="text-white/90">Registered At:</span>
                           <span className="text-slate-300">
                             {new Date(customerDetail.createdAt).toLocaleString()}
                           </span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1 border-b border-slate-800/80">
-                          <span className="text-slate-400">Last System Update:</span>
+                          <span className="text-white/90">Last System Update:</span>
                           <span className="text-slate-300">
                             {new Date(customerDetail.updatedAt).toLocaleString()}
                           </span>
                         </div>
                         <div className="text-xs flex items-center justify-between py-1">
-                          <span className="text-slate-400">Direct Audit History:</span>
+                          <span className="text-white/90">Direct Audit History:</span>
                           {onNavigateToAudit && (
                             <button
                               onClick={() => {
@@ -746,14 +746,14 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 {detailTab === 'reservations' && (
                   <div className="space-y-3">
                     {customerDetail.reservations.length === 0 ? (
-                      <div className="text-center py-10 text-slate-400 text-xs">
+                      <div className="text-center py-10 text-white/90 text-xs">
                         No reservations recorded for this player yet.
                       </div>
                     ) : (
                       <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60">
                         <table className="w-full text-left text-xs border-collapse">
                           <thead>
-                            <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                            <tr className="border-b border-slate-800 text-white/90 font-bold uppercase tracking-wider text-[10px]">
                               <th className="py-2.5 px-3">Reference</th>
                               <th className="py-2.5 px-3">Online House Campaign</th>
                               <th className="py-2.5 px-3 text-center">Status</th>
@@ -777,7 +777,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                       ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                                       : r.status === 'AWAITING_PAYMENT' || r.status === 'PENDING_REVIEW'
                                         ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                                        : 'bg-slate-800 text-slate-400'
+                                        : 'bg-slate-800 text-white/90'
                                       }`}
                                   >
                                     {r.status}
@@ -794,7 +794,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                       </span>
                                     ))}
                                     {r.items.length > 6 && (
-                                      <span className="text-[10px] text-slate-500 font-mono">
+                                      <span className="text-[10px] text-white/90 font-mono">
                                         +{r.items.length - 6} more
                                       </span>
                                     )}
@@ -803,7 +803,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                 <td className="py-2.5 px-3 text-right font-mono font-bold text-white">
                                   {formatETB(r.totalAmountMinor)}
                                 </td>
-                                <td className="py-2.5 px-3 text-slate-400 text-[11px] whitespace-nowrap">
+                                <td className="py-2.5 px-3 text-white/90 text-[11px] whitespace-nowrap">
                                   {new Date(r.createdAt).toLocaleDateString()}
                                 </td>
                               </tr>
@@ -819,7 +819,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 {detailTab === 'audit' && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between pb-1">
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-white/90">
                         Tamper-evident activity logged for this user
                       </span>
                       {onNavigateToAudit && (
@@ -837,7 +837,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     </div>
 
                     {customerDetail.auditLogs.length === 0 ? (
-                      <div className="text-center py-10 text-slate-400 text-xs">
+                      <div className="text-center py-10 text-white/90 text-xs">
                         No individual audit events recorded for this user yet.
                       </div>
                     ) : (
@@ -853,7 +853,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                               </span>
                               <div className="text-slate-300 text-[11px] font-mono">
                                 {log.details ? (
-                                  <span className="text-slate-400">
+                                  <span className="text-white/90">
                                     {(log.details as any).reason ||
                                       (log.details as any).note ||
                                       (log.details as any).lotteryTitle ||
@@ -864,7 +864,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                                 )}
                               </div>
                             </div>
-                            <div className="text-slate-500 text-[11px] shrink-0 font-mono">
+                            <div className="text-white/90 text-[11px] shrink-0 font-mono">
                               {new Date(log.createdAt).toLocaleString()}
                             </div>
                           </div>
@@ -889,7 +889,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           <div>
                             <div className="text-xs font-bold text-white">{win.prizeLabel}</div>
                             <div className="text-[11px] text-teal-300 font-semibold">{win.lotteryTitle}</div>
-                            <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                            <div className="text-[10px] text-white/90 mt-1 font-mono">
                               Winning Number: <strong className="text-white">#{win.winningNumber}</strong> • {new Date(win.createdAt).toLocaleDateString()}
                             </div>
                           </div>
@@ -921,7 +921,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <h3 className="text-base font-black text-white">
                   {blockTarget.isBlocked ? 'Restore Player Access' : 'Block Player Account'}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-white/90">
                   {blockTarget.isBlocked
                     ? 'Allow player to reserve Online House tickets again'
                     : 'Prevent player from reserving new tickets or participating in draws'}
@@ -931,19 +931,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
             <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-xs text-slate-300 space-y-1">
               <div>
-                <span className="text-slate-400">Player: </span>
+                <span className="text-white/90">Player: </span>
                 <strong className="text-white">
                   {blockTarget.firstName || blockTarget.username || `#${blockTarget.telegramUserId}`}
                 </strong>
               </div>
               <div>
-                <span className="text-slate-400">Telegram ID: </span>
+                <span className="text-white/90">Telegram ID: </span>
                 <span className="font-mono text-emerald-400">{blockTarget.telegramUserId}</span>
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
                 Reason for {blockTarget.isBlocked ? 'Unblocking' : 'Blocking'} (Logged to Audit Trail)
               </label>
               <textarea
@@ -955,7 +955,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     : 'e.g. Excessive hoarding of unpaid ticket reservations'
                 }
                 rows={3}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
               />
             </div>
 
@@ -969,7 +969,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               <button
                 onClick={() => setBlockTarget(null)}
                 disabled={isSubmittingBlock}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition-colors"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white/90 hover:text-white transition-colors"
               >
                 Cancel
               </button>

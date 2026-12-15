@@ -120,7 +120,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
               <h3 id="draw-verify-title" className="text-base font-black text-white">
                 Official Draw Summary
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-white/90">
                 Verified winner selection record &amp; ticket pool summary
               </p>
             </div>
@@ -128,7 +128,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white/90 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -141,7 +141,7 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
             <p className="text-sm font-bold text-slate-300">
               Checking official draw record...
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-white/90">
               Confirming winning ticket against locked campaign entries
             </p>
           </div>
@@ -203,23 +203,23 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 </div>
               </div>
               <div className="text-right text-xs">
-                <span className="text-slate-500 block text-[10px]">Candidate Pool</span>
+                <span className="text-white/90 block text-[10px]">Candidate Pool</span>
                 <span className="font-bold text-white font-mono">{data.eligibleCount} confirmed</span>
               </div>
             </div>
 
             {/* Audit Reference Parameters */}
             <div className="space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-white/90 flex items-center gap-1.5">
                 <Cpu className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Draw Audit References</span>
               </h4>
 
               {/* 1. Pre-Draw Lock Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                <div className="flex items-center justify-between text-slate-400">
+                <div className="flex items-center justify-between text-white/90">
                   <span className="font-bold flex items-center gap-1">
-                    <Hash className="w-3.5 h-3.5 text-slate-500" />
+                    <Hash className="w-3.5 h-3.5 text-white/90" />
                     1. Pre-Draw Lock Reference
                   </span>
                   <button
@@ -237,14 +237,14 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 <p className="font-mono text-[11px] text-slate-300 break-all select-all">
                   {data.serverSeedCommitment}
                 </p>
-                <p className="text-[10px] text-slate-500">
+                <p className="text-[10px] text-white/90">
                   Recorded before the draw ran so results cannot be altered afterwards.
                 </p>
               </div>
 
               {/* 2. Revealed Draw Seed */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                <div className="flex items-center justify-between text-slate-400">
+                <div className="flex items-center justify-between text-white/90">
                   <span className="font-bold flex items-center gap-1">
                     <Key className="w-3.5 h-3.5 text-amber-400" />
                     2. Revealed Draw Reference
@@ -264,14 +264,14 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 <p className="font-mono text-[11px] text-amber-300 break-all select-all">
                   {data.serverSeedRevealed}
                 </p>
-                <p className="text-[10px] text-slate-500">
+                <p className="text-[10px] text-white/90">
                   Status: {verificationResult.commitmentMatches ? 'Matches Pre-Draw Lock ✓' : 'Mismatch ✗'}
                 </p>
               </div>
 
               {/* 3. Ticket Pool Lock Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                <div className="flex items-center justify-between text-slate-400">
+                <div className="flex items-center justify-between text-white/90">
                   <span className="font-bold flex items-center gap-1">
                     <Hash className="w-3.5 h-3.5 text-cyan-400" />
                     3. Confirmed Ticket Pool Lock ID
@@ -291,14 +291,14 @@ export const DrawVerificationModal: React.FC<DrawVerificationModalProps> = ({
                 <p className="font-mono text-[11px] text-cyan-300 break-all select-all">
                   {data.snapshotHash}
                 </p>
-                <p className="text-[10px] text-slate-500">
+                <p className="text-[10px] text-white/90">
                   Locks the exact list of confirmed tickets before winner selection.
                 </p>
               </div>
 
               {/* 4. Draw Label Reference */}
               <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                <div className="flex items-center justify-between text-slate-400">
+                <div className="flex items-center justify-between text-white/90">
                   <span className="font-bold flex items-center gap-1">
                     <ExternalLink className="w-3.5 h-3.5 text-purple-400" />
                     4. Draw Session Reference

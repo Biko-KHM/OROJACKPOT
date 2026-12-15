@@ -382,7 +382,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-900/60 p-4 rounded-3xl border border-slate-800">
         {/* Campaign Dropdown */}
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+          <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
             Selected Campaign
           </label>
           <select
@@ -400,7 +400,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
         {/* Status Filter */}
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+          <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
             Status Filter
           </label>
           <select
@@ -418,7 +418,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
         {/* Search Number */}
         <div>
-          <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+          <label className="block text-[11px] font-bold text-white uppercase tracking-wider mb-1">
             Search Number
           </label>
           <div className="relative">
@@ -428,7 +428,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               placeholder="e.g. 42"
               value={searchNumber}
               onChange={(e) => setSearchNumber(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
             />
           </div>
         </div>
@@ -438,12 +438,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       {!isLoading && inventory.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">
+            <span className="text-white/90">
               Showing <span className="font-bold text-white">{totalItems === 0 ? 0 : startIndex + 1}</span>–
               <span className="font-bold text-white">{endIndex}</span> of{' '}
               <span className="font-bold text-emerald-400">{totalItems}</span> numbers
             </span>
-            <div className="hidden sm:flex items-center gap-1.5 ml-2 pl-3 border-l border-slate-800 text-[11px] text-slate-500">
+            <div className="hidden sm:flex items-center gap-1.5 ml-2 pl-3 border-l border-slate-800 text-[11px] text-white/90">
               <span className="inline-flex items-center gap-1 text-emerald-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 {inventory.filter((i) => i.status === 'AVAILABLE').length} Available
@@ -452,7 +452,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                 {inventory.filter((i) => i.status === 'HELD' || i.status === 'PENDING_REVIEW').length} Held
               </span>
-              <span className="inline-flex items-center gap-1 text-slate-400 ml-2">
+              <span className="inline-flex items-center gap-1 text-white/90 ml-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                 {inventory.filter((i) => i.status === 'RESERVED').length} Reserved
               </span>
@@ -460,7 +460,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-auto">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Per Page:</span>
+            <span className="text-[11px] font-bold text-white/90 uppercase tracking-wider">Per Page:</span>
             <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-950 border border-slate-800">
               {[20, 40, 100].map((size) => (
                 <button
@@ -469,7 +469,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   onClick={() => setPageSize(size)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${pageSize === size
                     ? 'bg-emerald-500 text-black shadow-sm font-extrabold'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                    : 'text-white/90 hover:text-white hover:bg-slate-900'
                     }`}
                 >
                   {size}
@@ -487,7 +487,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           subtitle="Scanning ticket allocations, reservations, and claimed numbers"
         />
       ) : inventory.length === 0 ? (
-        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800 text-slate-400 text-xs">
+        <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800 text-white/90 text-xs">
           No inventory numbers found for this campaign or filter.
         </div>
       ) : (
@@ -501,7 +501,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <col className="w-[18%]" />
               </colgroup>
               <thead>
-                <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-slate-400 font-bold uppercase tracking-wider text-[10px] divide-x divide-[#1a2230]/50">
+                <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-white/90 font-bold uppercase tracking-wider text-[10px] divide-x divide-[#1a2230]/50">
                   <th className="py-3 px-3.5 whitespace-nowrap">Number</th>
                   <th className="py-3 px-3.5 whitespace-nowrap">Status</th>
                   <th className="py-3 px-3.5 whitespace-nowrap">Customer</th>
@@ -527,7 +527,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               item.activeClaim.customerPhone ||
                               'Customer'}
                           </div>
-                          <div className="text-[10px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <div className="text-[10px] text-white/90 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             {item.activeClaim.customerPhone && (
                               <span className="font-mono text-emerald-400 tabular-nums">{item.activeClaim.customerPhone}</span>
                             )}
@@ -548,7 +548,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-600 font-mono">—</span>
+                        <span className="text-white/90 font-mono">—</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3.5 align-middle text-right whitespace-nowrap">
@@ -573,7 +573,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           <span>Release</span>
                         </button>
                       ) : (
-                        <span className="inline-flex items-center justify-center min-w-[92px] px-2.5 py-1 rounded-lg bg-slate-800/50 border border-slate-700/50 text-[11px] text-slate-400 font-mono">
+                        <span className="inline-flex items-center justify-center min-w-[92px] px-2.5 py-1 rounded-lg bg-slate-800/50 border border-slate-700/50 text-[11px] text-white/90 font-mono">
                           Locked
                         </span>
                       )}
@@ -587,10 +587,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           {/* Pagination Navigation Footer */}
           {totalPages > 1 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-4 rounded-2xl border border-[#1a2230] bg-[#0e131b] shadow-lg">
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-white/90">
                 Page <span className="font-bold text-white">{currentPage}</span> of{' '}
                 <span className="font-bold text-white">{totalPages}</span>{' '}
-                <span className="text-slate-500">({totalItems} numbers total)</span>
+                <span className="text-white/90">({totalItems} numbers total)</span>
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 flex-nowrap w-full sm:w-auto">
@@ -601,7 +601,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   disabled={currentPage === 1}
                   title="First Page"
                   aria-label="First Page"
-                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
+                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white/90 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
                 >
                   <ChevronsLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
@@ -624,7 +624,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   {getVisiblePages().map((pageNum, idx) => {
                     if (pageNum === '...') {
                       return (
-                        <span key={`ellipsis-${idx}`} className="px-1 text-xs text-slate-500 font-bold">
+                        <span key={`ellipsis-${idx}`} className="px-1 text-xs text-white/90 font-bold">
                           ...
                         </span>
                       );
@@ -638,7 +638,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         onClick={() => setCurrentPage(num)}
                         className={`min-w-[24px] sm:min-w-[28px] h-7 px-1.5 sm:px-2 rounded-lg text-xs font-bold transition-all ${isActive
                           ? 'bg-emerald-500 text-black font-extrabold shadow-md shadow-emerald-500/20'
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          : 'text-white/90 hover:text-white hover:bg-slate-800'
                           }`}
                       >
                         {num}
@@ -653,7 +653,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
                   aria-label="Next page"
-                  className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-[11px] sm:text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-30 disabled:bg-slate-950 disabled:text-slate-600 disabled:shadow-none disabled:cursor-not-allowed border border-emerald-500/30 disabled:border-slate-800 shrink-0 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-[11px] sm:text-xs shadow-md shadow-emerald-500/20 transition-all disabled:opacity-30 disabled:bg-slate-950 disabled:text-white/50 disabled:shadow-none disabled:cursor-not-allowed border border-emerald-500/30 disabled:border-slate-800 shrink-0 whitespace-nowrap"
                 >
                   <span>Next</span>
                   <span className="hidden sm:inline">{pageSize}</span>
@@ -667,7 +667,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   disabled={currentPage === totalPages}
                   title="Last Page"
                   aria-label="Last Page"
-                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
+                  className="p-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white/90 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed border border-slate-800 transition-colors shrink-0"
                 >
                   <ChevronsRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
@@ -762,7 +762,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       setCustomerPhone(e.target.value);
                       if (modalError) setModalError(null);
                     }}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 font-mono focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white font-mono focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -781,7 +781,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       setCustomerName(e.target.value);
                       if (modalError) setModalError(null);
                     }}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white placeholder:text-white/90 focus:outline-none focus:border-emerald-500"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -828,7 +828,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               type="button"
               onClick={() => setSelectedItemForRelease(null)}
               disabled={isReleasing}
-              className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+              className="absolute top-5 right-5 p-2 rounded-xl text-white/90 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               <X className="w-4 h-4" />
             </button>
@@ -839,7 +839,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </div>
               <div>
                 <h3 className="text-base font-black text-white">Release Ticket</h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-white/90">
                   Return ticket #{selectedItemForRelease.numberValue} back to AVAILABLE
                 </p>
               </div>
@@ -862,7 +862,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 type="button"
                 onClick={() => setSelectedItemForRelease(null)}
                 disabled={isReleasing}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white/90 hover:text-white hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>

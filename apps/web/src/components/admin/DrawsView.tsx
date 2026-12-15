@@ -248,14 +248,14 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               <span>Prize Draws &amp; Winner Selection</span>
             </h2>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-white/90 mt-1">
             Official automated draw system with locked ticket pools and fair winner selection.
           </p>
         </div>
 
         {/* Campaign Selector */}
         <div className="flex items-center gap-2">
-          <label htmlFor="lottery-select" className="text-xs text-slate-400 font-bold whitespace-nowrap">
+          <label htmlFor="lottery-select" className="text-xs text-white font-bold whitespace-nowrap">
             Campaign:
           </label>
           <select
@@ -319,7 +319,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                   {selectedLottery.status}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-white/90 mt-0.5">
                 Prize: <strong className="text-slate-200">{selectedLottery.prizeDescription}</strong> • Ticket Range:{' '}
                 {selectedLottery.numberStart} - {selectedLottery.numberEnd}
               </p>
@@ -328,13 +328,13 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
           <div className="flex items-center gap-4 text-xs">
             <div className="text-right">
-              <span className="text-slate-400 block text-[11px]">Ticket Price</span>
+              <span className="text-white/90 block text-[11px]">Ticket Price</span>
               <span className="font-bold text-white font-mono">
                 {(Number(selectedLottery.ticketPriceMinor) / 100).toFixed(2)} ETB
               </span>
             </div>
             <div className="text-right">
-              <span className="text-slate-400 block text-[11px]">Drawn Prizes</span>
+              <span className="text-white/90 block text-[11px]">Drawn Prizes</span>
               <span className="font-bold text-amber-400 font-mono">{draws.length}</span>
             </div>
           </div>
@@ -358,7 +358,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
           {/* Prize Configuration */}
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1.5">Prize Title / Label</label>
+            <label className="block text-xs font-bold text-white mb-1.5">Prize Title / Label</label>
             <div className="flex flex-wrap gap-2 mb-2">
               {['Grand Prize', '2nd Prize', '3rd Prize', 'Consolation Prize'].map((label) => (
                 <button
@@ -368,7 +368,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                     prizeLabel === label
                       ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                      : 'bg-slate-800 text-white/90 hover:text-white'
                   }`}
                 >
                   {label}
@@ -387,7 +387,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
           {/* Optional External Public Entropy (e.g., Bitcoin / Ethereum Block Hash) */}
           <div>
-            <label className="block text-xs font-bold text-slate-400 mb-1">
+            <label className="block text-xs font-bold text-white mb-1">
               External Public Beacon / Block Hash (Optional)
             </label>
             <input
@@ -397,7 +397,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               placeholder="Leave blank for automatic multi-party client seed derivation"
               className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 focus:outline-none focus:border-emerald-500"
             />
-            <p className="text-[10px] text-slate-500 mt-1">
+            <p className="text-[10px] text-white/90 mt-1">
               If omitted, public entropy is deterministically compiled from confirmed customer payment references, timestamps, and snapshot hashes.
             </p>
           </div>
@@ -417,7 +417,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               <p className="font-mono text-[11px] text-slate-300 break-all">
                 Commitment: {pendingCommitment.serverSeedCommitment}
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-white/90">
                 Snapshot: {pendingCommitment.eligibleCount} tickets frozen at{' '}
                 {new Date(pendingCommitment.committedAt).toLocaleTimeString()}
               </p>
@@ -441,7 +441,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
               <ShieldCheck className="w-4 h-4" />
               <span>Official Fair Draw Guarantees</span>
             </div>
-            <ul className="list-disc list-inside space-y-1 text-slate-400 text-[11px] pl-1">
+            <ul className="list-disc list-inside space-y-1 text-white/90 text-[11px] pl-1">
               <li>Confirmed ticket pool is locked prior to winner selection.</li>
               <li>Draw lock is recorded automatically before the winning number is picked.</li>
               <li>Unbiased random selection gives every confirmed ticket an equal chance.</li>
@@ -493,7 +493,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <p className="font-bold text-white">Campaign is not CLOSED for draw execution.</p>
-              <p className="text-slate-400 mt-0.5">
+              <p className="text-white/90 mt-0.5">
                 Campaign status is currently <strong className="text-amber-400">{selectedLottery.status}</strong>. Close ticket sales in the Campaigns tab before drawing winners.
               </p>
             </div>
@@ -505,19 +505,19 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
       <div className="space-y-4">
         <h3 className="text-base font-black text-white flex items-center gap-2">
           <span>Executed Draws & Results</span>
-          <span className="text-xs font-bold text-slate-400">({draws.length})</span>
+          <span className="text-xs font-bold text-white/90">({draws.length})</span>
         </h3>
 
         {drawsLoading ? (
-          <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center gap-3">
+          <div className="p-12 text-center text-xs text-white/90 flex flex-col items-center gap-3">
             <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
             <span>Loading draw history...</span>
           </div>
         ) : draws.length === 0 ? (
           <div className="p-12 rounded-3xl bg-slate-900/50 border border-slate-800 text-center">
-            <Trophy className="w-10 h-10 text-slate-700 mx-auto mb-3" />
+            <Trophy className="w-10 h-10 text-white/90 mx-auto mb-3" />
             <p className="text-sm font-bold text-slate-300">No draws executed for this campaign yet.</p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-white/90 mt-1">
               When a campaign closes, SUPERADMINs can draw prizes here.
             </p>
           </div>
@@ -559,11 +559,11 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                             {d.winner ? d.winner.telegramUserId : 'N/A'}
                           </span>
                           {d.winner?.username && (
-                            <span className="text-slate-400"> (@{d.winner.username})</span>
+                            <span className="text-white/90"> (@{d.winner.username})</span>
                           )}
                         </p>
                         {d.winner?.reservationReference && (
-                          <p className="text-slate-400 text-[11px]">
+                          <p className="text-white/90 text-[11px]">
                             Reservation Ref:{' '}
                             <span className="font-mono text-slate-300 font-bold">
                               {d.winner.reservationReference}
@@ -576,12 +576,12 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
 
                   {/* Cryptographic Proof & Announce Button */}
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 lg:text-right">
-                    <div className="space-y-1 text-xs text-slate-400">
+                    <div className="space-y-1 text-xs text-white/90">
                       <div>
                         Pool Size: <strong className="text-white">{d.eligibleCount} confirmed tickets</strong>
                       </div>
                       <div className="flex items-center gap-1.5 lg:justify-end">
-                        <Hash className="w-3.5 h-3.5 text-slate-500" />
+                        <Hash className="w-3.5 h-3.5 text-white/90" />
                         <span
                           className="text-[11px] font-mono text-slate-300 truncate max-w-[200px]"
                           title={d.snapshotHash || d.eligibleSetSha256}
@@ -591,7 +591,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                         <button
                           type="button"
                           onClick={() => copyToClipboard(d.snapshotHash || d.eligibleSetSha256)}
-                          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
+                          className="p-1 rounded hover:bg-slate-800 text-white/90 hover:text-white"
                           title="Copy Draw Reference"
                         >
                           {copiedHash === (d.snapshotHash || d.eligibleSetSha256) ? (
@@ -601,7 +601,7 @@ export const DrawsView: React.FC<DrawsViewProps> = ({ currentAdmin }) => {
                           )}
                         </button>
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-[10px] text-white/90">
                         Executed by {d.runner.email} • {new Date(d.createdAt).toLocaleString()}
                       </div>
                     </div>

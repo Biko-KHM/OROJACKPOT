@@ -41,12 +41,6 @@
 
     --radius: 0.75rem;
   }
-
-  input::placeholder,
-  textarea::placeholder {
-    color: #ffffff !important;
-    opacity: 0.85 !important;
-  }
 }
 
 html {
@@ -429,6 +423,18 @@ label,
 
 .neon-glow-card {
   animation: neon-pulse 3s infinite ease-in-out;
+}
+
+/* Global unlayered placeholder enforcement so placeholders stay bright white in all browsers & Telegram WebViews */
+input::placeholder,
+textarea::placeholder,
+input::-webkit-input-placeholder,
+textarea::-webkit-input-placeholder,
+input::-moz-placeholder,
+textarea::-moz-placeholder {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  opacity: 0.92 !important;
 }
 
 

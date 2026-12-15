@@ -168,19 +168,19 @@ export const ReservationsView: React.FC = () => {
         );
       case 'EXPIRED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold bg-slate-900 text-slate-400 border border-slate-800 shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold bg-slate-900 text-white/90 border border-slate-800 shrink-0">
             EXPIRED
           </span>
         );
       case 'CANCELLED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold bg-slate-900 text-slate-500 border border-slate-800 shrink-0">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold bg-slate-900 text-white/90 border border-slate-800 shrink-0">
             CANCELLED
           </span>
         );
       default:
         return (
-          <span className="px-2 py-0.5 rounded-md text-[9.5px] bg-slate-800 text-slate-400">
+          <span className="px-2 py-0.5 rounded-md text-[9.5px] bg-slate-800 text-white/90">
             {status}
           </span>
         );
@@ -193,7 +193,7 @@ export const ReservationsView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#1a2230]">
         <div>
           <h2 className="text-xl font-black text-white tracking-tight">Reservations Search & Audit</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-white/90 mt-0.5">
             Real-time status tracking for customer ticket holds, payments, and settlements
           </p>
         </div>
@@ -216,7 +216,7 @@ export const ReservationsView: React.FC = () => {
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                 statusFilter === st
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/40'
-                  : 'bg-[#131923] text-slate-400 hover:text-white hover:bg-[#1a2230] border border-[#1a2230]'
+                  : 'bg-[#131923] text-white/90 hover:text-white hover:bg-[#1a2230] border border-[#1a2230]'
               }`}
             >
               {st}
@@ -225,13 +225,13 @@ export const ReservationsView: React.FC = () => {
         </div>
 
         <div className="relative sm:w-72">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search reference or @username..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#080b10] border border-[#1a2230] text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
           />
         </div>
       </div>
@@ -244,14 +244,14 @@ export const ReservationsView: React.FC = () => {
           subtitle="Querying hold states, customer accounts, and countdown timers"
         />
       ) : reservations.length === 0 ? (
-        <div className="text-center py-12 bg-[#0e131b]/60 rounded-2xl border border-[#1a2230] text-slate-400 text-xs">
+        <div className="text-center py-12 bg-[#0e131b]/60 rounded-2xl border border-[#1a2230] text-white/90 text-xs">
           No reservations found matching the search criteria.
         </div>
       ) : (
         <div className="space-y-2.5">
           {/* Header Quick Navigator */}
           <div className="flex items-center justify-between px-1 text-xs">
-            <span className="text-slate-400 text-[11px]">
+            <span className="text-white/90 text-[11px]">
               Showing <span className="text-white font-bold">{startRecord}</span> –{' '}
               <span className="text-white font-bold">{endRecord}</span> of{' '}
               <span className="text-emerald-400 font-extrabold">{totalCount}</span> reservations
@@ -296,7 +296,7 @@ export const ReservationsView: React.FC = () => {
                 <col className="w-[9%]" />
               </colgroup>
               <thead>
-                <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-slate-400 font-bold uppercase tracking-wider text-[9px] sm:text-[9.5px]">
+                <tr className="border-b border-[#1a2230] bg-[#080b10]/95 text-white/90 font-bold uppercase tracking-wider text-[9px] sm:text-[9.5px]">
                   <th className="py-2.5 px-3">Reference</th>
                   <th className="py-2.5 px-2.5">Status</th>
                   <th className="py-2.5 px-2.5">Campaign</th>
@@ -327,7 +327,7 @@ export const ReservationsView: React.FC = () => {
                               e.stopPropagation();
                               copyCode(res.publicReference);
                             }}
-                            className="text-slate-500 hover:text-emerald-400 transition-colors p-0.5 shrink-0"
+                            className="text-white/90 hover:text-emerald-400 transition-colors p-0.5 shrink-0"
                             title="Copy reference code"
                           >
                             {copiedCode === res.publicReference ? (
@@ -369,7 +369,7 @@ export const ReservationsView: React.FC = () => {
                           <div className="font-semibold text-white text-[10.5px] truncate">
                             {res.user.username ? `@${res.user.username}` : 'Customer'}
                           </div>
-                          <div className="text-[9px] text-slate-500 font-mono">
+                          <div className="text-[9px] text-white/90 font-mono">
                             TG: {res.user.telegramUserId}
                           </div>
                         </div>
@@ -391,7 +391,7 @@ export const ReservationsView: React.FC = () => {
                               </span>
                             ))}
                             {res.items.length > 2 && (
-                              <span className="text-[8.5px] text-slate-500 font-bold">
+                              <span className="text-[8.5px] text-white/90 font-bold">
                                 +{res.items.length - 2}
                               </span>
                             )}
@@ -429,7 +429,7 @@ export const ReservationsView: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 px-1">
             {/* Page Size Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-400">Rows per view:</span>
+              <span className="text-[11px] text-white/90">Rows per view:</span>
               <select
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
@@ -465,13 +465,13 @@ export const ReservationsView: React.FC = () => {
 
                       return (
                         <React.Fragment key={p}>
-                          {hasGap && <span className="text-slate-600 px-1 text-xs">…</span>}
+                          {hasGap && <span className="text-white/90 px-1 text-xs">…</span>}
                           <button
                             onClick={() => setCurrentPage(p)}
                             className={`w-7 h-7 rounded-lg text-xs font-bold font-mono transition-all ${
                               p === validPage
                                 ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
-                                : 'bg-[#0e131b] hover:bg-[#131923] border border-[#1a2230] text-slate-400 hover:text-white'
+                                : 'bg-[#0e131b] hover:bg-[#131923] border border-[#1a2230] text-white/90 hover:text-white'
                             }`}
                           >
                             {p}
@@ -507,7 +507,7 @@ export const ReservationsView: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-white">Reservation Details</h3>
-                  <span className="text-[10px] text-slate-400 font-mono">
+                  <span className="text-[10px] text-white/90 font-mono">
                     Entry {inspectIndex + 1} of {reservations.length}
                   </span>
                 </div>
@@ -536,7 +536,7 @@ export const ReservationsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setInspectIndex(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#131923] transition-colors ml-1"
+                  className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-[#131923] transition-colors ml-1"
                   title="Close (Esc)"
                 >
                   <X className="w-4 h-4" />
@@ -547,7 +547,7 @@ export const ReservationsView: React.FC = () => {
             {/* Reference & Status Hero Card */}
             <div className="p-4 rounded-2xl bg-[#080b10] border border-[#1a2230] flex items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider mb-0.5">
+                <span className="text-[10px] uppercase font-bold text-white/90 block tracking-wider mb-0.5">
                   Public Reference Code
                 </span>
                 <div className="flex items-center gap-2">
@@ -556,7 +556,7 @@ export const ReservationsView: React.FC = () => {
                   </span>
                   <button
                     onClick={() => copyCode(activeReservation.publicReference)}
-                    className="p-1 rounded-md text-slate-400 hover:text-emerald-400 transition-colors"
+                    className="p-1 rounded-md text-white/90 hover:text-emerald-400 transition-colors"
                     title="Copy code"
                   >
                     {copiedCode === activeReservation.publicReference ? (
@@ -573,53 +573,53 @@ export const ReservationsView: React.FC = () => {
             {/* Meta Grid */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-2xl bg-[#080b10] border border-[#1a2230]">
-                <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                <div className="flex items-center gap-1.5 text-white/90 text-[10px] font-bold uppercase tracking-wider mb-1">
                   <Layers className="w-3 h-3 text-emerald-400" />
                   <span>Campaign</span>
                 </div>
                 <div className="font-bold text-white text-xs truncate">
                   {activeReservation.lottery.title}
                 </div>
-                <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                <div className="text-[10px] text-white/90 font-mono mt-0.5">
                   /{activeReservation.lottery.slug}
                 </div>
               </div>
 
               <div className="p-3 rounded-2xl bg-[#080b10] border border-[#1a2230]">
-                <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                <div className="flex items-center gap-1.5 text-white/90 text-[10px] font-bold uppercase tracking-wider mb-1">
                   <User className="w-3 h-3 text-emerald-400" />
                   <span>Customer</span>
                 </div>
                 <div className="font-bold text-white text-xs truncate">
                   {activeReservation.user.username ? `@${activeReservation.user.username}` : 'Direct Customer'}
                 </div>
-                <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                <div className="text-[10px] text-white/90 font-mono mt-0.5">
                   TG: {activeReservation.user.telegramUserId}
                 </div>
               </div>
 
               <div className="p-3 rounded-2xl bg-[#080b10] border border-[#1a2230]">
-                <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                <div className="flex items-center gap-1.5 text-white/90 text-[10px] font-bold uppercase tracking-wider mb-1">
                   <Ticket className="w-3 h-3 text-emerald-400" />
                   <span>Total Amount</span>
                 </div>
                 <div className="font-mono font-extrabold text-emerald-400 text-sm">
                   {formatETB(activeReservation.totalAmountMinor)}
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
+                <div className="text-[10px] text-white/90 mt-0.5">
                   {activeReservation.ticketCount} tickets
                 </div>
               </div>
 
               <div className="p-3 rounded-2xl bg-[#080b10] border border-[#1a2230]">
-                <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                <div className="flex items-center gap-1.5 text-white/90 text-[10px] font-bold uppercase tracking-wider mb-1">
                   <Clock className="w-3 h-3 text-emerald-400" />
                   <span>Submissions</span>
                 </div>
                 <div className="font-bold text-white text-xs">
                   {activeReservation.paymentSubmissionsCount} payment proof(s)
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
+                <div className="text-[10px] text-white/90 mt-0.5">
                   {activeReservation.submittedAt
                     ? `Paid: ${new Date(activeReservation.submittedAt).toLocaleTimeString()}`
                     : 'Awaiting payment proof'}
@@ -633,7 +633,7 @@ export const ReservationsView: React.FC = () => {
                 <span className="text-[10.5px] font-bold text-slate-300">
                   Reserved Numbers ({activeReservation.items.length})
                 </span>
-                <span className="text-[10px] text-slate-500 font-mono">
+                <span className="text-[10px] text-white/90 font-mono">
                   {formatETB(activeReservation.totalAmountMinor)} total
                 </span>
               </div>
@@ -650,10 +650,10 @@ export const ReservationsView: React.FC = () => {
             </div>
 
             {/* Timeline Notes */}
-            <div className="p-3 rounded-2xl bg-[#080b10]/60 border border-[#1a2230] text-[11px] text-slate-400 space-y-1">
+            <div className="p-3 rounded-2xl bg-[#080b10]/60 border border-[#1a2230] text-[11px] text-white/90 space-y-1">
               {activeReservation.holdExpiresAt && (
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Hold Expiration:</span>
+                  <span className="text-white/90">Hold Expiration:</span>
                   <span className="font-mono text-amber-400">
                     {new Date(activeReservation.holdExpiresAt).toLocaleString()}
                   </span>
@@ -661,7 +661,7 @@ export const ReservationsView: React.FC = () => {
               )}
               {activeReservation.submittedAt && (
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Payment Submitted:</span>
+                  <span className="text-white/90">Payment Submitted:</span>
                   <span className="font-mono text-slate-300">
                     {new Date(activeReservation.submittedAt).toLocaleString()}
                   </span>
@@ -669,7 +669,7 @@ export const ReservationsView: React.FC = () => {
               )}
               {activeReservation.reviewedAt && (
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-slate-500">Admin Reviewed:</span>
+                  <span className="text-white/90">Admin Reviewed:</span>
                   <div className="flex items-center gap-2 flex-wrap">
                     {activeReservation.reviewedByUser && (
                       <ReviewerBadge
@@ -696,7 +696,7 @@ export const ReservationsView: React.FC = () => {
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Previous</span>
-                <span className="text-[10px] text-slate-500 font-mono hidden sm:inline">[←]</span>
+                <span className="text-[10px] text-white/90 font-mono hidden sm:inline">[←]</span>
               </button>
 
               <button

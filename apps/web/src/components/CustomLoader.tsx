@@ -118,7 +118,7 @@ export const CustomLoader: React.FC<CustomLoaderProps> = ({
           </span>
         </p>
         {subtitle && (
-          <p className="text-[11px] text-fulus-muted font-medium tracking-tight">
+          <p className="text-[11px] text-white/90 font-medium tracking-tight">
             {subtitle}
           </p>
         )}

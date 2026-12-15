@@ -62,7 +62,7 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
           <h1 className="text-2xl font-bold font-display tracking-tight text-white">
             Mandatory Password Update
           </h1>
-          <p className="text-xs text-fulus-muted mt-1">
+          <p className="text-xs text-white/90 mt-1">
             First Login Security Requirement • {admin.email}
           </p>
         </div>
@@ -91,37 +91,37 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-[#94a3b8] uppercase tracking-wider">
+              <label className="block text-xs font-bold text-white uppercase tracking-wider">
                 Current Temporary Password
               </label>
               <span className="text-[10px] text-amber-400 font-medium">Optional for first-login reset</span>
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showCurrentPassword ? 'text' : 'password'}
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="Enter temporary password"
-                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
+                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                 title={showCurrentPassword ? 'Hide password' : 'Show password'}
               >
-                {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#64748b]" />}
+                {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-white/90" />}
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#94a3b8] mb-1.5 uppercase tracking-wider">
+            <label className="block text-xs font-bold text-white mb-1.5 uppercase tracking-wider">
               New Private Password *
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showNewPassword ? 'text' : 'password'}
                 required
@@ -129,25 +129,25 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="At least 4 characters"
-                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
+                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                 title={showNewPassword ? 'Hide password' : 'Show password'}
               >
-                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#64748b]" />}
+                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-white/90" />}
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#94a3b8] mb-1.5 uppercase tracking-wider">
+            <label className="block text-xs font-bold text-white mb-1.5 uppercase tracking-wider">
               Confirm New Password *
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-white/90 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
@@ -155,26 +155,26 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Repeat new password"
-                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
+                className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#131923] border border-[#1a2230] text-sm text-white placeholder-white focus:outline-none focus:border-[#00d26a] focus:ring-1 focus:ring-[#00d26a] transition-colors font-mono"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#00d26a] p-1 transition-colors"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/90 hover:text-[#00d26a] p-1 transition-colors"
                 title={showConfirmPassword ? 'Hide password' : 'Show password'}
               >
-                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#64748b]" />}
+                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-white/90" />}
               </button>
             </div>
           </div>
 
           {/* Password Validation Checklist (Simple 2-Step Check) */}
           <div className="p-3 rounded-xl bg-[#080b10] border border-[#1a2230] space-y-1.5 text-[11px]">
-            <div className={`flex items-center gap-2 ${hasMinLength ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+            <div className={`flex items-center gap-2 ${hasMinLength ? 'text-[#00d26a]' : 'text-white/90'}`}>
               <Check className={`w-3.5 h-3.5 ${hasMinLength ? 'opacity-100' : 'opacity-30'}`} />
               <span>At least 4 characters in length</span>
             </div>
-            <div className={`flex items-center gap-2 ${passwordsMatch ? 'text-[#00d26a]' : 'text-[#64748b]'}`}>
+            <div className={`flex items-center gap-2 ${passwordsMatch ? 'text-[#00d26a]' : 'text-white/90'}`}>
               <Check className={`w-3.5 h-3.5 ${passwordsMatch ? 'opacity-100' : 'opacity-30'}`} />
               <span>Passwords match</span>
             </div>
@@ -196,7 +196,7 @@ export const ForceChangePassword: React.FC<ForceChangePasswordProps> = ({
           </button>
         </form>
 
-        <div className="mt-6 pt-4 border-t border-[#1a2230] flex items-center justify-between text-[11px] text-[#64748b]">
+        <div className="mt-6 pt-4 border-t border-[#1a2230] flex items-center justify-between text-[11px] text-white/90">
           <span>Need help? Contact Superadmin</span>
           <button
             type="button"

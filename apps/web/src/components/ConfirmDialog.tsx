@@ -122,7 +122,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             >
               {title}
             </h3>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed whitespace-pre-line">
+            <p className="text-xs text-white/90 mt-1 leading-relaxed whitespace-pre-line">
               {description}
             </p>
           </div>
@@ -131,7 +131,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               type="button"
               onClick={onCancel}
               aria-label="Close dialog"
-              className="p-1 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+              className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -140,7 +140,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
         {inputLabel && (
           <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+            <label className="block text-[11px] font-bold text-white uppercase tracking-wider">
               {inputLabel}
             </label>
             <input
@@ -153,7 +153,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               placeholder={inputPlaceholder}
               disabled={isProcessing}
               autoFocus
-              className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-white focus:outline-none focus:border-emerald-500"
             />
           </div>
         )}

@@ -191,11 +191,11 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
   if (campaigns.length === 0) {
     return (
       <div className="max-w-md mx-auto my-8 sm:my-12 p-6 sm:p-8 text-center rounded-2xl bg-slate-900/60 border border-slate-800 backdrop-blur-sm">
-        <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-800 flex items-center justify-center text-slate-400">
+        <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-800 flex items-center justify-center text-white/90">
           <Trophy className="w-6 h-6 text-emerald-400" />
         </div>
         <h3 className="text-base font-bold text-slate-200">{t('openCampaigns')}</h3>
-        <p className="text-xs text-slate-400 mt-1">{t('noActiveCampaigns')}</p>
+        <p className="text-xs text-white/90 mt-1">{t('noActiveCampaigns')}</p>
       </div>
     );
   }
@@ -320,7 +320,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                       <h3 className="text-sm sm:text-base font-extrabold text-white leading-tight truncate font-display mt-0.5">
                         {camp.prizeDescription}
                       </h3>
-                      <p className="text-xs text-fulus-muted font-medium truncate">{camp.title}</p>
+                      <p className="text-xs text-white/90 font-medium truncate">{camp.title}</p>
                     </div>
                   </div>
 
@@ -404,7 +404,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
 
                 {/* Bottom Row: 100% Trusted Badge & Celebrate Buttons */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-1 relative z-10">
-                  <div className="flex items-center gap-1.5 text-[10.5px] text-fulus-muted">
+                  <div className="flex items-center gap-1.5 text-[10.5px] text-white/90">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#00d26a] shrink-0" />
                     <span>Verified Random • 100% Fair</span>
                   </div>
@@ -695,7 +695,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                         {isDraft ? `${total.toLocaleString()} tix` : `${percentage}%`}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">
+                    <p className="text-[11px] text-white/90 font-medium truncate mt-0.5">
                       {camp.description?.trim() || `Range #${camp.numberStart} – #${camp.numberEnd}`}
                     </p>
                   </div>
@@ -720,7 +720,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                       <span className="block text-xs font-extrabold text-white font-mono truncate">
                         {isDraft ? total.toLocaleString() : `${sold}/${total}`}
                       </span>
-                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
+                      <span className="block text-[9.5px] text-white/90 font-medium truncate">
                         {isDraft ? 'Total Pool' : 'Tickets Sold'}
                       </span>
                     </div>
@@ -732,7 +732,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                       >
                         {isDraft ? `#${camp.numberStart}–#${camp.numberEnd}` : availableCount.toLocaleString()}
                       </span>
-                      <span className="block text-[9.5px] text-slate-500 font-medium truncate">
+                      <span className="block text-[9.5px] text-white/90 font-medium truncate">
                         {isDraft ? 'Range' : 'Tickets Left'}
                       </span>
                     </div>
@@ -787,7 +787,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
             {/* Close button */}
             <button
               onClick={() => setSelectedComingSoon(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+              className="absolute top-4 right-4 p-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700 text-white/90 hover:text-white transition-colors"
               title="Close"
             >
               <X className="w-4 h-4" />
@@ -815,19 +815,19 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                 <span>{t('comingSoonBadge')}</span>
               </div>
               <h3 className="text-lg font-black text-white">{selectedComingSoon.prizeDescription}</h3>
-              <p className="text-xs text-slate-400 mt-0.5">{selectedComingSoon.title}</p>
+              <p className="text-xs text-white/90 mt-0.5">{selectedComingSoon.title}</p>
             </div>
 
             {/* Campaign Key Details */}
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-center">
-                <span className="text-[10px] text-slate-400 block font-medium">{t('ticketPrice')}</span>
+                <span className="text-[10px] text-white/90 block font-medium">{t('ticketPrice')}</span>
                 <span className="text-sm font-black text-amber-400 font-mono mt-0.5 block">
                   {(Number(selectedComingSoon.ticketPriceMinor) / 100).toFixed(2)} ETB
                 </span>
               </div>
               <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-center">
-                <span className="text-[10px] text-slate-400 block font-medium">{t('numbersRange')}</span>
+                <span className="text-[10px] text-white/90 block font-medium">{t('numbersRange')}</span>
                 <span className="text-sm font-black text-white font-mono mt-0.5 block">
                   #{selectedComingSoon.numberStart} – #{selectedComingSoon.numberEnd}
                 </span>
@@ -874,14 +874,14 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   <h3 className="text-sm sm:text-base font-extrabold text-white">
                     Verify Manual Draw
                   </h3>
-                  <p className="text-[11px] text-fulus-muted font-medium truncate max-w-xs">
+                  <p className="text-[11px] text-white/90 font-medium truncate max-w-xs">
                     {verifyDrawCampaign.title}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setVerifyDrawCampaign(null)}
-                className="p-1.5 rounded-xl text-[#94a3b8] hover:text-white hover:bg-[#131923] transition-colors"
+                className="p-1.5 rounded-xl text-white/90 hover:text-white hover:bg-[#131923] transition-colors"
                 title="Close"
               >
                 <X className="w-4 h-4" />
@@ -939,7 +939,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                     className="w-full h-full object-contain"
                   />
                 </div>
-                <p className="text-[10.5px] text-fulus-muted text-center">
+                <p className="text-[10.5px] text-white/90 text-center">
                   Official drawing video recorded and verified by Online House administration.
                 </p>
               </div>
@@ -949,7 +949,7 @@ export const CampaignList: React.FC<CampaignListProps> = React.memo(({
                   <Video className="w-6 h-6 animate-pulse" />
                 </div>
                 <h4 className="text-sm font-bold text-white">Draw Video Being Uploaded</h4>
-                <p className="text-xs text-fulus-muted max-w-sm mx-auto">
+                <p className="text-xs text-white/90 max-w-sm mx-auto">
                   The manual draw has concluded! The administrator is uploading the video evidence to Telegram. Please check back shortly.
                 </p>
               </div>

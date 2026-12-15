@@ -194,7 +194,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         <span className="leading-none">{activeOption.shortLabel}</span>
         <ChevronDown
           className={`w-3 h-3 transition-transform duration-150 ${
-            isOpen ? 'rotate-180 text-[#00d26a]' : 'text-slate-400 group-hover:text-white'
+            isOpen ? 'rotate-180 text-[#00d26a]' : 'text-white/90 group-hover:text-white'
           }`}
         />
       </button>
@@ -232,7 +232,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                       className={`w-7 text-center text-[9px] font-black py-0.5 rounded ${
                         isSelected
                           ? 'bg-[#00d26a]/20 text-[#00d26a]'
-                          : 'bg-[#131923] text-slate-400'
+                          : 'bg-[#131923] text-white/90'
                       }`}
                     >
                       {option.shortLabel}

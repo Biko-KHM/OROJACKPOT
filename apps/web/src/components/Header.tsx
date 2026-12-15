@@ -97,7 +97,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
           className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-98 ${
             currentTab === 'campaigns'
               ? 'bg-[#0c251b] text-fulus-green border border-[#123c2a] shadow-sm'
-              : 'text-fulus-muted hover:text-white hover:bg-[#0e131b]'
+              : 'text-white/90 hover:text-white hover:bg-[#0e131b]'
           }`}
         >
           <Ticket className="w-4 h-4" />
@@ -109,7 +109,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ currentTab, onSelectT
           className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-98 ${
             currentTab === 'history'
               ? 'bg-[#0c251b] text-fulus-green border border-[#123c2a] shadow-sm'
-              : 'text-fulus-muted hover:text-white hover:bg-[#0e131b]'
+              : 'text-white/90 hover:text-white hover:bg-[#0e131b]'
           }`}
         >
           <History className="w-4 h-4" />

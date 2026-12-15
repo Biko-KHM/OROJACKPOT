@@ -529,7 +529,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
               <h3 className="text-xs sm:text-sm font-extrabold text-white leading-tight font-display">
                 {isExpired ? t('statusExpired') : t('holdTimeRemaining')}
               </h3>
-              <p className="text-[11px] sm:text-xs text-fulus-muted mt-0.5">{t('holdNotice')}</p>
+              <p className="text-[11px] sm:text-xs text-white/90 mt-0.5">{t('holdNotice')}</p>
             </div>
           </div>
 
@@ -545,7 +545,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
 
         {/* Selected numbers chips & total price breakdown */}
         <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
-          <div className="text-fulus-muted flex items-center flex-wrap gap-1.5 min-w-0">
+          <div className="text-white/90 flex items-center flex-wrap gap-1.5 min-w-0">
             <span className="font-semibold text-slate-300 shrink-0">
               Tickets ({reservation.ticketCount} × {unitPriceEtb} ETB):
             </span>
@@ -606,7 +606,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                     {acc.accountNumber}
                   </span>
                   {acc.accountName && (
-                    <span className="text-xs text-fulus-muted block truncate mt-0.5">{acc.accountName}</span>
+                    <span className="text-xs text-white/90 block truncate mt-0.5">{acc.accountName}</span>
                   )}
                 </div>
               </div>
@@ -624,7 +624,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
         })}
 
         {paymentData.note && (
-          <div className="p-2.5 rounded-xl bg-[#0b0e14] border border-fulus-border/60 text-[11px] text-fulus-muted flex items-start gap-2">
+          <div className="p-2.5 rounded-xl bg-[#0b0e14] border border-fulus-border/60 text-[11px] text-white/90 flex items-start gap-2">
             <span className="text-fulus-green font-bold shrink-0">ℹ</span>
             <span className="leading-relaxed">
               {paymentData.note.replace(/Please include your reservation code in deposit description\.?/gi, 'Please upload your payment screenshot after completing transfer.').trim()}
@@ -640,7 +640,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             <UploadCloud className="w-4 h-4 text-fulus-green" />
             {t('uploadProof')}
           </h3>
-          <p className="text-[11px] sm:text-xs text-fulus-muted mt-0.5">{t('uploadHint')}</p>
+          <p className="text-[11px] sm:text-xs text-white/90 mt-0.5">{t('uploadHint')}</p>
         </div>
 
         {/* File Picker Card with Mobile Live Preview */}
@@ -669,7 +669,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                 <FileCheck className="w-8 h-8" />
               )}
               <span className="text-xs font-bold text-white max-w-xs truncate">{file.name}</span>
-              <span className="text-[10px] text-fulus-muted">
+              <span className="text-[10px] text-white/90">
                 {(file.size / 1024).toFixed(1)} KB • Tap to change
               </span>
               <button
@@ -686,14 +686,14 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center space-y-2 text-fulus-muted py-2">
+            <div className="flex flex-col items-center justify-center space-y-2 text-white/90 py-2">
               <div className="w-10 h-10 rounded-full bg-[#131923] flex items-center justify-center text-fulus-green">
                 <UploadCloud className="w-5 h-5" />
               </div>
               <span className="text-xs font-bold text-slate-300">
                 Tap to capture or upload receipt screenshot
               </span>
-              <span className="text-[10px] text-fulus-dim">
+              <span className="text-[10px] text-white/90">
                 Supports JPEG, PNG, WebP or PDF (max 5 MB)
               </span>
             </div>
@@ -705,12 +705,12 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* Full Name */}
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+              <label className="block text-xs font-bold text-white uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>{t('fullNameLabel')}</span>
-                <span className="text-xs text-slate-500 font-medium lowercase font-mono">optional</span>
+                <span className="text-xs text-white/90 font-medium lowercase font-mono">optional</span>
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={fullNameInput}
@@ -719,7 +719,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={t('namePlaceholder')}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border border-fulus-border text-xs sm:text-sm text-white placeholder-fulus-dim focus:outline-none focus:border-emerald-500 font-medium transition-colors"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border border-fulus-border text-xs sm:text-sm text-white placeholder-white focus:outline-none focus:border-emerald-500 font-medium transition-colors"
                   disabled={isSubmitting || isExpired}
                 />
               </div>
@@ -727,7 +727,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
 
             {/* Phone Number */}
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+              <label className="block text-xs font-bold text-white uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>{t('phoneNumberLabel')}</span>
                 <span
                   className={`text-xs font-bold lowercase font-mono ${
@@ -738,7 +738,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                 </span>
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Phone className="w-4 h-4 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="tel"
                   required
@@ -748,7 +748,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={t('phonePlaceholder')}
-                  className={`w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border text-xs sm:text-sm text-white placeholder-fulus-dim focus:outline-none focus:border-emerald-500 font-mono font-medium transition-colors ${
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border text-xs sm:text-sm text-white placeholder-white focus:outline-none focus:border-emerald-500 font-mono font-medium transition-colors ${
                     !phoneInput.trim() && errorMessage ? 'border-rose-500/60' : 'border-fulus-border'
                   }`}
                   disabled={isSubmitting || isExpired}
@@ -824,7 +824,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                   >
                     {t('cancelConfirmTitle')}
                   </h4>
-                  <p className="text-[11px] font-mono text-fulus-muted mt-0.5">
+                  <p className="text-[11px] font-mono text-white/90 mt-0.5">
                     {amountEtb} ETB • {reservation.ticketCount}{' '}
                     {reservation.ticketCount === 1 ? 'ticket' : 'tickets'}
                   </p>
@@ -856,7 +856,7 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
                     </span>
                   ))}
                   {reservation.items.length > 6 && (
-                    <span className="text-[11px] font-mono font-semibold text-fulus-muted px-1">
+                    <span className="text-[11px] font-mono font-semibold text-white/90 px-1">
                       +{reservation.items.length - 6} more
                     </span>
                   )}
