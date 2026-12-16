@@ -11,6 +11,8 @@ import { SettingsView } from '../src/components/admin/SettingsView.js';
 import { InventoryView } from '../src/components/admin/InventoryView.js';
 import { ForceChangePassword } from '../src/components/admin/ForceChangePassword.js';
 import { AdminUser, AdminOverview, AdminLottery, PaymentSubmissionReviewItem } from '../src/types/index.js';
+import { appQueryClient } from '../src/lib/queryClient.js';
+import { applyRealtimeEvent } from '../src/lib/realtimeSync.js';
 import {
   clearClientCache,
   setStoredAdminSession,
@@ -2178,14 +2180,33 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     });
   });
 
-  it('22. CampaignsView Sync Channel starts background sync (no 20s timeout abort) and blocks duplicate clicks within 1 minute with friendly status notice', async () => {
+  it('22. CampaignsView Sync Channel shows live Posting (sent/total) until backend completes (>1m), allows clicking while posting, and restores Sync Channel when done', async () => {
     localStorage.removeItem('orojackpot_channel_sync_cooldowns_v1');
     let syncPostCalls = 0;
+    let serverActiveStatus: Record<string, any> = {};
 
     global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
       const urlStr = url.toString();
+      if (urlStr.includes('/channel-sync-status')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ active: serverActiveStatus }),
+        } as Response);
+      }
       if (urlStr.includes('/sync-channel') && options?.method === 'POST') {
         syncPostCalls++;
+        serverActiveStatus = {
+          'camp-sync-5000': {
+            lotteryId: 'camp-sync-5000',
+            isPosting: true,
+            status: 'posting',
+            sentChunks: 0,
+            totalChunks: 49,
+            startedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        };
         return Promise.resolve({
           ok: true,
           status: 200,
@@ -2193,10 +2214,13 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
             ok: true,
             started: true,
             background: true,
+            isPosting: true,
+            sentChunks: 0,
+            totalChunks: 49,
             channelConfigured: true,
             cooldownSeconds: 60,
             message:
-              'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically.',
+              'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically until finished.',
           }),
         } as Response);
       }
@@ -2225,18 +2249,65 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     fireEvent.click(syncBtn);
 
     expect(
-      await screen.findByText(/safely close the Mini App — posting continues automatically/i),
+      await screen.findByText(/safely close the Mini App — posting continues automatically until finished/i),
     ).toBeInTheDocument();
     expect(syncPostCalls).toBe(1);
-    expect(screen.getByText(/Posting \(\d+s\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Posting (0/49)')).toBeInTheDocument();
 
-    // Clicking a second time within 1 minute does NOT trigger a duplicate API request and notifies Superadmin clearly
+    // Live Socket.IO progress updates chunk count without reverting after 60s
+    act(() => {
+      serverActiveStatus['camp-sync-5000'].sentChunks = 22;
+      applyRealtimeEvent(
+        appQueryClient,
+        'channel-sync:updated',
+        {
+          lotteryId: 'camp-sync-5000',
+          isPosting: true,
+          status: 'posting',
+          sentChunks: 22,
+          totalChunks: 49,
+          startedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        { isAdmin: true },
+      );
+    });
+    expect(screen.getByText('Posting (22/49)')).toBeInTheDocument();
+
+    // Clicking the button WHILE numbers are posting tells Superadmin it is still in progress and does not double-post
     fireEvent.click(screen.getByRole('button', { name: /Sync Channel/i }));
-
     expect(
-      await screen.findByText(/Numbers are already being posted to your Telegram group\/channel/i),
+      await screen.findByText(/Posting numbers to your Telegram group\/channel is still in progress \(22\/49 messages sent\)/i),
     ).toBeInTheDocument();
     expect(syncPostCalls).toBe(1);
+
+    // Closing & reopening Mini App while backend is still posting restores Posting (22/49) automatically
+    cleanup();
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+    expect(await screen.findByText('Posting (22/49)')).toBeInTheDocument();
+
+    // When all 49 chunks finish posting, button switches back from Posting to Sync Channel
+    act(() => {
+      serverActiveStatus = {};
+      applyRealtimeEvent(
+        appQueryClient,
+        'channel-sync:updated',
+        {
+          lotteryId: 'camp-sync-5000',
+          isPosting: false,
+          status: 'completed',
+          sentChunks: 49,
+          totalChunks: 49,
+          startedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          completedAt: new Date().toISOString(),
+        },
+        { isAdmin: true },
+      );
+    });
+
+    expect(await screen.findByText(/All numbers finished posting to your Telegram group\/channel \(49 message\(s\) sent\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Sync Channel')).toBeInTheDocument();
   });
 });
 

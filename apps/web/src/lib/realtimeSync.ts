@@ -10,6 +10,7 @@ import {
 import type {
   AdminOverview,
   CampaignSummary,
+  ChannelSyncJobStatus,
   NumberStatus,
   NumbersSummaryRange,
   NumbersSummaryResponse,
@@ -144,6 +145,17 @@ function subscribeAdminTopics(topics: string[], callback: () => void): () => voi
         if (set.size === 0) adminTopicListeners.delete(topic);
       }
     }
+  };
+}
+
+const channelSyncListeners = new Set<(status: ChannelSyncJobStatus) => void>();
+
+export function subscribeChannelSyncUpdates(
+  onUpdate: (status: ChannelSyncJobStatus) => void,
+): () => void {
+  channelSyncListeners.add(onUpdate);
+  return () => {
+    channelSyncListeners.delete(onUpdate);
   };
 }
 
@@ -541,6 +553,20 @@ export function applyRealtimeEvent(
       });
       return;
     }
+
+    case 'channel-sync:updated': {
+      if (!context.isAdmin) return;
+      const syncStatus = payload as ChannelSyncJobStatus;
+      if (!syncStatus?.lotteryId) return;
+      for (const listener of channelSyncListeners) {
+        try {
+          listener(syncStatus);
+        } catch {
+          // non-fatal subscriber guard
+        }
+      }
+      return;
+    }
   }
 }
 
@@ -680,6 +706,7 @@ class RealtimeSyncManager {
       'notification:new',
       'customers:updated',
       'public-config:updated',
+      'channel-sync:updated',
     ] as const;
 
     socket.on('connect', () => {

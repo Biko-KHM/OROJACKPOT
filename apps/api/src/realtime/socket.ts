@@ -321,3 +321,17 @@ export function emitPublicConfigUpdated(payload: {
     updatedAt: new Date().toISOString(),
   });
 }
+
+export function emitChannelSyncStatus(payload: {
+  lotteryId: string;
+  isPosting: boolean;
+  status: 'posting' | 'completed' | 'failed';
+  sentChunks: number;
+  totalChunks: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  error?: string;
+}): void {
+  safeEmit('admin', 'channel-sync:updated', payload);
+}

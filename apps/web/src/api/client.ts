@@ -23,6 +23,7 @@ import {
   DrawVerificationData,
   AdminRefundItem,
   ApprovedMembersExportPayload,
+  ChannelSyncJobStatus,
 } from '../types/index.js';
 import {
   createUploadFile,
@@ -1105,6 +1106,9 @@ export const api = {
     channelConfigured?: boolean;
     started?: boolean;
     background?: boolean;
+    isPosting?: boolean;
+    sentChunks?: number;
+    totalChunks?: number;
     alreadyPosting?: boolean;
     rateLimited?: boolean;
     cooldownSeconds?: number;
@@ -1116,11 +1120,26 @@ export const api = {
       channelConfigured?: boolean;
       started?: boolean;
       background?: boolean;
+      isPosting?: boolean;
+      sentChunks?: number;
+      totalChunks?: number;
       alreadyPosting?: boolean;
       rateLimited?: boolean;
       cooldownSeconds?: number;
       messagesSent?: number;
     }>(`/admin/lotteries/${id}/sync-channel`, { method: 'POST', timeoutMs: 45_000 });
+  },
+
+  async getChannelSyncStatuses(): Promise<{ active: Record<string, ChannelSyncJobStatus> }> {
+    try {
+      const res = await request<{ active?: Record<string, ChannelSyncJobStatus> }>(
+        '/admin/channel-sync-status',
+        { timeoutMs: 10_000 },
+      );
+      return { active: res?.active || {} };
+    } catch {
+      return { active: {} };
+    }
   },
 
   async completeManualDraw(

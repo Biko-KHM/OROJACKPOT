@@ -67,6 +67,7 @@ import {
 import {
   updateChannelProgressPost,
   triggerManualChannelSync,
+  getAllActiveChannelSyncStatuses,
   resetChannelSyncStateForTests,
   cleanupExpiredChannelPosts,
   runScheduledChannelAutopost,
@@ -693,30 +694,44 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       ok: true,
       started: true,
       background: true,
+      isPosting: true,
       channelConfigured: true,
       cooldownSeconds: 60,
     });
 
-    // 2. Second click while posting is in progress tells Superadmin it is already posting & does NOT duplicate send
+    // Active status endpoint sees job as posting
+    const activeDuring = await getAllActiveChannelSyncStatuses();
+    expect(activeDuring.active['lot-bg-sync']).toMatchObject({
+      lotteryId: 'lot-bg-sync',
+      isPosting: true,
+      status: 'posting',
+    });
+
+    // 2. Second click while posting is in progress tells Superadmin it is still in progress & does NOT duplicate send
     const secondClick = await triggerManualChannelSync('lot-bg-sync');
     expect(secondClick).toMatchObject({
       ok: true,
       alreadyPosting: true,
+      isPosting: true,
       rateLimited: true,
       channelConfigured: true,
     });
-    expect(secondClick.message).toMatch(/already posting/i);
+    expect(secondClick.message).toMatch(/still in progress/i);
 
-    // Resolve background send -> completes cleanly
+    // Resolve background send -> completes cleanly and clears active posting state
     releaseBackgroundSend({ message_id: 9001, chat: { id: -100123 } });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 15));
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+
+    const activeAfter = await getAllActiveChannelSyncStatuses();
+    expect(activeAfter.active['lot-bg-sync']).toBeUndefined();
 
     // 3. Even after posting finishes quickly (< 60s), another click within 1 minute stays rate-limited
     const thirdClick = await triggerManualChannelSync('lot-bg-sync');
     expect(thirdClick).toMatchObject({
       ok: true,
-      alreadyPosting: true,
+      alreadyPosting: false,
+      isPosting: false,
       rateLimited: true,
     });
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);

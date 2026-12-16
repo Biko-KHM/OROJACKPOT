@@ -231,6 +231,7 @@ export interface AdminLottery {
   startsAt?: string;
   endsAt?: string;
   paymentInstructions?: string;
+  channelSyncStatus?: ChannelSyncJobStatus | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -607,6 +608,18 @@ export interface ApprovedMembersExportPayload {
   filename?: string;
   downloadPath?: string;
   rows: ApprovedMemberExportRow[];
+}
+
+export interface ChannelSyncJobStatus {
+  lotteryId: string;
+  isPosting: boolean;
+  status: 'posting' | 'completed' | 'failed';
+  sentChunks: number;
+  totalChunks: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  error?: string;
 }
 
 

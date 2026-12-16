@@ -18,7 +18,7 @@ import {
 import { LotteryStatus, NumberStatus, ReservationStatus, PaymentStatus, UserRole } from '@prisma/client';
 import { clearSummaryCache, extractApprovedMemberContact } from '../lotteries/service.js';
 import { cache, CACHE_KEYS } from '../cache/index.js';
-import { emitAdminCustomersUpdated } from '../../realtime/socket.js';
+import { emitAdminCustomersUpdated, emitChannelSyncStatus } from '../../realtime/socket.js';
 
 export interface TelegramUser {
   id: number | bigint;
@@ -1464,11 +1464,26 @@ type ChannelProgressResult = {
   deduplicated?: boolean;
 };
 
+export interface ChannelSyncJobStatus {
+  lotteryId: string;
+  isPosting: boolean;
+  status: 'posting' | 'completed' | 'failed';
+  sentChunks: number;
+  totalChunks: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  error?: string;
+}
+
 export interface ManualChannelSyncTriggerResult {
   ok: boolean;
   channelConfigured: boolean;
   started?: boolean;
   background?: boolean;
+  isPosting?: boolean;
+  sentChunks?: number;
+  totalChunks?: number;
   alreadyPosting?: boolean;
   rateLimited?: boolean;
   cooldownSeconds?: number;
@@ -1481,10 +1496,42 @@ const CHANNEL_SYNC_LOCK_TTL_SECONDS = 900;
 
 const inFlightChannelProgressSyncs = new Map<string, Promise<ChannelProgressResult>>();
 const manualSyncCooldownUntil = new Map<string, number>();
+const channelSyncStatusById = new Map<string, ChannelSyncJobStatus>();
 
 export function resetChannelSyncStateForTests(): void {
   inFlightChannelProgressSyncs.clear();
   manualSyncCooldownUntil.clear();
+  channelSyncStatusById.clear();
+}
+
+function updateChannelSyncJobStatus(status: ChannelSyncJobStatus): ChannelSyncJobStatus {
+  channelSyncStatusById.set(status.lotteryId, status);
+  void cache.set(`channel_sync:status:${status.lotteryId}`, JSON.stringify(status), CHANNEL_SYNC_LOCK_TTL_SECONDS).catch(() => undefined);
+  emitChannelSyncStatus(status);
+  return status;
+}
+
+export async function getAllActiveChannelSyncStatuses(): Promise<{
+  active: Record<string, ChannelSyncJobStatus>;
+}> {
+  const active: Record<string, ChannelSyncJobStatus> = {};
+  for (const [lotteryId, status] of channelSyncStatusById.entries()) {
+    const stillRunning = inFlightChannelProgressSyncs.has(lotteryId);
+    if (status.isPosting && stillRunning) {
+      active[lotteryId] = status;
+    } else if (status.isPosting && !stillRunning) {
+      // Heal stale in-memory state if an unexpected crash cleared inFlight map
+      const closed: ChannelSyncJobStatus = {
+        ...status,
+        isPosting: false,
+        status: 'failed',
+        updatedAt: new Date().toISOString(),
+        completedAt: new Date().toISOString(),
+      };
+      channelSyncStatusById.set(lotteryId, closed);
+    }
+  }
+  return { active };
 }
 
 type ChannelSyncPreflightOk = {
@@ -1598,29 +1645,37 @@ export async function triggerManualChannelSync(
   lotteryId: string,
 ): Promise<ManualChannelSyncTriggerResult> {
   const inFlightLockRaw = await cache.get<string>(`channel_sync:inflight:${lotteryId}`).catch(() => null);
-  const isActivelyPosting = inFlightChannelProgressSyncs.has(lotteryId) || Boolean(inFlightLockRaw);
+  const currentJob = channelSyncStatusById.get(lotteryId);
+  const isActivelyPosting =
+    inFlightChannelProgressSyncs.has(lotteryId) || Boolean(currentJob?.isPosting) || Boolean(inFlightLockRaw);
   const remainingCooldownSec = await getManualSyncCooldownRemainingSec(lotteryId);
 
   if (isActivelyPosting) {
+    const sent = currentJob?.sentChunks ?? 0;
+    const total = currentJob?.totalChunks ?? 0;
+    const progressText = total > 0 ? ` (${sent}/${total} messages sent)` : '';
     return {
       ok: true,
       alreadyPosting: true,
+      isPosting: true,
+      sentChunks: sent,
+      totalChunks: total,
       rateLimited: true,
       channelConfigured: true,
       cooldownSeconds: remainingCooldownSec || 60,
-      message:
-        'Already posting all numbers to your Telegram group/channel in the background. Please wait until posting completes.',
+      message: `Posting numbers to your Telegram group/channel is still in progress${progressText}. Please wait until all numbers finish posting.`,
     };
   }
 
   if (remainingCooldownSec > 0) {
     return {
       ok: true,
-      alreadyPosting: true,
+      alreadyPosting: false,
+      isPosting: false,
       rateLimited: true,
       channelConfigured: true,
       cooldownSeconds: remainingCooldownSec,
-      message: `Numbers are already being posted to your Telegram group/channel. Please wait ${remainingCooldownSec}s before clicking Sync Channel again.`,
+      message: `Numbers were just posted to Telegram. Please wait ${remainingCooldownSec}s before clicking Sync Channel again.`,
     };
   }
 
@@ -1629,6 +1684,7 @@ export async function triggerManualChannelSync(
     return {
       ok: preflight.result.channelConfigured === false,
       channelConfigured: preflight.result.channelConfigured ?? true,
+      isPosting: false,
       messagesSent: 0,
       message:
         preflight.result.channelConfigured === false
@@ -1641,6 +1697,19 @@ export async function triggerManualChannelSync(
   manualSyncCooldownUntil.set(lotteryId, expiresAt);
   await cache.set(`channel_sync:cooldown:${lotteryId}`, String(expiresAt), 60).catch(() => undefined);
 
+  const totalNumbersCount = Math.max(1, preflight.lottery.numberEnd - preflight.lottery.numberStart + 1);
+  const estimatedChunks = Math.max(1, Math.ceil(totalNumbersCount / 100));
+  const startedAtIso = new Date().toISOString();
+  updateChannelSyncJobStatus({
+    lotteryId,
+    isPosting: true,
+    status: 'posting',
+    sentChunks: 0,
+    totalChunks: estimatedChunks,
+    startedAt: startedAtIso,
+    updatedAt: startedAtIso,
+  });
+
   // Fire and forget in the Node server process; `inFlightChannelProgressSyncs` is populated synchronously
   void updateChannelProgressPost(lotteryId, { force: true, preloadedPreflight: preflight }).catch((err) => {
     logger.error({ err, lotteryId }, 'Background manual channel sync failed');
@@ -1650,10 +1719,13 @@ export async function triggerManualChannelSync(
     ok: true,
     started: true,
     background: true,
+    isPosting: true,
+    sentChunks: 0,
+    totalChunks: estimatedChunks,
     channelConfigured: true,
     cooldownSeconds: 60,
     message:
-      'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically.',
+      'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically until finished.',
   };
 }
 
@@ -1799,6 +1871,20 @@ async function executeChannelProgressPost(
       ],
     };
 
+    const existingStatus = channelSyncStatusById.get(lotteryId);
+    const startedAtIso = existingStatus?.isPosting ? existingStatus.startedAt : new Date().toISOString();
+    let jobSettled = false;
+
+    updateChannelSyncJobStatus({
+      lotteryId,
+      isPosting: true,
+      status: 'posting',
+      sentChunks: 0,
+      totalChunks: chunks.length,
+      startedAt: startedAtIso,
+      updatedAt: new Date().toISOString(),
+    });
+
     let activeTargetChat = normalizedChannelId;
     const createdMessageIds: Array<{ chatId: bigint; messageId: bigint }> = [];
 
@@ -1857,6 +1943,16 @@ async function executeChannelProgressPost(
             messageId: BigInt(result.message_id),
           });
         }
+
+        updateChannelSyncJobStatus({
+          lotteryId,
+          isPosting: true,
+          status: 'posting',
+          sentChunks: i + 1,
+          totalChunks: chunks.length,
+          startedAt: startedAtIso,
+          updatedAt: new Date().toISOString(),
+        });
       }
     };
 
@@ -1879,20 +1975,48 @@ async function executeChannelProgressPost(
         .set(`channel_autopost:last_posted:${lotteryId}`, String(Date.now()), 7 * 24 * 60 * 60)
         .catch(() => undefined);
 
+      const finalMessagesSent = createdMessageIds.length || chunks.length;
+      const doneAtIso = new Date().toISOString();
+      updateChannelSyncJobStatus({
+        lotteryId,
+        isPosting: false,
+        status: 'completed',
+        sentChunks: finalMessagesSent,
+        totalChunks: chunks.length,
+        startedAt: startedAtIso,
+        updatedAt: doneAtIso,
+        completedAt: doneAtIso,
+      });
+      jobSettled = true;
+
       return {
         success: true,
         channelConfigured: true,
-        messagesSent: createdMessageIds.length || chunks.length,
+        messagesSent: finalMessagesSent,
       };
     } catch (err: unknown) {
       if (err instanceof TelegramRateLimitError) {
         const waitSeconds = err.retryAfter || 5;
+        const failMsg = `Telegram rate limit reached after sending ${createdMessageIds.length} message(s). Please wait ~${waitSeconds}s before syncing again.`;
+        const failAtIso = new Date().toISOString();
+        updateChannelSyncJobStatus({
+          lotteryId,
+          isPosting: false,
+          status: 'failed',
+          sentChunks: createdMessageIds.length,
+          totalChunks: chunks.length,
+          startedAt: startedAtIso,
+          updatedAt: failAtIso,
+          completedAt: failAtIso,
+          error: failMsg,
+        });
+        jobSettled = true;
         return {
           success: false,
           throttled: true,
           channelConfigured: true,
           messagesSent: createdMessageIds.length,
-          error: `Telegram rate limit reached after sending ${createdMessageIds.length} message(s). Please wait ~${waitSeconds}s before syncing again.`,
+          error: failMsg,
         };
       }
 
@@ -1918,12 +2042,51 @@ async function executeChannelProgressPost(
           friendlyError = `Bot is not a member of "${activeTargetChat}". Add the bot to the Telegram group/channel as Administrator.`;
         }
         logger.warn({ lotteryId, channelId: activeTargetChat, errMsg }, friendlyError);
+        const failAtIso = new Date().toISOString();
+        updateChannelSyncJobStatus({
+          lotteryId,
+          isPosting: false,
+          status: 'failed',
+          sentChunks: createdMessageIds.length,
+          totalChunks: chunks.length,
+          startedAt: startedAtIso,
+          updatedAt: failAtIso,
+          completedAt: failAtIso,
+          error: friendlyError,
+        });
+        jobSettled = true;
         return { success: false, channelConfigured: true, error: friendlyError };
       }
 
+      const failAtIso = new Date().toISOString();
+      updateChannelSyncJobStatus({
+        lotteryId,
+        isPosting: false,
+        status: 'failed',
+        sentChunks: createdMessageIds.length,
+        totalChunks: chunks.length,
+        startedAt: startedAtIso,
+        updatedAt: failAtIso,
+        completedAt: failAtIso,
+        error: errMsg,
+      });
+      jobSettled = true;
       logger.error({ err, lotteryId, channelId: activeTargetChat }, 'Failed to post Telegram group/channel progress message');
       throw err;
     } finally {
+      if (!jobSettled) {
+        const closedAtIso = new Date().toISOString();
+        updateChannelSyncJobStatus({
+          lotteryId,
+          isPosting: false,
+          status: 'failed',
+          sentChunks: createdMessageIds.length,
+          totalChunks: chunks.length,
+          startedAt: startedAtIso,
+          updatedAt: closedAtIso,
+          completedAt: closedAtIso,
+        });
+      }
       // Track every newly posted message ID with timestamp (even if a later chunk failed) so 24h cleanup deletes them all cleanly
       for (const msg of createdMessageIds) {
         await prisma.channelPost

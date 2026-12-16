@@ -34,7 +34,7 @@ import { authenticateAdmin, authenticateCustomer } from '../auth/middleware.js';
 import { createReservationHandler } from '../reservations/routes.js';
 import { reservationsRateLimiter } from '../security/rateLimiter.js';
 import { LotteryStatus } from '@prisma/client';
-import { triggerManualChannelSync } from '../telegram/service.js';
+import { triggerManualChannelSync, getAllActiveChannelSyncStatuses } from '../telegram/service.js';
 import { getDrawsByLottery } from '../draws/service.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
@@ -207,11 +207,25 @@ adminLotteriesRouter.get('/', async (req: Request, res: Response) => {
       ? (statusParam as LotteryStatus)
       : undefined;
 
-  const lotteries = await getLotteries({
-    ...(statusFilter ? { status: statusFilter } : {}),
-    includeContactPhone: true,
-  });
-  res.status(200).json(lotteries);
+  const [lotteries, activeSyncs] = await Promise.all([
+    getLotteries({
+      ...(statusFilter ? { status: statusFilter } : {}),
+      includeContactPhone: true,
+    }),
+    getAllActiveChannelSyncStatuses(),
+  ]);
+  res.status(200).json(
+    lotteries.map((lottery) => ({
+      ...lottery,
+      channelSyncStatus: activeSyncs.active[lottery.id] ?? null,
+    })),
+  );
+});
+
+// GET /admin/lotteries/channel-sync-status (Legacy alias)
+adminLotteriesRouter.get('/channel-sync-status', async (_req: Request, res: Response) => {
+  const result = await getAllActiveChannelSyncStatuses();
+  res.status(200).json(result);
 });
 
 // POST /admin/lotteries (Create DRAFT)

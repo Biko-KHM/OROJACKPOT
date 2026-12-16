@@ -13,11 +13,13 @@ import {
   getPlatformTelegramChannelId,
 } from './modules/platform/settings.js';
 import { authRouter, adminAuthRouter } from './modules/auth/routes.js';
+import { authenticateAdmin } from './modules/auth/middleware.js';
 import { lotteriesRouter, adminLotteriesRouter } from './modules/lotteries/routes.js';
 import { reservationsRouter, meRouter } from './modules/reservations/routes.js';
 import { uploadsRouter } from './modules/storage/routes.js';
 import { adminReviewRouter } from './modules/admin-review/routes.js';
 import { telegramRouter } from './modules/telegram/routes.js';
+import { getAllActiveChannelSyncStatuses } from './modules/telegram/service.js';
 import { adminOutboxRouter } from './modules/outbox/routes.js';
 import { adminDrawsRouter, publicDrawsRouter } from './modules/draws/routes.js';
 import {
@@ -187,6 +189,16 @@ app.use('/api/v1/admin', adminAuthRouter);
 app.use('/api/v1/admin', adminReviewRouter);
 app.use('/api/v1/admin', adminOutboxRouter);
 app.use('/api/v1/admin', adminDrawsRouter);
+
+// Live Background Channel Sync Status
+app.get(
+  ['/admin/channel-sync-status', '/api/v1/admin/channel-sync-status'],
+  authenticateAdmin,
+  async (_req: Request, res: Response) => {
+    const result = await getAllActiveChannelSyncStatuses();
+    res.status(200).json(result);
+  },
+);
 
 // Lotteries & Inventory
 app.use('/lotteries', lotteriesRouter);

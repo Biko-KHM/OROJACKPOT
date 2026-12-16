@@ -23,10 +23,15 @@ import {
 } from 'lucide-react';
 import { api, ApiError, peekCached } from '../../api/client.js';
 import { safeLocalStorage } from '../../utils/safeStorage.js';
-import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
+import {
+  AdminLottery,
+  ChannelSyncJobStatus,
+  PaymentAccount,
+  StructuredPaymentInstructions,
+} from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
-import { useRealtimeAdminSync } from '../../lib/realtimeSync.js';
+import { subscribeChannelSyncUpdates, useRealtimeAdminSync } from '../../lib/realtimeSync.js';
 import { exportCampaignApprovedExcel } from '../../utils/excelExport.js';
 import {
   compressImageFile,
@@ -361,10 +366,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [exportingLotteryId, setExportingLotteryId] = useState<string | null>(null);
   const syncInFlightRef = useRef<Set<string>>(new Set());
+  const [activeSyncById, setActiveSyncById] = useState<Record<string, ChannelSyncJobStatus>>({});
   const [syncCooldownUntilById, setSyncCooldownUntilById] = useState<Record<string, number>>(
     () => readStoredSyncCooldowns(),
   );
-  const [syncNowMs, setSyncNowMs] = useState<number>(() => Date.now());
   const [confirmModal, setConfirmModal] = useState<{
     tone: ConfirmDialogTone;
     title: string;
@@ -748,7 +753,19 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
     }
     try {
       const data = await api.getAdminLotteries(undefined, { forceRefresh: !useCache });
-      setCampaigns(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setCampaigns(list);
+      setActiveSyncById((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const item of list) {
+          if (item.channelSyncStatus) {
+            next[item.id] = item.channelSyncStatus;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
       setError(null);
     } catch (err: unknown) {
       if (campaigns.length === 0) {
@@ -759,12 +776,75 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
     }
   }, [campaigns.length]);
 
+  const fetchChannelSyncStatuses = useCallback(async () => {
+    const res = await api.getChannelSyncStatuses();
+    const serverActive = res.active || {};
+    setActiveSyncById((prev) => {
+      const next: Record<string, ChannelSyncJobStatus> = { ...serverActive };
+      let justCompletedTitle: string | null = null;
+      let justCompletedCount = 0;
+
+      for (const [id, oldStatus] of Object.entries(prev)) {
+        if (oldStatus.isPosting && !serverActive[id]) {
+          next[id] = {
+            ...oldStatus,
+            isPosting: false,
+            status: 'completed',
+            updatedAt: new Date().toISOString(),
+          };
+          justCompletedCount = oldStatus.totalChunks || oldStatus.sentChunks;
+          justCompletedTitle = id;
+        }
+      }
+
+      if (justCompletedTitle) {
+        setActionSuccess(
+          justCompletedCount > 0
+            ? `All numbers finished posting to your Telegram group/channel (${justCompletedCount} message(s) sent).`
+            : 'All numbers finished posting to your Telegram group/channel.',
+        );
+      }
+
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     void fetchCampaigns(true);
+    void fetchChannelSyncStatuses();
   }, []);
+
+  useEffect(() => {
+    return subscribeChannelSyncUpdates((syncStatus) => {
+      setActiveSyncById((prev) => ({
+        ...prev,
+        [syncStatus.lotteryId]: syncStatus,
+      }));
+      if (!syncStatus.isPosting && syncStatus.status === 'completed') {
+        setError(null);
+        setActionSuccess(
+          `All numbers finished posting to your Telegram group/channel (${syncStatus.sentChunks} message(s) sent).`,
+        );
+      } else if (!syncStatus.isPosting && syncStatus.status === 'failed' && syncStatus.error) {
+        setError(syncStatus.error);
+      }
+    });
+  }, []);
+
+  const hasActiveChannelSync = Object.values(activeSyncById).some((s) => s.isPosting);
+  useEffect(() => {
+    if (!hasActiveChannelSync) return;
+    const pollTimer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void fetchChannelSyncStatuses();
+      }
+    }, 4000);
+    return () => window.clearInterval(pollTimer);
+  }, [hasActiveChannelSync, fetchChannelSyncStatuses]);
 
   useRealtimeAdminSync(['lotteries'], () => {
     void fetchCampaigns(false);
+    void fetchChannelSyncStatuses();
   });
 
   const openActionModal = (
@@ -812,36 +892,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
     });
   };
 
-  useEffect(() => {
-    const hasActiveCooldown = Object.values(syncCooldownUntilById).some((ts) => ts > syncNowMs);
-    if (!hasActiveCooldown) return;
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      setSyncNowMs(now);
-      setSyncCooldownUntilById((prev) => {
-        const next: Record<string, number> = {};
-        let changed = false;
-        for (const [k, ts] of Object.entries(prev)) {
-          if (ts > now) {
-            next[k] = ts;
-          } else {
-            changed = true;
-          }
-        }
-        if (changed) {
-          writeStoredSyncCooldowns(next);
-          return next;
-        }
-        return prev;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [syncCooldownUntilById, syncNowMs]);
-
   const applySyncCooldown = (lotteryId: string, seconds = 60) => {
-    const now = Date.now();
-    const until = now + Math.max(1, seconds) * 1000;
-    setSyncNowMs(now);
+    const until = Date.now() + Math.max(1, seconds) * 1000;
     setSyncCooldownUntilById((prev) => {
       const next = { ...prev, [lotteryId]: until };
       writeStoredSyncCooldowns(next);
@@ -850,14 +902,29 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
   };
 
   const handleSyncChannel = async (id: string) => {
+    const activeJob = activeSyncById[id];
     const now = Date.now();
     const remainingSec = Math.max(0, Math.ceil(((syncCooldownUntilById[id] || 0) - now) / 1000));
-    if (syncInFlightRef.current.has(id) || remainingSec > 0) {
+
+    if (syncInFlightRef.current.has(id) || activeJob?.isPosting) {
+      const progressSuffix =
+        activeJob && activeJob.totalChunks > 0
+          ? ` (${activeJob.sentChunks}/${activeJob.totalChunks} messages sent)`
+          : '';
       setError(null);
       setActionSuccess(
-        remainingSec > 0
-          ? `Numbers are already being posted to your Telegram group/channel (continues even if you close the Mini App). Please wait ${remainingSec}s before clicking Sync Channel again.`
-          : 'Posting numbers to your Telegram group/channel is already in progress. Please wait before clicking again.',
+        `Posting numbers to your Telegram group/channel is still in progress${progressSuffix}. All numbers continue posting even if you close the Mini App — please wait until all numbers finish posting.`,
+      );
+      if (activeJob?.isPosting) {
+        void fetchChannelSyncStatuses();
+      }
+      return;
+    }
+
+    if (remainingSec > 0) {
+      setError(null);
+      setActionSuccess(
+        `Numbers were just posted to Telegram. Please wait ${remainingSec}s before clicking Sync Channel again.`,
       );
       return;
     }
@@ -881,6 +948,34 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
       } else if (!res.ok) {
         setError(res.message || 'Failed to sync to Telegram group/channel');
       } else {
+        if (res.isPosting) {
+          const startedIso = new Date().toISOString();
+          setActiveSyncById((prev) => ({
+            ...prev,
+            [id]: {
+              lotteryId: id,
+              isPosting: true,
+              status: 'posting',
+              sentChunks: res.sentChunks ?? 0,
+              totalChunks: res.totalChunks ?? 0,
+              startedAt: startedIso,
+              updatedAt: startedIso,
+            },
+          }));
+        } else {
+          setActiveSyncById((prev) => {
+            if (!prev[id]) return prev;
+            return {
+              ...prev,
+              [id]: {
+                ...prev[id]!,
+                isPosting: false,
+                status: 'completed',
+                updatedAt: new Date().toISOString(),
+              },
+            };
+          });
+        }
         applySyncCooldown(id, res.cooldownSeconds ?? 60);
         setActionSuccess(
           res.message ||
@@ -1363,10 +1458,8 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
             const ticketPriceFormatted = (Number(camp.ticketPriceMinor || 0) / 100).toFixed(2);
             const totalNumbers = camp.numberEnd - camp.numberStart + 1;
             const isBusy = actionLoadingId === camp.id;
-            const syncCooldownRemainingSec = Math.max(
-              0,
-              Math.ceil(((syncCooldownUntilById[camp.id] || 0) - syncNowMs) / 1000),
-            );
+            const activeSync = activeSyncById[camp.id];
+            const isPostingNumbers = isBusy || Boolean(activeSync?.isPosting);
 
             const gridActionClass =
               'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 xl:px-3 rounded-xl text-[11px] xl:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
@@ -1529,24 +1622,26 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                           disabled={isBusy}
                           aria-label="Sync Channel"
                           title={
-                            syncCooldownRemainingSec > 0
-                              ? `Posting numbers to Telegram... Wait ${syncCooldownRemainingSec}s before clicking again`
+                            isPostingNumbers
+                              ? 'Posting numbers to Telegram group/channel — click to check progress'
                               : 'Broadcast / sync all numbers and status to Telegram Channel'
                           }
                           className={
-                            syncCooldownRemainingSec > 0
+                            isPostingNumbers
                               ? `${gridActionClass} bg-sky-500/15 hover:bg-sky-500/20 text-sky-300 border border-sky-500/40`
                               : neutralActionClass
                           }
                         >
-                          {isBusy ? (
+                          {isPostingNumbers ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-sky-400" />
                           ) : (
                             <Send className="w-3.5 h-3.5 shrink-0 text-sky-400" />
                           )}
                           <span>
-                            {syncCooldownRemainingSec > 0
-                              ? `Posting (${syncCooldownRemainingSec}s)`
+                            {isPostingNumbers
+                              ? activeSync?.isPosting && activeSync.totalChunks > 0
+                                ? `Posting (${activeSync.sentChunks}/${activeSync.totalChunks})`
+                                : 'Posting...'
                               : 'Sync Channel'}
                           </span>
                         </button>
