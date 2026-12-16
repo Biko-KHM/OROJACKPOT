@@ -71,6 +71,7 @@ import {
   resetChannelSyncStateForTests,
   cleanupExpiredChannelPosts,
   runScheduledChannelAutopost,
+  handleStartCommand,
 } from '../src/modules/telegram/service.js';
 import { processOutboxEvent } from '../src/worker/outboxProcessor.js';
 import { reconcileChannelPosts } from '../src/worker/reconcileChannel.js';
@@ -735,5 +736,43 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
       rateLimited: true,
     });
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes /start play_<uuid> and /start mytickets deep links directly to Mini App web_app buttons', async () => {
+    const lotteryUuid = '11223344-5566-4777-8888-99aabbccddee';
+    mocks.lotteryFindUnique.mockResolvedValue({
+      slug: 'house-round-7',
+      title: 'Abera Hailu Online House #7',
+    });
+
+    await handleStartCommand(777888999, { id: 777888999, first_name: 'Miki' }, `play_${lotteryUuid.replace(/-/g, '')}`);
+
+    expect(mocks.lotteryFindUnique).toHaveBeenCalledWith({
+      where: { id: lotteryUuid },
+      select: { slug: true, title: true },
+    });
+    const [chatPlay, htmlPlay, optsPlay] = mocks.sendMessage.mock.calls[0]!;
+    expect(chatPlay).toBe(777888999);
+    expect(String(htmlPlay)).toContain('Abera Hailu Online House #7');
+    expect(optsPlay?.reply_markup?.inline_keyboard?.[0]?.[0]).toEqual(
+      expect.objectContaining({
+        text: '🎟 Pick Lucky Numbers',
+        web_app: expect.objectContaining({
+          url: expect.stringContaining('?lottery=house-round-7'),
+        }),
+      }),
+    );
+
+    mocks.sendMessage.mockClear();
+    await handleStartCommand(777888999, { id: 777888999, first_name: 'Miki' }, 'mytickets');
+    const [, , optsTickets] = mocks.sendMessage.mock.calls[0]!;
+    expect(optsTickets?.reply_markup?.inline_keyboard?.[0]?.[0]).toEqual(
+      expect.objectContaining({
+        text: '🎫 Open My Tickets',
+        web_app: expect.objectContaining({
+          url: expect.stringContaining('?tab=tickets'),
+        }),
+      }),
+    );
   });
 });

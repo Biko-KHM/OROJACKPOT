@@ -14,6 +14,7 @@ import { cache, CACHE_KEYS } from '../cache/index.js';
 import { deleteCampaignImageFromSupabase } from './storage.js';
 import { DefaultTelegramClient, getTelegramClient, TelegramApiError } from '../telegram/client.js';
 import {
+  getBotUsername,
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
   refreshPlatformSettingsFromStore,
@@ -1184,19 +1185,31 @@ async function broadcastDrawWinnerToTelegram(params: {
     )
       .trim()
       .replace(/\/+$/, '');
-    const replyMarkup =
-      miniAppBase && /^https:\/\//i.test(miniAppBase)
-        ? {
-          inline_keyboard: [
-            [
-              {
-                text: '🏆 View Official Result',
-                url: `${miniAppBase}?lottery=${encodeURIComponent(params.lottery.slug)}`,
-              },
-            ],
+    const botUsername =
+      config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_BOT_TOKEN.includes('dummy')
+        ? (await getBotUsername().catch(() => '')).replace(/^@+/, '')
+        : '';
+    const compactId = params.lottery.id.replace(/-/g, '');
+    const resultLaunchUrl =
+      botUsername && /^[a-f0-9]{32}$/i.test(compactId)
+        ? `https://t.me/${botUsername}?start=play_${compactId}`
+        : botUsername && params.lottery.slug.length <= 50 && /^[a-zA-Z0-9_-]+$/.test(params.lottery.slug)
+          ? `https://t.me/${botUsername}?start=lottery_${params.lottery.slug}`
+          : miniAppBase && /^https:\/\//i.test(miniAppBase)
+            ? `${miniAppBase}?lottery=${encodeURIComponent(params.lottery.slug)}`
+            : '';
+    const replyMarkup = resultLaunchUrl
+      ? {
+        inline_keyboard: [
+          [
+            {
+              text: '🏆 View Official Result',
+              url: resultLaunchUrl,
+            },
           ],
-        }
-        : undefined;
+        ],
+      }
+      : undefined;
 
     let activeTarget = initialTarget;
     try {

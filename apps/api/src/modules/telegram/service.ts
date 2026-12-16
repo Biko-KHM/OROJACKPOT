@@ -4,6 +4,7 @@ import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
 import { getTelegramClient, TelegramApiError, TelegramNetworkError, TelegramRateLimitError } from './client.js';
 import {
+  getBotUsername,
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
   refreshPlatformSettingsFromStore,
@@ -617,9 +618,87 @@ export async function registerBotUserIfPresent(from?: TelegramUser | null): Prom
 export async function handleStartCommand(
   chatId: number | string | bigint,
   from?: TelegramUser | null,
+  startParam?: string,
 ): Promise<void> {
   await registerBotUserIfPresent(from);
   const client = getTelegramClient();
+  const cleanParam = (startParam || '').trim();
+
+  if (cleanParam === 'mytickets') {
+    const myTicketsUrl = getCleanMiniAppUrl('?tab=tickets');
+    await client.sendMessage(
+      chatId,
+      `🎫 <b>My Tickets & Holds</b>\nTap below to open your tickets inside the Telegram Mini App:`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: '🎫 Open My Tickets',
+                web_app: { url: myTicketsUrl },
+              },
+            ],
+            [
+              { text: '🎟 Browse Online Houses', web_app: { url: getCleanMiniAppUrl() } },
+            ],
+          ],
+        },
+      },
+    );
+    return;
+  }
+
+  if (cleanParam.startsWith('play_') || cleanParam.startsWith('lottery_')) {
+    let targetSlug = '';
+    let targetTitle = 'Abera Hailu Online House';
+
+    if (cleanParam.startsWith('play_')) {
+      const hex = cleanParam.slice(5).replace(/[^a-f0-9]/gi, '');
+      if (hex.length === 32 && typeof prisma?.lottery?.findUnique === 'function') {
+        const uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+        try {
+          const found = await prisma.lottery.findUnique({
+            where: { id: uuid },
+            select: { slug: true, title: true },
+          });
+          if (found?.slug) {
+            targetSlug = found.slug;
+            targetTitle = found.title || targetTitle;
+          }
+        } catch {
+          // Non-fatal fallback to root Mini App
+        }
+      }
+    } else {
+      targetSlug = cleanParam.slice(8).trim();
+    }
+
+    const targetUrl = targetSlug
+      ? getCleanMiniAppUrl(`?lottery=${encodeURIComponent(targetSlug)}`)
+      : getCleanMiniAppUrl();
+
+    await client.sendMessage(
+      chatId,
+      `🎟 <b>${escapeTelegramHtml(targetTitle)}</b>\nTap below to open the Mini App and pick your lucky numbers:`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: '🎟 Pick Lucky Numbers',
+                web_app: { url: targetUrl },
+              },
+            ],
+            [
+              { text: '🎫 My Tickets', callback_data: 'cmd:mytickets' },
+            ],
+          ],
+        },
+      },
+    );
+    return;
+  }
+
   const miniAppUrl = getCleanMiniAppUrl();
 
   const welcomeText =
@@ -1193,7 +1272,9 @@ export async function processTelegramUpdate(update: TelegramUpdate): Promise<{ o
     const fromId = msg.from ? BigInt(msg.from.id) : null;
 
     if (text === '/start' || text.startsWith('/start')) {
-      await handleStartCommand(chatId, msg.from);
+      const startParts = text.split(/\s+/);
+      const startParam = startParts.length > 1 ? startParts.slice(1).join(' ').trim() : undefined;
+      await handleStartCommand(chatId, msg.from, startParam);
       return { ok: true, status: 'START_COMMAND_HANDLED' };
     }
 
@@ -1860,12 +1941,23 @@ async function executeChannelProgressPost(
     const chunks = buildChannelPostChunks(headerText, allNumberLines, footerText);
     const client = getTelegramClient();
     const miniAppUrl = getCleanMiniAppUrl(`?lottery=${lottery.slug}`);
+    const botUsername =
+      config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_BOT_TOKEN.includes('dummy')
+        ? (await getBotUsername().catch(() => '')).replace(/^@+/, '')
+        : '';
+    const compactId = lottery.id.replace(/-/g, '');
+    const channelLaunchUrl =
+      botUsername && /^[a-f0-9]{32}$/i.test(compactId)
+        ? `https://t.me/${botUsername}?start=play_${compactId}`
+        : botUsername && lottery.slug.length <= 50 && /^[a-zA-Z0-9_-]+$/.test(lottery.slug)
+          ? `https://t.me/${botUsername}?start=lottery_${lottery.slug}`
+          : miniAppUrl;
     const replyMarkup = {
       inline_keyboard: [
         [
           {
             text: '🎟 Pick Lucky Numbers',
-            url: miniAppUrl,
+            url: channelLaunchUrl,
           },
         ],
       ],

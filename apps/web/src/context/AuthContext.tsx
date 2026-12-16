@@ -1,6 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import { CustomerUser } from '../types/index.js';
-import { api, getStoredToken, clearStoredToken } from '../api/client.js';
+import {
+  api,
+  getStoredToken,
+  clearStoredToken,
+  attemptTelegramTokenRenewal,
+  CUSTOMER_SESSION_EXPIRED_EVENT,
+} from '../api/client.js';
 import { safeLocalStorage } from '../utils/safeStorage.js';
 import { appQueryClient } from '../lib/queryClient.js';
 import { realtimeSync } from '../lib/realtimeSync.js';
@@ -116,22 +122,39 @@ function isTokenUsable(token: string | null): boolean {
 const getInitialOptimisticUser = (): CustomerUser | null => {
   if (typeof window === 'undefined') return null;
 
-  // 1. Try authoritative cached user profile from previous session
+  const existingToken = getStoredToken();
+  const initData = window.Telegram?.WebApp?.initData || '';
+  const payload = existingToken ? parseJwtPayload(existingToken) : null;
+  const hasUsableOrCustomToken = Boolean(
+    existingToken && (!payload?.exp || payload.exp * 1000 > Date.now()),
+  );
+
+  // 1. Try authoritative cached user profile from previous session (only when paired with token or initData)
   try {
     const raw = safeLocalStorage.getItem(CACHED_USER_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && (parsed.id || parsed.telegramUserId)) {
+      const parsed = JSON.parse(raw) as Partial<CustomerUser>;
+      const isSyntheticGuest =
+        parsed?.id === 'player-user-id' || parsed?.id === 'guest-browse-user';
+      if (
+        parsed &&
+        (parsed.id || parsed.telegramUserId) &&
+        !isSyntheticGuest &&
+        (hasUsableOrCustomToken || Boolean(initData))
+      ) {
         return parsed as CustomerUser;
+      }
+      if ((!hasUsableOrCustomToken && !initData) || (isSyntheticGuest && !hasUsableOrCustomToken)) {
+        safeLocalStorage.removeItem(CACHED_USER_KEY);
       }
     }
   } catch {
-    // ignore
+    safeLocalStorage.removeItem(CACHED_USER_KEY);
   }
 
-  // 2. Synchronous Telegram WebApp native user context (instant 0ms initialization)
+  // 2. Synchronous Telegram WebApp native user context (instant 0ms initialization when initData is present)
   const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
-  if (tgUser && tgUser.id) {
+  if (tgUser && tgUser.id && Boolean(initData)) {
     return {
       id: String(tgUser.id),
       telegramUserId: String(tgUser.id),
@@ -149,9 +172,11 @@ interface AuthContextType {
   user: CustomerUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  hasSessionToken: boolean;
   authVersion: number;
   webApp: TelegramWebApp | undefined;
   loginAsDemoUser: () => Promise<void>;
+  ensureCustomerSession: () => Promise<boolean>;
   logout: () => void;
 }
 
@@ -160,6 +185,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const initialUser = getInitialOptimisticUser();
   const [user, setUser] = useState<CustomerUser | null>(initialUser);
+  const [hasSessionToken, setHasSessionToken] = useState<boolean>(() => Boolean(getStoredToken()));
   // Zero-wait startup: If we have an initial user synchronously, start with isLoading = false!
   const [isLoading, setIsLoading] = useState<boolean>(!initialUser);
   const [authVersion, setAuthVersion] = useState<number>(0);
@@ -167,15 +193,45 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const webApp = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
 
-  const commitUser = (nextUser: CustomerUser) => {
+  const commitUser = useCallback((nextUser: CustomerUser, persist = true) => {
+    const tokenPresent = Boolean(getStoredToken());
     const didChangeUser = activeUserIdRef.current !== nextUser.id;
     activeUserIdRef.current = nextUser.id;
     setUser(nextUser);
-    safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(nextUser));
+    setHasSessionToken(tokenPresent);
+    if (persist && tokenPresent) {
+      safeLocalStorage.setItem(CACHED_USER_KEY, JSON.stringify(nextUser));
+    } else {
+      safeLocalStorage.removeItem(CACHED_USER_KEY);
+    }
     if (didChangeUser) {
       setAuthVersion((v) => v + 1);
     }
-  };
+  }, []);
+
+  const clearCustomerSession = useCallback(() => {
+    clearStoredToken();
+    safeLocalStorage.removeItem(CACHED_USER_KEY);
+    const hadUser = activeUserIdRef.current !== null;
+    activeUserIdRef.current = null;
+    setUser(null);
+    setHasSessionToken(false);
+    if (hadUser) {
+      setAuthVersion((v) => v + 1);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleCustomerSessionExpired = () => {
+      safeLocalStorage.removeItem(CACHED_USER_KEY);
+      setHasSessionToken(false);
+    };
+    window.addEventListener(CUSTOMER_SESSION_EXPIRED_EVENT, handleCustomerSessionExpired);
+    return () => {
+      window.removeEventListener(CUSTOMER_SESSION_EXPIRED_EVENT, handleCustomerSessionExpired);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -210,29 +266,35 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (initData) {
         try {
           const authResult = await api.authWithTelegram(initData);
-          return authResult.user;
+          if (authResult?.token && authResult?.user) {
+            return authResult.user;
+          }
         } catch (err) {
           console.warn('Failed to authenticate with Telegram initData:', err);
+          clearStoredToken();
         }
       }
 
-      if (existingToken) {
+      if (existingToken && getStoredToken()) {
         try {
           const userData = await api.getMe();
           if (userData && userData.id) {
             return userData;
+          }
+          if (initialUser && initialUser.id) {
+            return initialUser;
           }
         } catch {
           clearStoredToken();
         }
       }
 
-      if (!initData && !getStoredToken()) {
+      if (!initData && !getStoredToken() && !(typeof import.meta !== 'undefined' && import.meta.env?.PROD)) {
         try {
           const now = Math.floor(Date.now() / 1000);
           const mockInitData = `query_id=AAHdF6IQAAAAAN0XohDhrPzN&user=%7B%22id%22%3A888888888%2C%22first_name%22%3A%22Player%22%2C%22last_name%22%3A%22%22%2C%22username%22%3A%22player%22%7D&auth_date=${now}&hash=mock`;
           const result = await api.authWithTelegram(mockInitData).catch(() => null);
-          if (result?.user) {
+          if (result?.token && result?.user) {
             return result.user;
           }
         } catch {
@@ -258,7 +320,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       .then((resolvedUser) => {
         if (cancelled) return;
         if (resolvedUser) {
-          commitUser(resolvedUser);
+          commitUser(resolvedUser, Boolean(getStoredToken()));
+        } else {
+          clearCustomerSession();
         }
       })
       .finally(() => {
@@ -270,28 +334,73 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => {
       cancelled = true;
     };
-  }, [webApp]);
+  }, [webApp, commitUser, clearCustomerSession]);
+
+  const ensureCustomerSession = useCallback(async (): Promise<boolean> => {
+    const existing = getStoredToken();
+    if (existing) {
+      const payload = parseJwtPayload(existing);
+      if (!payload?.exp || payload.exp * 1000 > Date.now() + 15_000) {
+        setHasSessionToken(true);
+        return true;
+      }
+    }
+
+    const renewed = await attemptTelegramTokenRenewal();
+    if (renewed) {
+      try {
+        const profile = await api.getMe();
+        if (profile && profile.id) {
+          commitUser(profile, true);
+        } else {
+          setHasSessionToken(Boolean(getStoredToken()));
+        }
+      } catch {
+        setHasSessionToken(Boolean(getStoredToken()));
+      }
+      return Boolean(getStoredToken());
+    }
+
+    setHasSessionToken(Boolean(getStoredToken()));
+    return Boolean(getStoredToken());
+  }, [commitUser]);
 
   const loginAsDemoUser = async () => {
     setIsLoading(true);
     try {
-      // Generate customer session for guest access (ID 888888888 avoids collision with superadmin)
-      const now = Math.floor(Date.now() / 1000);
-      const mockInitData = `query_id=AAHdF6IQAAAAAN0XohDhrPzN&user=%7B%22id%22%3A888888888%2C%22first_name%22%3A%22Player%22%2C%22last_name%22%3A%22%22%2C%22username%22%3A%22player%22%7D&auth_date=${now}&hash=mock`;
-      const result = await api.authWithTelegram(mockInitData).catch(() => null);
-      if (result) {
-        commitUser(result.user);
-      } else {
-        // Fallback local state if API is offline
-        const demoUser: CustomerUser = {
-          id: 'player-user-id',
-          telegramUserId: '888888888',
-          firstName: 'Player',
-          username: 'player',
-          role: 'CUSTOMER',
-        };
-        commitUser(demoUser);
+      const isProd = typeof import.meta !== 'undefined' && Boolean(import.meta.env?.PROD);
+      if (!isProd) {
+        // Generate customer session for local dev/test access (ID 888888888 avoids collision with superadmin)
+        const now = Math.floor(Date.now() / 1000);
+        const mockInitData = `query_id=AAHdF6IQAAAAAN0XohDhrPzN&user=%7B%22id%22%3A888888888%2C%22first_name%22%3A%22Player%22%2C%22last_name%22%3A%22%22%2C%22username%22%3A%22player%22%7D&auth_date=${now}&hash=mock`;
+        const result = await api.authWithTelegram(mockInitData).catch(() => null);
+        if (result && (result.token || result.user)) {
+          commitUser(
+            result.user || {
+              id: 'player-user-id',
+              telegramUserId: '888888888',
+              firstName: 'Player',
+              username: 'player',
+              role: 'CUSTOMER',
+            },
+            Boolean(result.token),
+          );
+          return;
+        }
       }
+
+      // Production / unauthenticated external browser browse preview (never persist a tokenless Player)
+      clearStoredToken();
+      safeLocalStorage.removeItem(CACHED_USER_KEY);
+      commitUser(
+        {
+          id: 'guest-browse-user',
+          telegramUserId: '',
+          firstName: 'Guest',
+          role: 'CUSTOMER',
+        },
+        false,
+      );
     } finally {
       setIsLoading(false);
     }
@@ -306,6 +415,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     realtimeSync.disconnect(true);
     appQueryClient.clear();
     setUser(null);
+    setHasSessionToken(false);
     setAuthVersion((v) => v + 1);
   };
 
@@ -314,10 +424,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       value={{
         user,
         isLoading,
-        isAuthenticated: Boolean(user),
+        isAuthenticated: Boolean(user && hasSessionToken),
+        hasSessionToken,
         authVersion,
         webApp,
         loginAsDemoUser,
+        ensureCustomerSession,
         logout,
       }}
     >

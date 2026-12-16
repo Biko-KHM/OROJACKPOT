@@ -450,9 +450,6 @@ export const NumberGrid: React.FC<NumberGridProps> = React.memo(({
               <span>
                 {t('totalPrice')} ({selectedNumbers.length} {selectedNumbers.length === 1 ? 'ticket' : 'tickets'} × {pricePerTicket.toFixed(2)} ETB)
               </span>
-              <span className="text-[#00d26a] text-[9px] font-semibold bg-[#00d26a]/15 px-1.5 py-0.5 rounded-md border border-[#00d26a]/30">
-                Draft Saved
-              </span>
             </div>
             <span className="text-base sm:text-lg font-black text-fulus-green font-mono">
               {totalPrice} <span className="text-xs font-semibold text-white/90">ETB</span>

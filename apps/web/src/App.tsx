@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Header } from './components/Header.js';
 import { CampaignList } from './components/CampaignList.js';
@@ -15,6 +15,7 @@ import { CampaignSummary, ReservationDetails, AdminUser } from './types/index.js
 import {
   api,
   ApiError,
+  getStoredToken,
   getStoredAdminSession,
   clearStoredAdminSession,
   clearStoredCsrf,
@@ -24,7 +25,7 @@ import {
   ADMIN_SESSION_IDLE_MESSAGE,
 } from './api/client.js';
 import { useAdminIdleTimeout } from './hooks/useAdminIdleTimeout.js';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, ExternalLink } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics.js';
 import { safeLocalStorage, safeSessionStorage } from './utils/safeStorage.js';
 import { appQueryClient, useAppQuery } from './lib/queryClient.js';
@@ -86,6 +87,19 @@ const ForceChangePassword = React.lazy(() =>
 
 type Screen = 'campaigns' | 'grid' | 'hold' | 'status' | 'history' | 'about';
 
+interface CheckoutNotice {
+  title: string;
+  message: string;
+  variant: 'warning' | 'auth' | 'error';
+  showOpenTelegram?: boolean;
+}
+
+const clearLegacyDraftTickets = (campaignId?: string) => {
+  if (!campaignId) return;
+  safeLocalStorage.removeItem(`draft_tickets_${campaignId}`);
+  safeSessionStorage.removeItem(`draft_tickets_${campaignId}`);
+};
+
 // Fast synchronous initial mode resolution without overhead
 const getInitialMode = (): 'app' | 'admin' => {
   if (typeof window === 'undefined') return 'app';
@@ -109,7 +123,14 @@ const getInitialMode = (): 'app' | 'admin' => {
 
 const MainApp: React.FC = () => {
   const { t } = useLanguage();
-  const { user, isLoading: isAuthLoading, authVersion, loginAsDemoUser } = useAuth();
+  const {
+    user,
+    isLoading: isAuthLoading,
+    hasSessionToken,
+    authVersion,
+    loginAsDemoUser,
+    ensureCustomerSession,
+  } = useAuth();
 
   // Mode state: 'app' (Customer Mini App) | 'admin' (Admin Dashboard Portal)
   const [mode, setMode] = useState<'app' | 'admin'>(getInitialMode);
@@ -128,8 +149,9 @@ const MainApp: React.FC = () => {
 
   const initialCachedHold = React.useMemo(() => {
     if (typeof window === 'undefined') return null;
+    if (!user || user.id === 'guest-browse-user' || !getStoredToken()) return null;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('lottery') || getInitialMode() === 'admin') return null;
+    if (params.get('lottery') || params.get('tab') || getInitialMode() === 'admin') return null;
     return readCachedActiveHold(user?.id);
   }, []);
 
@@ -143,7 +165,7 @@ const MainApp: React.FC = () => {
   const [activeReservation, setActiveReservation] = useState<ReservationDetails | null>(
     initialCachedHold,
   );
-  const [conflictBanner, setConflictBanner] = useState<string | null>(null);
+  const [checkoutNotice, setCheckoutNotice] = useState<CheckoutNotice | null>(null);
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [sessionRecoveredBanner, setSessionRecoveredBanner] = useState<boolean>(() =>
     Boolean(initialCachedHold),
@@ -277,9 +299,18 @@ const MainApp: React.FC = () => {
   const { data: activeHoldData } = useAppQuery({
     queryKey: queryKeys.activeHold(user?.id),
     queryFn: () => api.getActiveHold(),
-    enabled: Boolean(user) && mode !== 'admin',
+    enabled: Boolean(user) && hasSessionToken && user?.id !== 'guest-browse-user' && mode !== 'admin',
     staleTime: 15_000,
   });
+
+  useEffect(() => {
+    if (!hasSessionToken && !isAuthLoading && activeReservation) {
+      writeCachedActiveHold(user?.id, null);
+      setActiveReservation(null);
+      setSessionRecoveredBanner(false);
+      setCurrentScreen((prev) => (prev === 'hold' ? 'campaigns' : prev));
+    }
+  }, [hasSessionToken, isAuthLoading, activeReservation, user?.id]);
 
   useEffect(() => {
     if (!user || mode === 'admin' || !activeHoldData) return;
@@ -315,10 +346,15 @@ const MainApp: React.FC = () => {
     }
   }, [activeHoldData, user, mode]);
 
-  // Parse query params (e.g. ?lottery=slug from Telegram channel link) reusing shared Query cache
+  // Parse query params (e.g. ?lottery=slug or ?tab=tickets from Telegram links) reusing shared Query cache
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'tickets') {
+      setCurrentScreen('history');
+      setActiveTab('history');
+      return;
+    }
     const lotterySlug = params.get('lottery');
     if (lotterySlug) {
       void appQueryClient
@@ -338,66 +374,57 @@ const MainApp: React.FC = () => {
     }
   }, []);
 
-  const handleSelectCampaign = (campaign: CampaignSummary) => {
-    setSelectedCampaign(campaign);
-    setConflictBanner(null);
+  const clearUnsavedSelection = useCallback((campaignId?: string) => {
+    setSelectedNumbers([]);
+    clearLegacyDraftTickets(campaignId);
+  }, []);
 
-    // Restore draft ticket selections if user previously picked numbers in this campaign
-    try {
-      const saved =
-        safeLocalStorage.getItem(`draft_tickets_${campaign.id}`) ||
-        safeSessionStorage.getItem(`draft_tickets_${campaign.id}`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setSelectedNumbers(parsed);
-          triggerHaptic('selection');
-        } else {
-          setSelectedNumbers([]);
-        }
-      } else {
-        setSelectedNumbers([]);
-      }
-    } catch {
-      setSelectedNumbers([]);
+  // Erase any un-held selected numbers immediately whenever the user leaves the ticket grid without holding
+  useEffect(() => {
+    if (currentScreen !== 'grid' && selectedNumbers.length > 0) {
+      clearUnsavedSelection(selectedCampaign?.id);
     }
+  }, [currentScreen, selectedCampaign?.id, selectedNumbers.length, clearUnsavedSelection]);
 
+  const handleSelectCampaign = (campaign: CampaignSummary) => {
+    clearUnsavedSelection(selectedCampaign?.id);
+    clearLegacyDraftTickets(campaign.id);
+    setSelectedCampaign(campaign);
+    setCheckoutNotice(null);
     setCurrentScreen('grid');
   };
 
   const handleToggleNumber = (num: number) => {
-    setConflictBanner(null);
-    setSelectedNumbers((prev) => {
-      const next = prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num];
-      if (selectedCampaign) {
-        if (next.length > 0) {
-          const serialized = JSON.stringify(next);
-          safeLocalStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
-          safeSessionStorage.setItem(`draft_tickets_${selectedCampaign.id}`, serialized);
-        } else {
-          safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-          safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-        }
-      }
-      return next;
-    });
+    setCheckoutNotice(null);
+    setSelectedNumbers((prev) =>
+      prev.includes(num) ? prev.filter((n) => n !== num) : [...prev, num],
+    );
   };
 
   const handleCheckout = async () => {
     if (!selectedCampaign || selectedNumbers.length === 0 || isCheckingOut) return;
 
-    setConflictBanner(null);
+    setCheckoutNotice(null);
     setIsCheckingOut(true);
 
     try {
+      const sessionReady =
+        (hasSessionToken && Boolean(getStoredToken())) || (await ensureCustomerSession());
+      if (!sessionReady) {
+        triggerHaptic('warning');
+        setCheckoutNotice({
+          title: 'Open in Telegram to Hold Numbers',
+          message: `Please open this Mini App inside Telegram (@${botUsername.replace(/^@+/, '')}) to reserve numbers and complete payment.`,
+          variant: 'auth',
+          showOpenTelegram: true,
+        });
+        return;
+      }
+
       const reservation = await api.createReservation(selectedCampaign.id, selectedNumbers);
       setActiveReservation(reservation);
       writeCachedActiveHold(user?.id, reservation);
-      setSelectedNumbers([]);
-      if (selectedCampaign) {
-        safeLocalStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-        safeSessionStorage.removeItem(`draft_tickets_${selectedCampaign.id}`);
-      }
+      clearUnsavedSelection(selectedCampaign.id);
       setCurrentScreen('hold');
       if (
         typeof window !== 'undefined' &&
@@ -415,24 +442,44 @@ const MainApp: React.FC = () => {
           err.code !== 'CAMPAIGN_NOT_OPEN' &&
           err.code !== 'CAMPAIGN_ENDED'
         ) {
-          setConflictBanner(t('conflictError'));
-          setSelectedNumbers([]); // reset selected numbers so user can re-pick
+          setCheckoutNotice({
+            title: 'Tickets Taken',
+            message: t('conflictError'),
+            variant: 'warning',
+          });
+          clearUnsavedSelection(selectedCampaign?.id); // reset selected numbers so user can re-pick
         } else if (err.code === 'RESERVATION_LIMIT_EXCEEDED') {
-          setConflictBanner(
-            err.message ||
-            'Maximum active reservations reached. Please complete payment on your existing hold or cancel it first.',
-          );
+          setCheckoutNotice({
+            title: 'Active Hold Limit Reached',
+            message:
+              err.message ||
+              'Maximum active reservations reached. Please complete payment on your existing hold or cancel it first.',
+            variant: 'warning',
+          });
         } else if (err.status === 401) {
-          setConflictBanner('Session expired or unauthorized. Please re-open the mini app or refresh.');
+          setCheckoutNotice({
+            title: 'Session Expired',
+            message: 'Your session expired or needs Telegram sign-in. Please re-open the Mini App in Telegram or refresh.',
+            variant: 'auth',
+            showOpenTelegram: true,
+          });
         } else {
-          setConflictBanner(err.message || 'Reservation failed. Please try again.');
+          setCheckoutNotice({
+            title: 'Could Not Hold Numbers',
+            message: err.message || 'Reservation failed. Please try again.',
+            variant: 'error',
+          });
         }
       } else {
         const rawMsg = err instanceof Error ? err.message : 'Reservation failed';
         const msg = /failed to fetch|networkerror|load failed/i.test(rawMsg)
           ? 'Network connection error. Please ensure the backend server is reachable and try again.'
           : rawMsg;
-        setConflictBanner(msg);
+        setCheckoutNotice({
+          title: 'Could Not Hold Numbers',
+          message: msg,
+          variant: 'error',
+        });
       }
     } finally {
       setIsCheckingOut(false);
@@ -440,10 +487,12 @@ const MainApp: React.FC = () => {
   };
 
   const handleTabSelect = (tab: 'campaigns' | 'history' | 'my-tickets') => {
+    clearUnsavedSelection(selectedCampaign?.id);
+    setCheckoutNotice(null);
     setActiveTab(tab);
     if (tab === 'campaigns') {
       setCurrentScreen('campaigns');
-    } else if (tab === 'history') {
+    } else if (tab === 'history' || tab === 'my-tickets') {
       setCurrentScreen('history');
     }
   };
@@ -480,6 +529,8 @@ const MainApp: React.FC = () => {
       }
 
       if (currentScreen === 'grid') {
+        clearUnsavedSelection(selectedCampaign?.id);
+        setCheckoutNotice(null);
         setCurrentScreen('campaigns');
       } else if (currentScreen === 'hold') {
         // Keep active hold intact so user can browse or resume seamlessly via the dock
@@ -501,7 +552,7 @@ const MainApp: React.FC = () => {
     return () => {
       tg.BackButton.offClick(handleNativeBack);
     };
-  }, [mode, currentScreen, activeReservation]);
+  }, [mode, currentScreen, activeReservation, selectedCampaign?.id, clearUnsavedSelection]);
 
   // --------------------------------------------------------------------------
   // --------------------------------------------------------------------------
@@ -597,6 +648,8 @@ const MainApp: React.FC = () => {
   };
 
   const handleBottomNavSelect = (tab: NavTab) => {
+    clearUnsavedSelection(selectedCampaign?.id);
+    setCheckoutNotice(null);
     if (tab === 'home') {
       setCurrentScreen('campaigns');
       setActiveTab('campaigns');
@@ -607,6 +660,14 @@ const MainApp: React.FC = () => {
       setCurrentScreen('about');
     }
   };
+
+  const cleanBotUsername = (botUsername || 'OrojackpotBot').replace(/^@+/, '');
+  const telegramStartParam = selectedCampaign
+    ? `play_${selectedCampaign.id.replace(/-/g, '')}`
+    : currentScreen === 'history'
+      ? 'mytickets'
+      : 'open';
+  const telegramDeepLink = `https://t.me/${cleanBotUsername}?start=${telegramStartParam}`;
 
   // Senior Dev Telegram ID check: pure in-memory equality (<0.001ms, zero overhead)
   const configuredSuperAdminTgId = import.meta.env.VITE_SUPERADMIN_TELEGRAM_ID;
@@ -646,7 +707,7 @@ const MainApp: React.FC = () => {
             </p>
             <div className="space-y-2.5 pt-2">
               <a
-                href={`https://t.me/${botUsername}/app`}
+                href={telegramDeepLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="fulus-btn-primary w-full py-3.5 rounded-xl font-bold text-xs sm:text-sm active:scale-95 shadow-xl flex items-center justify-center gap-2"
@@ -739,17 +800,40 @@ const MainApp: React.FC = () => {
         </div>
       )}
 
-      {/* 409 Conflict Banner */}
-      {conflictBanner && (
+      {/* Checkout Conflict / Auth / Error Banner */}
+      {checkoutNotice && (
         <div className="max-w-2xl mx-auto my-3 px-3 sm:px-4 w-full">
-          <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5 shadow-lg animate-pulse">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <span className="font-bold block mb-0.5">Tickets Taken</span>
-              <span>{conflictBanner}</span>
+          <div
+            className={`p-3 sm:p-3.5 rounded-2xl text-xs flex items-start gap-2.5 shadow-lg ${
+              checkoutNotice.variant === 'error'
+                ? 'bg-rose-500/15 border border-rose-500/40 text-rose-200'
+                : 'bg-amber-500/15 border border-amber-500/40 text-amber-200'
+            }`}
+          >
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                checkoutNotice.variant === 'error' ? 'text-rose-400' : 'text-amber-400'
+              }`}
+            />
+            <div className="flex-1 space-y-2">
+              <div>
+                <span className="font-bold block mb-0.5 text-white">{checkoutNotice.title}</span>
+                <span>{checkoutNotice.message}</span>
+              </div>
+              {checkoutNotice.showOpenTelegram && (
+                <a
+                  href={telegramDeepLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00d26a] hover:bg-[#00bf60] text-black font-bold text-[11px] transition-colors active:scale-95"
+                >
+                  <span>Open in Telegram</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
             <button
-              onClick={() => setConflictBanner(null)}
+              onClick={() => setCheckoutNotice(null)}
               className="text-amber-400 hover:text-white font-bold text-xs p-1 active:scale-95"
             >
               ✕
@@ -774,6 +858,10 @@ const MainApp: React.FC = () => {
             <TicketHistory
               isActive={currentScreen === 'history'}
               userId={user?.id}
+              hasSessionToken={hasSessionToken}
+              isAuthLoading={isAuthLoading}
+              botUsername={cleanBotUsername}
+              onRetryAuth={ensureCustomerSession}
               refreshTrigger={ticketsRefreshKey + authVersion}
               onExploreCampaigns={() => {
                 setCurrentScreen('campaigns');
@@ -799,11 +887,15 @@ const MainApp: React.FC = () => {
             campaign={selectedCampaign}
             selectedNumbers={selectedNumbers}
             onToggleNumber={handleToggleNumber}
-            onBack={() => setCurrentScreen('campaigns')}
+            onBack={() => {
+              clearUnsavedSelection(selectedCampaign?.id);
+              setCheckoutNotice(null);
+              setCurrentScreen('campaigns');
+            }}
             onCheckout={handleCheckout}
             isCheckingOut={isCheckingOut}
-            conflictBanner={conflictBanner}
-            onClearConflictBanner={() => setConflictBanner(null)}
+            conflictBanner={checkoutNotice?.message ?? null}
+            onClearConflictBanner={() => setCheckoutNotice(null)}
           />
         )}
 

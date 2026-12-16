@@ -28,7 +28,11 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     clearClientCache();
+    appQueryClient.clear();
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+    window.history.replaceState(null, '', '/');
 
     // Default mock fetch for open campaigns and numbers summary
     global.fetch = vi.fn().mockImplementation((url: string, _options?: RequestInit) => {
@@ -102,11 +106,13 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     const continueBtn = screen.queryByText('Continue to Mini App');
     if (continueBtn) fireEvent.click(continueBtn);
 
-    // Verify campaign is loaded and displayed
+    // Verify campaign is loaded and displayed without Tickets Sold / Tickets Left counters
     await waitFor(() => {
       expect(screen.getByText('Ethiopian New Year Grand Draw')).toBeInTheDocument();
       expect(screen.getAllByText('Toyota Land Cruiser V8').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/250.00/)).toBeInTheDocument();
+      expect(screen.queryByText('Tickets Sold')).not.toBeInTheDocument();
+      expect(screen.queryByText('Tickets Left')).not.toBeInTheDocument();
     });
 
     // Open interactive language switcher and select Afaan Oromoo
@@ -148,8 +154,8 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
       expect(document.querySelector('header h1')).toHaveTextContent('Online House');
       expect(screen.getByRole('button', { name: /Language Selector/i })).toHaveTextContent('ENG');
       expect(screen.getByRole('button', { name: 'Pick Number' })).toBeInTheDocument();
-      expect(screen.getByText('150/2000')).toBeInTheDocument();
-      expect(screen.getByText('1,850')).toBeInTheDocument();
+      expect(screen.queryByText('150/2000')).not.toBeInTheDocument();
+      expect(screen.queryByText('1,850')).not.toBeInTheDocument();
       expect(screen.getByText('8%')).toBeInTheDocument();
     });
   });
@@ -1196,6 +1202,188 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     await waitFor(() => {
       expect(screen.getByTestId('admin-login-card')).toBeInTheDocument();
       expect(screen.queryByText(/1315281002/)).not.toBeInTheDocument();
+    });
+
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('17. Un-held selected numbers are erased when navigating away (e.g. My Tickets or Back) without clicking Hold', async () => {
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+    appQueryClient.clear();
+
+    render(<App />);
+
+    const continueBtn = screen.queryByText('Continue to Mini App');
+    if (continueBtn) fireEvent.click(continueBtn);
+
+    const campaignCard = (await screen.findAllByText('Ethiopian New Year Grand Draw'))[0];
+    fireEvent.click(campaignCard);
+
+    const num4Btn = await screen.findByRole('button', { name: /Number 4,/i });
+    fireEvent.click(num4Btn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
+      expect(screen.queryByText('Draft Saved')).not.toBeInTheDocument();
+    });
+
+    // Navigate to My Tickets via BottomNav WITHOUT clicking Hold Selected Tickets
+    const myTicketsBtns = screen.getAllByRole('button', { name: 'My Tickets' });
+    fireEvent.click(myTicketsBtns[0]!);
+
+    // Must not fail and draft selection must be erased
+    expect(screen.queryByText(/Missing or malformed Authorization header/i)).not.toBeInTheDocument();
+    expect(localStorage.getItem('draft_tickets_camp-123')).toBeNull();
+    expect(sessionStorage.getItem('draft_tickets_camp-123')).toBeNull();
+
+    // Return to Campaigns -> pick same campaign -> previously clicked #4 must NOT remain selected
+    const onlineHouseBtn = screen.getByRole('button', { name: 'Online House' });
+    fireEvent.click(onlineHouseBtn);
+    const campaignCardAgain = (await screen.findAllByText('Ethiopian New Year Grand Draw'))[0];
+    fireEvent.click(campaignCardAgain);
+
+    await screen.findByRole('button', { name: /Number 4, Status: AVAILABLE/i });
+    expect(screen.queryByText(/Hold Selected Tickets/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/0 selected/i)).toBeInTheDocument();
+  });
+
+  it('18. External browser / stale tokenless Player never triggers Missing Authorization header error on My Tickets or Hold', async () => {
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+    appQueryClient.clear();
+    localStorage.clear();
+    // Simulate stale cached tokenless Player from older buggy build
+    localStorage.setItem(
+      'orojackpot_cached_user',
+      JSON.stringify({ id: 'player-user-id', telegramUserId: '888888888', firstName: 'Player', role: 'CUSTOMER' }),
+    );
+
+    const protectedCalls: string[] = [];
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/public-config')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ botUsername: 'AberaEqubBot', customerSupportTelegram: '@support' }),
+        } as Response);
+      }
+      if (urlStr.includes('/auth/telegram')) {
+        // Production backend rejects mock hash outside Telegram
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { code: 'INVALID_SIGNATURE', message: 'Invalid Telegram initData signature' } }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries/camp-123/numbers-summary')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            lotteryId: 'camp-123',
+            totalNumbers: 2000,
+            counts: { available: 2000, held: 0, pendingReview: 0, reserved: 0 },
+            ranges: [{ start: 0, end: 1999, status: 'AVAILABLE' }],
+            cachedAt: new Date().toISOString(),
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries') && options?.method === 'POST') {
+        protectedCalls.push(urlStr);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      if (urlStr.includes('/me/')) {
+        protectedCalls.push(urlStr);
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { code: 'UNAUTHORIZED', message: 'Missing or malformed Authorization header.' } }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+
+    // Stale cached Player without token must be wiped, showing the Telegram welcome card cleanly
+    const continueBtn = await screen.findByText('Continue to Mini App');
+    fireEvent.click(continueBtn);
+
+    const campaignCard = (await screen.findAllByText('Ethiopian New Year Grand Draw'))[0];
+    fireEvent.click(campaignCard);
+
+    // Click #5 -> tap Hold Selected Tickets -> shows clean Telegram sign-in prompt, NOT "Tickets Taken"
+    const num5Btn = await screen.findByRole('button', { name: /Number 5,/i });
+    fireEvent.click(num5Btn);
+    const holdBtn = await screen.findByText(/Hold Selected Tickets/i);
+    fireEvent.click(holdBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Open in Telegram to Hold Numbers/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Tickets Taken/i)).not.toBeInTheDocument();
+    });
+
+    // Navigate to My Tickets -> clears #5 AND shows helpful Telegram launch prompt instead of raw header error
+    fireEvent.click(screen.getByRole('button', { name: 'My Tickets' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Open in Telegram to View Your Tickets/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Missing or malformed Authorization header/i)).not.toBeInTheDocument();
+    });
+    expect(protectedCalls).toHaveLength(0);
+  });
+
+  it('19. TicketHistory handles 401 session expiration cleanly without exposing raw Authorization header errors', async () => {
+    delete (window as unknown as { Telegram?: unknown }).Telegram;
+    appQueryClient.clear();
+    localStorage.setItem('tg_lottery_token', 'valid-shaped-but-rejected-token');
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/public-config')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ botUsername: 'AberaEqubBot' }),
+        } as Response);
+      }
+      if (urlStr.includes('/me/active-hold')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ activeHold: null }) } as Response);
+      }
+      if (urlStr.includes('/me/tickets')) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { code: 'UNAUTHORIZED', message: 'Missing or malformed Authorization header.' } }),
+        } as Response);
+      }
+      if (urlStr.includes('/me')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'user-expired-1', telegramUserId: '123456', firstName: 'Miki', role: 'CUSTOMER' }),
+        } as Response);
+      }
+      if (urlStr.includes('/lotteries')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => [mockCampaign] } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<App />);
+    await screen.findAllByText('Ethiopian New Year Grand Draw');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'My Tickets' })[0]!);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Missing or malformed Authorization header/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Telegram Session Expired|Open in Telegram to View Your Tickets/i),
+      ).toBeInTheDocument();
     });
   });
 });

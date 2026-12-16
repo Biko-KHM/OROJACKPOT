@@ -9,9 +9,11 @@ import {
   Check,
   ShieldCheck,
   Clock,
+  ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import { ReservationDetails } from '../types/index.js';
-import { api } from '../api/client.js';
+import { api, ApiError } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.js';
 import { CustomLoader } from './CustomLoader.js';
 import { triggerHaptic } from '../utils/haptics.js';
@@ -41,6 +43,10 @@ const getInitialCachedTickets = (userId?: string | null): ReservationDetails[] =
 interface TicketHistoryProps {
   isActive?: boolean;
   userId?: string | null;
+  hasSessionToken?: boolean;
+  isAuthLoading?: boolean;
+  botUsername?: string;
+  onRetryAuth?: () => Promise<boolean>;
   refreshTrigger?: number;
   onExploreCampaigns?: () => void;
 }
@@ -53,14 +59,24 @@ const TICKET_STATUS_QUERY = 'PENDING_REVIEW,CONFIRMED';
 export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
   isActive = true,
   userId,
+  hasSessionToken = true,
+  isAuthLoading = false,
+  botUsername = 'OrojackpotBot',
+  onRetryAuth,
   refreshTrigger = 0,
   onExploreCampaigns,
 }) => {
   const { t } = useLanguage();
-  const initialCached = useMemo(() => getInitialCachedTickets(userId), [userId]);
+  const isSyntheticGuestUser =
+    !userId || userId === 'guest-browse-user' || userId === 'player-user-id';
+  const initialCached = useMemo(
+    () => (hasSessionToken && !isSyntheticGuestUser ? getInitialCachedTickets(userId) : []),
+    [userId, hasSessionToken, isSyntheticGuestUser],
+  );
   const [extraTickets, setExtraTickets] = useState<ReservationDetails[]>([]);
   const [statusFilter, setStatusFilter] = useState<TicketFilter>('ALL');
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [isRetryingSession, setIsRetryingSession] = useState<boolean>(false);
   const [hasMoreOverride, setHasMoreOverride] = useState<boolean | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
   const lastRefreshTriggerRef = useRef<number>(refreshTrigger);
@@ -80,7 +96,7 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
       });
       return Array.isArray(data) ? data : [];
     },
-    enabled: isActive,
+    enabled: isActive && hasSessionToken && !isSyntheticGuestUser,
     initialData: initialCached.length > 0 ? initialCached : undefined,
     initialDataUpdatedAt: initialCached.length > 0 ? 0 : undefined,
     staleTime: 45_000,
@@ -160,29 +176,149 @@ export const TicketHistory: React.FC<TicketHistoryProps> = React.memo(({
     setTimeout(() => setCopiedRef(null), 2000);
   };
 
+  const openTelegramBot = () => {
+    const cleanBot = (botUsername || 'OrojackpotBot').replace(/^@+/, '');
+    const tgUrl = `https://t.me/${cleanBot}?start=mytickets`;
+    const tgWebApp = (
+      window as unknown as {
+        Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } };
+      }
+    ).Telegram?.WebApp;
+    if (tgWebApp?.openTelegramLink) {
+      tgWebApp.openTelegramLink(tgUrl);
+      return;
+    }
+    window.open(tgUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  if (isAuthLoading && !hasSessionToken) {
+    return (
+      <CustomLoader
+        fullScreen={false}
+        message="Loading your tickets"
+        subtitle="Syncing your Telegram session"
+      />
+    );
+  }
+
+  if (!hasSessionToken || isSyntheticGuestUser) {
+    return (
+      <div className="max-w-md mx-auto m-4 sm:m-6 p-5 sm:p-6 rounded-2xl bg-[#0e131b] border border-[#1a2230] text-center space-y-4 shadow-xl">
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-[#0c251b] border border-[#123c2a] flex items-center justify-center text-[#00d26a]">
+          <Ticket className="w-6 h-6" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-sm sm:text-base font-bold text-white font-display">
+            Open in Telegram to View Your Tickets
+          </h3>
+          <p className="text-xs text-white/85 leading-relaxed">
+            You are viewing in browser preview mode. Launch the Mini App inside Telegram with your account to view confirmed tickets and active holds.
+          </p>
+        </div>
+        <div className="space-y-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              openTelegramBot();
+            }}
+            className="fulus-btn-primary w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-95"
+          >
+            <span>Open in Telegram</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+          {onExploreCampaigns && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                onExploreCampaigns();
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors active:scale-95"
+            >
+              <span>{t('openCampaigns')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (isLoading && tickets.length === 0) {
     return <CustomLoader fullScreen={false} message="Loading your tickets" subtitle="Checking confirmed entries" />;
   }
 
   if (error) {
+    const isAuthError =
+      (queryError instanceof ApiError && queryError.status === 401) ||
+      /missing or malformed authorization|unauthorized|session expired|token/i.test(error);
+
     return (
       <div className="max-w-md mx-auto m-4 sm:m-6 p-4 sm:p-5 rounded-2xl bg-[#0e131b] border border-rose-500/30 text-rose-300 space-y-3">
         <div className="flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
           <div className="flex-1 text-xs">
-            <p className="font-bold text-white">{t('error')}</p>
-            <p className="text-rose-300/80 mt-1">{error}</p>
+            <p className="font-bold text-white">
+              {isAuthError ? 'Telegram Session Expired' : t('error')}
+            </p>
+            <p className="text-rose-200/90 mt-1 leading-relaxed">
+              {isAuthError
+                ? 'Please re-open this Mini App inside Telegram or tap Retry to refresh your account session.'
+                : /failed to fetch|networkerror|load failed/i.test(error)
+                  ? 'Unable to load your tickets right now. Please check your internet connection and try again.'
+                  : error}
+            </p>
           </div>
         </div>
-        <button
-          onClick={() => {
-            triggerHaptic('light');
-            void refetchTickets();
-          }}
-          className="w-full py-2.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors active:scale-95"
-        >
-          <span>{t('tryAgain')}</span>
-        </button>
+        <div className="space-y-2">
+          {isAuthError && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                openTelegramBot();
+              }}
+              className="fulus-btn-primary w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 active:scale-95"
+            >
+              <span>Open in Telegram</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={isRetryingSession}
+              onClick={async () => {
+                triggerHaptic('light');
+                setIsRetryingSession(true);
+                try {
+                  if (onRetryAuth) {
+                    await onRetryAuth();
+                  }
+                  await refetchTickets();
+                } finally {
+                  setIsRetryingSession(false);
+                }
+              }}
+              className="flex-1 py-2.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors active:scale-95 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRetryingSession ? 'animate-spin' : ''}`} />
+              <span>Retry</span>
+            </button>
+            {onExploreCampaigns && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onExploreCampaigns();
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#131923] hover:bg-[#1a2230] border border-[#1a2230] text-xs font-semibold text-white/90 flex items-center justify-center gap-1.5 transition-colors active:scale-95"
+              >
+                <span>{t('openCampaigns')}</span>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }

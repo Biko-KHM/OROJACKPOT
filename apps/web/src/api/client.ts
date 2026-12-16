@@ -37,10 +37,18 @@ const CSRF_KEY = 'tg_admin_csrf';
 const ADMIN_SESSION_KEY = 'tg_admin_session';
 
 export function getStoredToken(): string | null {
-  return safeLocalStorage.getItem(TOKEN_KEY);
+  const token = safeLocalStorage.getItem(TOKEN_KEY);
+  if (!token || token === 'undefined' || token === 'null') {
+    return null;
+  }
+  return token;
 }
 
 export function setStoredToken(token: string): void {
+  if (!token || token === 'undefined' || token === 'null') {
+    safeLocalStorage.removeItem(TOKEN_KEY);
+    return;
+  }
   safeLocalStorage.setItem(TOKEN_KEY, token);
 }
 
@@ -178,23 +186,43 @@ export function resolveUrl(endpoint: string): string {
   return `${cleanBase}${cleanEndpoint}`;
 }
 
+export const CUSTOMER_SESSION_EXPIRED_EVENT = 'orojackpot:customer-session-expired';
+
+export function dispatchCustomerSessionExpired(message?: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(CUSTOMER_SESSION_EXPIRED_EVENT, { detail: { message } }));
+}
+
 type InternalRequestInit = RequestInit & { _retriedAuth?: boolean; timeoutMs?: number };
 
-let refreshCustomerAuthPromise: Promise<string | null> | null = null;
+const inFlightTelegramAuthByInitData = new Map<
+  string,
+  Promise<{ ok: true; data: { token: string; user: CustomerUser } } | { ok: false; error: ApiError }>
+>();
 
-async function attemptTelegramTokenRenewal(): Promise<string | null> {
-  if (typeof window === 'undefined') return null;
-  const initData = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram
-    ?.WebApp?.initData;
-  if (!initData || typeof initData !== 'string' || !initData.trim()) {
-    return null;
+function isCustomerProtectedEndpoint(endpoint: string): boolean {
+  const path = endpoint.split('?')[0] || '';
+  return (
+    path === '/me' ||
+    path.startsWith('/me/') ||
+    path === '/reservations' ||
+    path.startsWith('/reservations/') ||
+    /^\/lotteries\/[^/]+\/reservations$/.test(path) ||
+    path.startsWith('/uploads/')
+  );
+}
+
+async function exchangeTelegramInitDataOnce(
+  initData: string,
+): Promise<{ ok: true; data: { token: string; user: CustomerUser } } | { ok: false; error: ApiError }> {
+  const existing = inFlightTelegramAuthByInitData.get(initData);
+  if (existing) {
+    return existing;
   }
 
-  if (refreshCustomerAuthPromise) {
-    return refreshCustomerAuthPromise;
-  }
-
-  refreshCustomerAuthPromise = (async () => {
+  const pending = (async (): Promise<
+    { ok: true; data: { token: string; user: CustomerUser } } | { ok: false; error: ApiError }
+  > => {
     try {
       const res = await fetch(resolveUrl('/auth/telegram'), {
         method: 'POST',
@@ -205,21 +233,61 @@ async function attemptTelegramTokenRenewal(): Promise<string | null> {
         },
         body: JSON.stringify({ initData }),
       });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { token?: string };
+
+      let body: any = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: new ApiError(
+            res.status,
+            body?.error?.code || `HTTP_${res.status}`,
+            body?.error?.message || res.statusText || 'Telegram authentication failed',
+            body?.error?.details,
+          ),
+        };
+      }
+
       if (body?.token) {
         setStoredToken(body.token);
-        return body.token;
       }
-      return null;
-    } catch {
-      return null;
+      return {
+        ok: true,
+        data: body as { token: string; user: CustomerUser },
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network authentication error';
+      return {
+        ok: false,
+        error: new ApiError(0, 'NETWORK_ERROR', msg),
+      };
     } finally {
-      refreshCustomerAuthPromise = null;
+      inFlightTelegramAuthByInitData.delete(initData);
     }
   })();
 
-  return refreshCustomerAuthPromise;
+  inFlightTelegramAuthByInitData.set(initData, pending);
+  return pending;
+}
+
+export async function attemptTelegramTokenRenewal(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const initData = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram
+    ?.WebApp?.initData;
+  if (!initData || typeof initData !== 'string' || !initData.trim()) {
+    return null;
+  }
+
+  const result = await exchangeTelegramInitDataOnce(initData);
+  if (result.ok && result.data?.token) {
+    return result.data.token;
+  }
+  return null;
 }
 
 async function request<T>(endpoint: string, options: InternalRequestInit = {}): Promise<T> {
@@ -235,7 +303,10 @@ async function request<T>(endpoint: string, options: InternalRequestInit = {}): 
       headers.set('x-admin-session', adminSession);
     }
   } else {
-    const token = getStoredToken();
+    let token = getStoredToken();
+    if (!token && isCustomerProtectedEndpoint(endpoint) && !options._retriedAuth) {
+      token = await attemptTelegramTokenRenewal();
+    }
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`);
     }
@@ -356,6 +427,13 @@ async function request<T>(endpoint: string, options: InternalRequestInit = {}): 
       clearStoredAdminSession();
       clearStoredCsrf();
       dispatchAdminSessionExpired(data?.error?.message || ADMIN_SESSION_IDLE_MESSAGE);
+    } else if (
+      response.status === 401 &&
+      !isAdminEndpoint &&
+      endpoint !== '/auth/telegram'
+    ) {
+      clearStoredToken();
+      dispatchCustomerSessionExpired(data?.error?.message);
     }
     if (data?.error?.details && typeof data.error.details === 'object') {
       const fieldErrors: string[] = [];
@@ -499,14 +577,16 @@ export const api = {
     return res as CustomerUser;
   },
 
-  // 1. Auth via Telegram InitData
+  // 1. Auth via Telegram InitData (deduplicated single-flight with auto-renewal)
   async authWithTelegram(initData: string): Promise<{ token: string; user: CustomerUser }> {
-    const data = await request<{ token: string; user: CustomerUser }>('/auth/telegram', {
-      method: 'POST',
-      body: JSON.stringify({ initData }),
-    });
-    setStoredToken(data.token);
-    return data;
+    const result = await exchangeTelegramInitDataOnce(initData);
+    if (!result.ok) {
+      throw result.error;
+    }
+    if (result.data?.token) {
+      setStoredToken(result.data.token);
+    }
+    return result.data;
   },
 
   // 2. Open Campaigns (Accelerated with 20s in-memory SWR + in-flight dedup)
