@@ -177,7 +177,7 @@ export function resolveUrl(endpoint: string): string {
   return `${cleanBase}${cleanEndpoint}`;
 }
 
-type InternalRequestInit = RequestInit & { _retriedAuth?: boolean };
+type InternalRequestInit = RequestInit & { _retriedAuth?: boolean; timeoutMs?: number };
 
 let refreshCustomerAuthPromise: Promise<string | null> | null = null;
 
@@ -250,15 +250,29 @@ async function request<T>(endpoint: string, options: InternalRequestInit = {}): 
     headers.set('Content-Type', 'application/json');
   }
 
+  const { _retriedAuth: _ignoredRetried, timeoutMs: customTimeoutMs, ...fetchInit } = options;
+  const timeoutMs = typeof customTimeoutMs === 'number' ? customTimeoutMs : 25000;
+
   const targetUrl = resolveUrl(endpoint);
   const executeFetch = async (): Promise<Response> => {
-    const canAbort = typeof AbortController !== 'undefined' && !options.signal;
+    const canAbort = typeof AbortController !== 'undefined' && !fetchInit.signal;
     const controller = canAbort ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
+    const timeoutId =
+      controller && timeoutMs > 0
+        ? setTimeout(() => {
+          try {
+            controller.abort(
+              new Error('Request timed out. Please check your connection and try again.'),
+            );
+          } catch {
+            controller.abort();
+          }
+        }, timeoutMs)
+        : null;
     try {
       return await fetch(targetUrl, {
         credentials: 'include',
-        ...options,
+        ...fetchInit,
         ...(controller ? { signal: controller.signal } : {}),
         headers,
       });
@@ -271,15 +285,24 @@ async function request<T>(endpoint: string, options: InternalRequestInit = {}): 
   try {
     response = await executeFetch();
   } catch (fetchErr: any) {
-    // If Render backend is waking from hibernation or mobile radio blipped, wait 1.5s and retry once
-    const isNetworkGlitch =
-      fetchErr instanceof TypeError ||
+    const rawMsg = String(fetchErr?.message || '');
+    const isAbortOrTimeout =
       fetchErr?.name === 'AbortError' ||
-      fetchErr?.message?.includes('Failed to fetch') ||
-      fetchErr?.message?.includes('NetworkError');
-    if (isNetworkGlitch && !options.signal?.aborted) {
+      fetchErr?.name === 'TimeoutError' ||
+      rawMsg.toLowerCase().includes('signal is aborted');
+
+    // Only auto-retry transient network failures for safe GET/HEAD or unreached network glitches (never duplicate timed-out POST mutations)
+    const isSafeMethod = method === 'GET' || method === 'HEAD';
+    const isTransientConnectionDrop =
+      fetchErr instanceof TypeError ||
+      rawMsg.includes('Failed to fetch') ||
+      rawMsg.includes('NetworkError');
+
+    if ((isTransientConnectionDrop || (isAbortOrTimeout && isSafeMethod)) && !fetchInit.signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       response = await executeFetch();
+    } else if (isAbortOrTimeout) {
+      throw new Error('Request timed out. Please check your connection and try again.');
     } else {
       throw fetchErr;
     }
@@ -1076,11 +1099,28 @@ export const api = {
 
   async syncLotteryToChannel(
     id: string,
-  ): Promise<{ ok: boolean; message: string; channelConfigured?: boolean }> {
-    return request<{ ok: boolean; message: string; channelConfigured?: boolean }>(
-      `/admin/lotteries/${id}/sync-channel`,
-      { method: 'POST' },
-    );
+  ): Promise<{
+    ok: boolean;
+    message: string;
+    channelConfigured?: boolean;
+    started?: boolean;
+    background?: boolean;
+    alreadyPosting?: boolean;
+    rateLimited?: boolean;
+    cooldownSeconds?: number;
+    messagesSent?: number;
+  }> {
+    return request<{
+      ok: boolean;
+      message: string;
+      channelConfigured?: boolean;
+      started?: boolean;
+      background?: boolean;
+      alreadyPosting?: boolean;
+      rateLimited?: boolean;
+      cooldownSeconds?: number;
+      messagesSent?: number;
+    }>(`/admin/lotteries/${id}/sync-channel`, { method: 'POST', timeoutMs: 45_000 });
   },
 
   async completeManualDraw(

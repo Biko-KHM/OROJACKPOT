@@ -34,7 +34,7 @@ import { authenticateAdmin, authenticateCustomer } from '../auth/middleware.js';
 import { createReservationHandler } from '../reservations/routes.js';
 import { reservationsRateLimiter } from '../security/rateLimiter.js';
 import { LotteryStatus } from '@prisma/client';
-import { updateChannelProgressPost } from '../telegram/service.js';
+import { triggerManualChannelSync } from '../telegram/service.js';
 import { getDrawsByLottery } from '../draws/service.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
@@ -435,17 +435,9 @@ adminLotteriesRouter.post('/:id/sync-channel', async (req: Request, res: Respons
   const requestId = req.headers['x-request-id'] as string;
   const lotteryId = req.params.id as string;
   try {
-    const syncResult = await updateChannelProgressPost(lotteryId, { force: true });
+    const syncResult = await triggerManualChannelSync(lotteryId);
     res.status(200).json({
-      ok: syncResult.success,
-      channelConfigured: syncResult.channelConfigured ?? true,
-      messagesSent: syncResult.messagesSent ?? 0,
-      message:
-        syncResult.channelConfigured === false
-          ? 'No Telegram group or channel is configured in Settings.'
-          : syncResult.success
-            ? 'Telegram group/channel autopost published (auto-deletes after 24 hours).'
-            : syncResult.error || 'Failed to publish to the configured Telegram group/channel.',
+      ...syncResult,
       requestId,
     });
   } catch (err) {

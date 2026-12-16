@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Layers,
   Plus,
@@ -22,6 +22,7 @@ import {
   User,
 } from 'lucide-react';
 import { api, ApiError, peekCached } from '../../api/client.js';
+import { safeLocalStorage } from '../../utils/safeStorage.js';
 import { AdminLottery, PaymentAccount, StructuredPaymentInstructions } from '../../types/index.js';
 import { CustomLoader } from '../CustomLoader.js';
 import { ConfirmDialog, ConfirmDialogTone } from '../ConfirmDialog.js';
@@ -34,6 +35,45 @@ import {
   isValidImageSelection,
   readSelectedFileIntoMemory,
 } from '../../utils/imageCompressor.js';
+
+const SYNC_COOLDOWN_STORAGE_KEY = 'orojackpot_channel_sync_cooldowns_v1';
+
+function readStoredSyncCooldowns(now = Date.now()): Record<string, number> {
+  try {
+    const raw = safeLocalStorage.getItem(SYNC_COOLDOWN_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const active: Record<string, number> = {};
+    for (const [key, val] of Object.entries(parsed || {})) {
+      const ts = Number(val);
+      if (Number.isFinite(ts) && ts > now) {
+        active[key] = ts;
+      }
+    }
+    return active;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredSyncCooldowns(map: Record<string, number>): void {
+  try {
+    const now = Date.now();
+    const active: Record<string, number> = {};
+    for (const [key, ts] of Object.entries(map)) {
+      if (Number.isFinite(ts) && ts > now) {
+        active[key] = ts;
+      }
+    }
+    if (Object.keys(active).length === 0) {
+      safeLocalStorage.removeItem(SYNC_COOLDOWN_STORAGE_KEY);
+    } else {
+      safeLocalStorage.setItem(SYNC_COOLDOWN_STORAGE_KEY, JSON.stringify(active));
+    }
+  } catch {
+    // ignore storage quota/privacy errors
+  }
+}
 
 interface CampaignsViewProps {
   onInspectInventory?: (lotteryId: string, title: string) => void;
@@ -320,6 +360,11 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [exportingLotteryId, setExportingLotteryId] = useState<string | null>(null);
+  const syncInFlightRef = useRef<Set<string>>(new Set());
+  const [syncCooldownUntilById, setSyncCooldownUntilById] = useState<Record<string, number>>(
+    () => readStoredSyncCooldowns(),
+  );
+  const [syncNowMs, setSyncNowMs] = useState<number>(() => Date.now());
   const [confirmModal, setConfirmModal] = useState<{
     tone: ConfirmDialogTone;
     title: string;
@@ -767,7 +812,57 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
     });
   };
 
+  useEffect(() => {
+    const hasActiveCooldown = Object.values(syncCooldownUntilById).some((ts) => ts > syncNowMs);
+    if (!hasActiveCooldown) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setSyncNowMs(now);
+      setSyncCooldownUntilById((prev) => {
+        const next: Record<string, number> = {};
+        let changed = false;
+        for (const [k, ts] of Object.entries(prev)) {
+          if (ts > now) {
+            next[k] = ts;
+          } else {
+            changed = true;
+          }
+        }
+        if (changed) {
+          writeStoredSyncCooldowns(next);
+          return next;
+        }
+        return prev;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [syncCooldownUntilById, syncNowMs]);
+
+  const applySyncCooldown = (lotteryId: string, seconds = 60) => {
+    const now = Date.now();
+    const until = now + Math.max(1, seconds) * 1000;
+    setSyncNowMs(now);
+    setSyncCooldownUntilById((prev) => {
+      const next = { ...prev, [lotteryId]: until };
+      writeStoredSyncCooldowns(next);
+      return next;
+    });
+  };
+
   const handleSyncChannel = async (id: string) => {
+    const now = Date.now();
+    const remainingSec = Math.max(0, Math.ceil(((syncCooldownUntilById[id] || 0) - now) / 1000));
+    if (syncInFlightRef.current.has(id) || remainingSec > 0) {
+      setError(null);
+      setActionSuccess(
+        remainingSec > 0
+          ? `Numbers are already being posted to your Telegram group/channel (continues even if you close the Mini App). Please wait ${remainingSec}s before clicking Sync Channel again.`
+          : 'Posting numbers to your Telegram group/channel is already in progress. Please wait before clicking again.',
+      );
+      return;
+    }
+
+    syncInFlightRef.current.add(id);
     setActionLoadingId(id);
     setActionSuccess(null);
     setError(null);
@@ -786,13 +881,16 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
       } else if (!res.ok) {
         setError(res.message || 'Failed to sync to Telegram group/channel');
       } else {
+        applySyncCooldown(id, res.cooldownSeconds ?? 60);
         setActionSuccess(
-          res.message || 'Telegram group/channel post synced with latest numbers and buyer phones (auto-deletes in 24h).',
+          res.message ||
+            'Posting all numbers to your Telegram group/channel in the background. You can safely close the Mini App while posting continues.',
         );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to sync to Telegram channel');
     } finally {
+      syncInFlightRef.current.delete(id);
       setActionLoadingId(null);
     }
   };
@@ -1265,6 +1363,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
             const ticketPriceFormatted = (Number(camp.ticketPriceMinor || 0) / 100).toFixed(2);
             const totalNumbers = camp.numberEnd - camp.numberStart + 1;
             const isBusy = actionLoadingId === camp.id;
+            const syncCooldownRemainingSec = Math.max(
+              0,
+              Math.ceil(((syncCooldownUntilById[camp.id] || 0) - syncNowMs) / 1000),
+            );
 
             const gridActionClass =
               'h-10 w-full inline-flex items-center justify-center gap-1.5 px-2 xl:px-3 rounded-xl text-[11px] xl:text-xs font-bold transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap';
@@ -1422,17 +1524,31 @@ export const CampaignsView: React.FC<CampaignsViewProps> = (_props) => {
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => void handleSyncChannel(camp.id)}
                           disabled={isBusy}
-                          title="Broadcast / sync remaining numbers and status to Telegram Channel"
-                          className={neutralActionClass}
+                          aria-label="Sync Channel"
+                          title={
+                            syncCooldownRemainingSec > 0
+                              ? `Posting numbers to Telegram... Wait ${syncCooldownRemainingSec}s before clicking again`
+                              : 'Broadcast / sync all numbers and status to Telegram Channel'
+                          }
+                          className={
+                            syncCooldownRemainingSec > 0
+                              ? `${gridActionClass} bg-sky-500/15 hover:bg-sky-500/20 text-sky-300 border border-sky-500/40`
+                              : neutralActionClass
+                          }
                         >
                           {isBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-sky-400" />
                           ) : (
                             <Send className="w-3.5 h-3.5 shrink-0 text-sky-400" />
                           )}
-                          <span>Sync Channel</span>
+                          <span>
+                            {syncCooldownRemainingSec > 0
+                              ? `Posting (${syncCooldownRemainingSec}s)`
+                              : 'Sync Channel'}
+                          </span>
                         </button>
 
                         <button

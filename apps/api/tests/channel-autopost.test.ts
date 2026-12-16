@@ -66,6 +66,8 @@ import {
 } from '../src/modules/telegram/client.js';
 import {
   updateChannelProgressPost,
+  triggerManualChannelSync,
+  resetChannelSyncStateForTests,
   cleanupExpiredChannelPosts,
   runScheduledChannelAutopost,
 } from '../src/modules/telegram/service.js';
@@ -87,6 +89,7 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetChannelSyncStateForTests();
     setTelegramClient(mockClient as ITelegramClient);
     updatePlatformSettingsState({ telegramChannelId: '' });
     mocks.auditLogFindFirst.mockResolvedValue({
@@ -598,5 +601,124 @@ describe('Telegram Group/Channel Sync, Autopost Details & 24h Auto-Delete', () =
     expect(targetChat).toBe('-1001987654321');
     expect(bodyHtml).toContain('Due Auto Campaign');
     expect(bodyHtml).not.toContain('Recent Auto Campaign');
+  });
+
+  it('posts ALL 1-5000 numbers across ~49 chunks even after >15s Telegram 429 retry_after without cutting off at ~1497', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.auditLogFindFirst.mockResolvedValue({
+        details: { telegramChannelId: '-1001987654321', explicitChannelUpdate: true },
+      });
+      mocks.auditLogFindMany.mockResolvedValue([
+        { details: { telegramChannelId: '-1001987654321', explicitChannelUpdate: true } },
+      ]);
+      mocks.lotteryFindUnique.mockResolvedValue({
+        id: 'lot-5000',
+        slug: 'abera-hailu-5000',
+        title: 'ABERA HAILU ONLINE HOUSE',
+        prizeDescription: '5000',
+        ticketPriceMinor: 500000n,
+        numberStart: 1,
+        numberEnd: 5000,
+        status: 'OPEN',
+      });
+      mocks.reservationItemFindMany.mockResolvedValue([]);
+
+      let msgIdSeq = 5000;
+      let hit429Once = false;
+      mocks.sendMessage.mockImplementation(async (_chat: string, text: string) => {
+        // Trigger a 25-second 429 rate limit right around chunk ~15 (~ticket 1497)
+        if (!hit429Once && String(text).includes('<b>1497</b>')) {
+          hit429Once = true;
+          throw new TelegramRateLimitError(25, 'Too Many Requests: retry after 25');
+        }
+        return {
+          message_id: msgIdSeq++,
+          chat: { id: -1001987654321 },
+        };
+      });
+
+      const syncPromise = updateChannelProgressPost('lot-5000', { force: true });
+      await vi.runAllTimersAsync();
+      const res = await syncPromise;
+
+      expect(hit429Once).toBe(true);
+      expect(res.success).toBe(true);
+      expect(res.messagesSent).toBeGreaterThan(40);
+      const sentTexts = mocks.sendMessage.mock.calls.map((c) => String(c[1]));
+      expect(sentTexts.some((t) => t.includes('<b>1</b> - Hinqabamne / አልተያዘም'))).toBe(true);
+      expect(sentTexts.some((t) => t.includes('<b>1497</b> - Hinqabamne / አልተያዘም'))).toBe(true);
+      expect(sentTexts[sentTexts.length - 1]).toContain('<b>5000</b> - Hinqabamne / አልተያዘም');
+      const finalOptions = mocks.sendMessage.mock.calls[mocks.sendMessage.mock.calls.length - 1]?.[2];
+      expect(finalOptions).toEqual(
+        expect.objectContaining({
+          reply_markup: expect.objectContaining({
+            inline_keyboard: [[expect.objectContaining({ text: '🎟 Pick Lucky Numbers' })]],
+          }),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('triggerManualChannelSync starts posting in background (surviving Mini App close) and rate-limits duplicate clicks within 1 minute', async () => {
+    mocks.auditLogFindFirst.mockResolvedValue({
+      details: { telegramChannelId: '@abera_ekub_group', explicitChannelUpdate: true },
+    });
+    mocks.auditLogFindMany.mockResolvedValue([
+      { details: { telegramChannelId: '@abera_ekub_group', explicitChannelUpdate: true } },
+    ]);
+    mocks.lotteryFindUnique.mockResolvedValue({
+      id: 'lot-bg-sync',
+      slug: 'bg-sync',
+      title: 'Background Sync House',
+      prizeDescription: 'Prize',
+      ticketPriceMinor: 10000n,
+      numberStart: 1,
+      numberEnd: 10,
+      status: 'OPEN',
+    });
+    mocks.reservationItemFindMany.mockResolvedValue([]);
+
+    let releaseBackgroundSend!: (value: unknown) => void;
+    const deferredSend = new Promise((resolve) => {
+      releaseBackgroundSend = resolve;
+    });
+    mocks.sendMessage.mockImplementation(() => deferredSend);
+
+    // 1. First click returns immediately without awaiting slow Telegram HTTP calls
+    const firstClick = await triggerManualChannelSync('lot-bg-sync');
+    expect(firstClick).toMatchObject({
+      ok: true,
+      started: true,
+      background: true,
+      channelConfigured: true,
+      cooldownSeconds: 60,
+    });
+
+    // 2. Second click while posting is in progress tells Superadmin it is already posting & does NOT duplicate send
+    const secondClick = await triggerManualChannelSync('lot-bg-sync');
+    expect(secondClick).toMatchObject({
+      ok: true,
+      alreadyPosting: true,
+      rateLimited: true,
+      channelConfigured: true,
+    });
+    expect(secondClick.message).toMatch(/already posting/i);
+
+    // Resolve background send -> completes cleanly
+    releaseBackgroundSend({ message_id: 9001, chat: { id: -100123 } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+
+    // 3. Even after posting finishes quickly (< 60s), another click within 1 minute stays rate-limited
+    const thirdClick = await triggerManualChannelSync('lot-bg-sync');
+    expect(thirdClick).toMatchObject({
+      ok: true,
+      alreadyPosting: true,
+      rateLimited: true,
+    });
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
   });
 });

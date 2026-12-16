@@ -140,9 +140,14 @@ export class DefaultTelegramClient implements ITelegramClient {
     let response: Response;
 
     try {
+      const timeoutSignal =
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(30_000)
+          : undefined;
       response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        ...(timeoutSignal ? { signal: timeoutSignal } : {}),
         body: JSON.stringify(body, (_key, val) =>
           typeof val === 'bigint' ? val.toString() : val,
         ),

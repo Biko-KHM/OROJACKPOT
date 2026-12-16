@@ -2177,5 +2177,66 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
       expect(screen.getByRole('cell', { name: '5000' })).toBeInTheDocument();
     });
   });
+
+  it('22. CampaignsView Sync Channel starts background sync (no 20s timeout abort) and blocks duplicate clicks within 1 minute with friendly status notice', async () => {
+    localStorage.removeItem('orojackpot_channel_sync_cooldowns_v1');
+    let syncPostCalls = 0;
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/sync-channel') && options?.method === 'POST') {
+        syncPostCalls++;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            started: true,
+            background: true,
+            channelConfigured: true,
+            cooldownSeconds: 60,
+            message:
+              'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically.',
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              ...mockCampaignDraft,
+              id: 'camp-sync-5000',
+              title: 'ABERA HAILU ONLINE HOUSE',
+              status: 'OPEN' as const,
+              numberStart: 1,
+              numberEnd: 5000,
+            },
+          ],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<CampaignsView onInspectInventory={vi.fn()} />);
+
+    const syncBtn = await screen.findByRole('button', { name: /Sync Channel/i });
+    fireEvent.click(syncBtn);
+
+    expect(
+      await screen.findByText(/safely close the Mini App — posting continues automatically/i),
+    ).toBeInTheDocument();
+    expect(syncPostCalls).toBe(1);
+    expect(screen.getByText(/Posting \(\d+s\)/i)).toBeInTheDocument();
+
+    // Clicking a second time within 1 minute does NOT trigger a duplicate API request and notifies Superadmin clearly
+    fireEvent.click(screen.getByRole('button', { name: /Sync Channel/i }));
+
+    expect(
+      await screen.findByText(/Numbers are already being posted to your Telegram group\/channel/i),
+    ).toBeInTheDocument();
+    expect(syncPostCalls).toBe(1);
+  });
 });
 

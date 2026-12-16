@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { prisma } from '../../db/index.js';
 import { config } from '../../config/index.js';
 import { logger } from '../../logger/index.js';
-import { getTelegramClient, TelegramApiError, TelegramRateLimitError } from './client.js';
+import { getTelegramClient, TelegramApiError, TelegramNetworkError, TelegramRateLimitError } from './client.js';
 import {
   getPlatformTelegramChannelId,
   ensurePlatformSettingsLoaded,
@@ -1464,7 +1464,198 @@ type ChannelProgressResult = {
   deduplicated?: boolean;
 };
 
+export interface ManualChannelSyncTriggerResult {
+  ok: boolean;
+  channelConfigured: boolean;
+  started?: boolean;
+  background?: boolean;
+  alreadyPosting?: boolean;
+  rateLimited?: boolean;
+  cooldownSeconds?: number;
+  messagesSent?: number;
+  message: string;
+}
+
+const MANUAL_SYNC_COOLDOWN_MS = 60_000;
+const CHANNEL_SYNC_LOCK_TTL_SECONDS = 900;
+
 const inFlightChannelProgressSyncs = new Map<string, Promise<ChannelProgressResult>>();
+const manualSyncCooldownUntil = new Map<string, number>();
+
+export function resetChannelSyncStateForTests(): void {
+  inFlightChannelProgressSyncs.clear();
+  manualSyncCooldownUntil.clear();
+}
+
+type ChannelSyncPreflightOk = {
+  ok: true;
+  normalizedChannelId: string;
+  lottery: NonNullable<Awaited<ReturnType<typeof prisma.lottery.findUnique>>>;
+};
+
+type ChannelSyncPreflightFail = {
+  ok: false;
+  result: ChannelProgressResult;
+};
+
+async function prepareChannelSyncPreflight(
+  lotteryId: string,
+  options?: { force?: boolean },
+): Promise<ChannelSyncPreflightOk | ChannelSyncPreflightFail> {
+  // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache;
+  // force-sync reads directly from Postgres so saved Settings take effect immediately across all workers/instances
+  if (options?.force) {
+    await refreshPlatformSettingsFromStore();
+  } else {
+    await ensurePlatformSettingsLoaded();
+  }
+
+  const rawConfigured = getPlatformTelegramChannelId();
+  const { target: normalizedChannelId, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
+
+  if (!normalizedChannelId) {
+    logger.debug('No Telegram channel/group configured in Superadmin Settings; skipping channel progress update');
+    return { ok: false, result: { success: true, channelConfigured: false } };
+  }
+
+  if (isInviteLink) {
+    return {
+      ok: false,
+      result: {
+        success: false,
+        channelConfigured: true,
+        error:
+          'Telegram invite links (t.me/+...) cannot be used by the Bot API. Please enter the public @username or numeric group ID (-100...) in Settings.',
+      },
+    };
+  }
+
+  const lottery = await prisma.lottery.findUnique({
+    where: { id: lotteryId },
+  });
+  if (!lottery) {
+    return { ok: false, result: { success: false, channelConfigured: true, error: 'Campaign not found.' } };
+  }
+
+  const client = getTelegramClient();
+  // Check that the bot is actually an Administrator in the configured group/channel before posting
+  if (options?.force && typeof client.getMe === 'function' && typeof client.getChatMember === 'function') {
+    try {
+      const bot = await client.getMe();
+      const member = await client.getChatMember(normalizedChannelId, bot.id);
+      const isAdmin = member?.status === 'administrator' || member?.status === 'creator';
+      if (!isAdmin) {
+        return {
+          ok: false,
+          result: {
+            success: false,
+            channelConfigured: true,
+            error: `Bot @${bot.username || bot.first_name} is not an Administrator in "${normalizedChannelId}". Make the bot an Admin in Telegram first.`,
+          },
+        };
+      }
+    } catch (memberErr: unknown) {
+      const mErrMsg = memberErr instanceof Error ? memberErr.message : String(memberErr);
+      if (mErrMsg.includes('chat not found') || mErrMsg.includes('bot is not a member') || mErrMsg.includes('Forbidden')) {
+        return {
+          ok: false,
+          result: {
+            success: false,
+            channelConfigured: true,
+            error: mErrMsg.includes('chat not found')
+              ? `Telegram group/channel "${normalizedChannelId}" was not found. Make sure the bot is added to the group as Admin and double-check the @username or numeric ID (-100...).`
+              : `Bot is not a member of "${normalizedChannelId}". Add the bot to the Telegram group/channel as Administrator.`,
+          },
+        };
+      }
+    }
+  }
+
+  return { ok: true, normalizedChannelId, lottery };
+}
+
+async function getManualSyncCooldownRemainingSec(lotteryId: string): Promise<number> {
+  const now = Date.now();
+  let expiresAtMs = manualSyncCooldownUntil.get(lotteryId) ?? 0;
+  if (expiresAtMs <= now) {
+    manualSyncCooldownUntil.delete(lotteryId);
+    const cachedCooldown = await cache.get<string>(`channel_sync:cooldown:${lotteryId}`).catch(() => null);
+    const parsed = cachedCooldown ? Number(cachedCooldown) : 0;
+    if (Number.isFinite(parsed) && parsed > now) {
+      expiresAtMs = parsed;
+      manualSyncCooldownUntil.set(lotteryId, parsed);
+    }
+  }
+  return expiresAtMs > now ? Math.max(1, Math.ceil((expiresAtMs - now) / 1000)) : 0;
+}
+
+/**
+ * Validates settings/admin permissions upfront, enforces a 1-minute cooldown + active-job check,
+ * and launches the chunked Telegram channel sync in the background so closing the Mini App never
+ * aborts posting all numbers.
+ */
+export async function triggerManualChannelSync(
+  lotteryId: string,
+): Promise<ManualChannelSyncTriggerResult> {
+  const inFlightLockRaw = await cache.get<string>(`channel_sync:inflight:${lotteryId}`).catch(() => null);
+  const isActivelyPosting = inFlightChannelProgressSyncs.has(lotteryId) || Boolean(inFlightLockRaw);
+  const remainingCooldownSec = await getManualSyncCooldownRemainingSec(lotteryId);
+
+  if (isActivelyPosting) {
+    return {
+      ok: true,
+      alreadyPosting: true,
+      rateLimited: true,
+      channelConfigured: true,
+      cooldownSeconds: remainingCooldownSec || 60,
+      message:
+        'Already posting all numbers to your Telegram group/channel in the background. Please wait until posting completes.',
+    };
+  }
+
+  if (remainingCooldownSec > 0) {
+    return {
+      ok: true,
+      alreadyPosting: true,
+      rateLimited: true,
+      channelConfigured: true,
+      cooldownSeconds: remainingCooldownSec,
+      message: `Numbers are already being posted to your Telegram group/channel. Please wait ${remainingCooldownSec}s before clicking Sync Channel again.`,
+    };
+  }
+
+  const preflight = await prepareChannelSyncPreflight(lotteryId, { force: true });
+  if (!preflight.ok) {
+    return {
+      ok: preflight.result.channelConfigured === false,
+      channelConfigured: preflight.result.channelConfigured ?? true,
+      messagesSent: 0,
+      message:
+        preflight.result.channelConfigured === false
+          ? 'No Telegram group or channel is configured in Settings.'
+          : preflight.result.error || 'Failed to publish to the configured Telegram group/channel.',
+    };
+  }
+
+  const expiresAt = Date.now() + MANUAL_SYNC_COOLDOWN_MS;
+  manualSyncCooldownUntil.set(lotteryId, expiresAt);
+  await cache.set(`channel_sync:cooldown:${lotteryId}`, String(expiresAt), 60).catch(() => undefined);
+
+  // Fire and forget in the Node server process; `inFlightChannelProgressSyncs` is populated synchronously
+  void updateChannelProgressPost(lotteryId, { force: true, preloadedPreflight: preflight }).catch((err) => {
+    logger.error({ err, lotteryId }, 'Background manual channel sync failed');
+  });
+
+  return {
+    ok: true,
+    started: true,
+    background: true,
+    channelConfigured: true,
+    cooldownSeconds: 60,
+    message:
+      'Posting all numbers to your Telegram group/channel now. You can safely close the Mini App — posting continues automatically.',
+  };
+}
 
 /**
  * Publishes or updates a lottery campaign's progress autopost in the configured Telegram Group or Channel.
@@ -1473,7 +1664,7 @@ const inFlightChannelProgressSyncs = new Map<string, Promise<ChannelProgressResu
  */
 export async function updateChannelProgressPost(
   lotteryId: string,
-  options?: { force?: boolean },
+  options?: { force?: boolean; preloadedPreflight?: ChannelSyncPreflightOk },
 ): Promise<ChannelProgressResult> {
   // Only manual Sync Channel clicks pass { force: true }; never let automatic triggers post to the group
   if (!options?.force) {
@@ -1501,10 +1692,12 @@ export async function updateChannelProgressPost(
 
 async function executeChannelProgressPost(
   lotteryId: string,
-  options?: { force?: boolean },
+  options?: { force?: boolean; preloadedPreflight?: ChannelSyncPreflightOk },
 ): Promise<ChannelProgressResult> {
   const syncLockKey = `channel_sync:inflight:${lotteryId}`;
-  const lockAcquired = await cache.setNx(syncLockKey, String(Date.now()), 60).catch(() => true);
+  const lockAcquired = await cache
+    .setNx(syncLockKey, String(Date.now()), CHANNEL_SYNC_LOCK_TTL_SECONDS)
+    .catch(() => true);
   if (!lockAcquired) {
     logger.debug({ lotteryId }, 'Channel progress sync already in progress; skipping duplicate trigger');
     return {
@@ -1517,276 +1710,240 @@ async function executeChannelProgressPost(
   }
 
   try {
-    // Always ensure settings (including telegramChannelId) are loaded from Postgres/cache;
-    // force-sync reads directly from Postgres so saved Settings take effect immediately across all workers/instances
-    if (options?.force) {
-      await refreshPlatformSettingsFromStore();
-    } else {
-      await ensurePlatformSettingsLoaded();
+    const preflight =
+      options?.preloadedPreflight ?? (await prepareChannelSyncPreflight(lotteryId, options));
+    if (!preflight.ok) {
+      return preflight.result;
     }
 
-  const rawConfigured = getPlatformTelegramChannelId();
-  const { target: normalizedChannelId, isInviteLink } = normalizeTelegramChannelTarget(rawConfigured);
+    const { normalizedChannelId, lottery } = preflight;
 
-  if (!normalizedChannelId) {
-    logger.debug('No Telegram channel/group configured in Superadmin Settings; skipping channel progress update');
-    return { success: true, channelConfigured: false };
-  }
+    // Clean up any expired (>= 24h old) group/channel posts opportunistically
+    await cleanupExpiredChannelPosts().catch((err) => {
+      logger.debug({ err }, 'Non-blocking cleanupExpiredChannelPosts failed');
+    });
 
-  if (isInviteLink) {
-    return {
-      success: false,
-      channelConfigured: true,
-      error:
-        'Telegram invite links (t.me/+...) cannot be used by the Bot API. Please enter the public @username or numeric group ID (-100...) in Settings.',
-    };
-  }
-
-  // Clean up any expired (>= 24h old) group/channel posts opportunistically
-  await cleanupExpiredChannelPosts().catch((err) => {
-    logger.debug({ err }, 'Non-blocking cleanupExpiredChannelPosts failed');
-  });
-
-  const lottery = await prisma.lottery.findUnique({
-    where: { id: lotteryId },
-  });
-  if (!lottery) {
-    return { success: false, channelConfigured: true, error: 'Campaign not found.' };
-  }
-
-  const now = new Date();
-
-  const confirmedItems = await prisma.reservationItem.findMany({
-    where: {
-      lotteryId,
-      reservation: { status: ReservationStatus.CONFIRMED },
-      lotteryNumber: { status: NumberStatus.RESERVED },
-    },
-    orderBy: { numberValueSnapshot: 'asc' },
-    include: {
-      lotteryNumber: {
-        select: { status: true },
+    const confirmedItems = await prisma.reservationItem.findMany({
+      where: {
+        lotteryId,
+        reservation: { status: ReservationStatus.CONFIRMED },
+        lotteryNumber: { status: NumberStatus.RESERVED },
       },
-      reservation: {
-        select: {
-          user: {
-            select: {
-              telegramUserId: true,
-              username: true,
-              firstName: true,
-              lastName: true,
+      orderBy: { numberValueSnapshot: 'asc' },
+      include: {
+        lotteryNumber: {
+          select: { status: true },
+        },
+        reservation: {
+          select: {
+            user: {
+              select: {
+                telegramUserId: true,
+                username: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+            paymentSubmissions: {
+              where: { status: PaymentStatus.APPROVED },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { paymentReference: true },
             },
           },
-          paymentSubmissions: {
-            where: { status: PaymentStatus.APPROVED },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-            select: { paymentReference: true },
-          },
         },
       },
-    },
-  });
+    });
 
-  const confirmedByNumber = new Map<number, string>();
-  for (const item of confirmedItems) {
-    const numStatus = (item as { lotteryNumber?: { status?: string } }).lotteryNumber?.status;
-    if (numStatus && numStatus !== NumberStatus.RESERVED) {
-      continue;
-    }
-    const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
-    const contact = extractApprovedMemberContact(payRef, item.reservation.user);
-    const phone = (contact.phoneNumber || '').trim();
-    // Reserved numbers display phone number only (never fall back to buyer name or Telegram username)
-    confirmedByNumber.set(item.numberValueSnapshot, phone || 'Reserved');
-  }
-
-  const allNumberLines: string[] = [];
-  for (let num = lottery.numberStart; num <= lottery.numberEnd; num++) {
-    const assigned = confirmedByNumber.get(num);
-    if (assigned) {
-      allNumberLines.push(
-        assigned === 'Reserved'
-          ? `<b>${num}</b> - Reserved`
-          : `<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`,
-      );
-    } else {
-      allNumberLines.push(`<b>${num}</b> - Hinqabamne / አልተያዘም`);
-    }
-  }
-
-  const headerText = `🎟 <b>${escapeTelegramHtml(lottery.title)}</b>`;
-  const footerText = '';
-
-  const chunks = buildChannelPostChunks(headerText, allNumberLines, footerText);
-  const client = getTelegramClient();
-  const miniAppUrl = getCleanMiniAppUrl(`?lottery=${lottery.slug}`);
-  const replyMarkup = {
-    inline_keyboard: [
-      [
-        {
-          text: '🎟 Pick Lucky Numbers',
-          url: miniAppUrl,
-        },
-      ],
-    ],
-  };
-
-  let activeTargetChat = normalizedChannelId;
-  const createdMessageIds: Array<{ chatId: bigint; messageId: bigint }> = [];
-
-  const sendChunkedAutopost = async (chatTarget: string) => {
-    createdMessageIds.length = 0;
-    const interChunkDelayMs = chunks.length > 3 ? 120 : 0;
-
-    for (let i = 0; i < chunks.length; i++) {
-      if (i > 0 && interChunkDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, interChunkDelayMs));
+    const confirmedByNumber = new Map<number, string>();
+    for (const item of confirmedItems) {
+      const numStatus = (item as { lotteryNumber?: { status?: string } }).lotteryNumber?.status;
+      if (numStatus && numStatus !== NumberStatus.RESERVED) {
+        continue;
       }
-      const chunkText = chunks[i]!;
-      const isLastChunk = i === chunks.length - 1;
-      const sendOptions = isLastChunk ? { reply_markup: replyMarkup } : undefined;
-
-      let result: Record<string, unknown> | undefined;
-      let chunkSent = false;
-      for (let attempt = 0; attempt < 3 && !chunkSent; attempt++) {
-        try {
-          result = await client.sendMessage(chatTarget, chunkText, sendOptions);
-          chunkSent = true;
-        } catch (sendErr: unknown) {
-          if (sendErr instanceof TelegramRateLimitError && attempt < 2) {
-            const waitMs = Math.min(Math.max(1, sendErr.retryAfter || 3) * 1000 + 250, 15_000);
-            logger.warn(
-              { lotteryId, chatTarget, chunkIndex: i, totalChunks: chunks.length, waitMs },
-              'Telegram 429 during multi-chunk autopost; waiting to resume on same chunk',
-            );
-            await new Promise((resolve) => setTimeout(resolve, waitMs));
-            continue;
-          }
-          throw sendErr;
-        }
-      }
-
-      if (result && typeof result.message_id === 'number') {
-        const chatObj = result.chat as { id?: number | string } | undefined;
-        let numericChatId = 0n;
-        if (chatObj?.id !== undefined && /^-?\d+$/.test(String(chatObj.id))) {
-          numericChatId = BigInt(chatObj.id);
-        } else if (/^-?\d+$/.test(chatTarget)) {
-          numericChatId = BigInt(chatTarget);
-        }
-        createdMessageIds.push({
-          chatId: numericChatId,
-          messageId: BigInt(result.message_id),
-        });
-      }
-    }
-  };
-
-  try {
-    // Check that the bot is actually an Administrator in the configured group/channel before posting
-    if (options?.force && typeof client.getMe === 'function' && typeof client.getChatMember === 'function') {
-      try {
-        const bot = await client.getMe();
-        const member = await client.getChatMember(activeTargetChat, bot.id);
-        const isAdmin = member?.status === 'administrator' || member?.status === 'creator';
-        if (!isAdmin) {
-          return {
-            success: false,
-            channelConfigured: true,
-            error: `Bot @${bot.username || bot.first_name} is not an Administrator in "${activeTargetChat}". Make the bot an Admin in Telegram first.`,
-          };
-        }
-      } catch (memberErr: unknown) {
-        const mErrMsg = memberErr instanceof Error ? memberErr.message : String(memberErr);
-        if (mErrMsg.includes('chat not found') || mErrMsg.includes('bot is not a member') || mErrMsg.includes('Forbidden')) {
-          throw memberErr;
-        }
-      }
+      const payRef = item.reservation.paymentSubmissions?.[0]?.paymentReference;
+      const contact = extractApprovedMemberContact(payRef, item.reservation.user);
+      const phone = (contact.phoneNumber || '').trim();
+      // Reserved numbers display phone number only (never fall back to buyer name or Telegram username)
+      confirmedByNumber.set(item.numberValueSnapshot, phone || 'Reserved');
     }
 
-    try {
-      await sendChunkedAutopost(activeTargetChat);
-    } catch (err: unknown) {
-      // Automatically migrate if a Telegram Basic Group was upgraded to a Supergroup (-100...)
-      if (err instanceof TelegramApiError && err.migrateToChatId && createdMessageIds.length === 0) {
-        activeTargetChat = err.migrateToChatId;
-        updatePlatformSettingsState({ telegramChannelId: activeTargetChat });
-        await sendChunkedAutopost(activeTargetChat);
+    const allNumberLines: string[] = [];
+    for (let num = lottery.numberStart; num <= lottery.numberEnd; num++) {
+      const assigned = confirmedByNumber.get(num);
+      if (assigned) {
+        allNumberLines.push(
+          assigned === 'Reserved'
+            ? `<b>${num}</b> - Reserved`
+            : `<b>${num}</b> - <code>${escapeTelegramHtml(assigned)}</code>`,
+        );
       } else {
-        throw err;
+        allNumberLines.push(`<b>${num}</b> - Hinqabamne / አልተያዘም`);
       }
     }
 
-    await cache
-      .set(`channel_autopost:last_posted:${lotteryId}`, String(Date.now()), 7 * 24 * 60 * 60)
-      .catch(() => undefined);
+    const headerText = `🎟 <b>${escapeTelegramHtml(lottery.title)}</b>`;
+    const footerText = '';
 
-    return {
-      success: true,
-      channelConfigured: true,
-      messagesSent: createdMessageIds.length || chunks.length,
-    };
-  } catch (err: unknown) {
-    if (err instanceof TelegramRateLimitError) {
-      const waitSeconds = err.retryAfter || 5;
-      return {
-        success: false,
-        throttled: true,
-        channelConfigured: true,
-        messagesSent: createdMessageIds.length,
-        error: `Telegram rate limit reached after sending ${createdMessageIds.length} message(s). Please wait ~${waitSeconds}s before syncing again.`,
-      };
-    }
-
-    const errMsg = err instanceof Error ? err.message : String(err);
-    const isPermissionOrTargetError =
-      errMsg.includes('403') ||
-      errMsg.includes('not a member') ||
-      errMsg.includes('bot was kicked') ||
-      errMsg.includes('chat not found') ||
-      errMsg.includes('not enough rights') ||
-      errMsg.includes('CHAT_WRITE_FORBIDDEN') ||
-      errMsg.includes('need administrator rights') ||
-      errMsg.includes('Unauthorized') ||
-      errMsg.includes('401');
-
-    if (isPermissionOrTargetError) {
-      let friendlyError = `Telegram could not post to "${activeTargetChat}": ${errMsg}`;
-      if (errMsg.includes('not enough rights') || errMsg.includes('CHAT_WRITE_FORBIDDEN') || errMsg.includes('need administrator')) {
-        friendlyError = `Bot does not have permission to send messages in "${activeTargetChat}". Grant Administrator rights with "Send/Post Messages" enabled.`;
-      } else if (errMsg.includes('chat not found')) {
-        friendlyError = `Telegram group/channel "${activeTargetChat}" was not found. Make sure the bot is added to the group as Admin and double-check the @username or numeric ID (-100...).`;
-      } else if (errMsg.includes('403') || errMsg.includes('not a member') || errMsg.includes('bot was kicked')) {
-        friendlyError = `Bot is not a member of "${activeTargetChat}". Add the bot to the Telegram group/channel as Administrator.`;
-      }
-      logger.warn({ lotteryId, channelId: activeTargetChat, errMsg }, friendlyError);
-      return { success: false, channelConfigured: true, error: friendlyError };
-    }
-
-    logger.error({ err, lotteryId, channelId: activeTargetChat }, 'Failed to post Telegram group/channel progress message');
-    throw err;
-  } finally {
-    // Track every newly posted message ID with timestamp (even if a later chunk failed) so 24h cleanup deletes them all cleanly
-    for (const msg of createdMessageIds) {
-      await prisma.channelPost
-        .create({
-          data: {
-            lotteryId,
-            chatId: msg.chatId,
-            messageId: msg.messageId,
-            postType: 'PROGRESS',
-            lastPublishedAt: now,
+    const chunks = buildChannelPostChunks(headerText, allNumberLines, footerText);
+    const client = getTelegramClient();
+    const miniAppUrl = getCleanMiniAppUrl(`?lottery=${lottery.slug}`);
+    const replyMarkup = {
+      inline_keyboard: [
+        [
+          {
+            text: '🎟 Pick Lucky Numbers',
+            url: miniAppUrl,
           },
-        })
-        .catch((persistErr) => {
-          logger.warn(
-            { persistErr, lotteryId, messageId: String(msg.messageId) },
-            'Failed to track ChannelPost for 24h cleanup',
-          );
-        });
+        ],
+      ],
+    };
+
+    let activeTargetChat = normalizedChannelId;
+    const createdMessageIds: Array<{ chatId: bigint; messageId: bigint }> = [];
+
+    const sendChunkedAutopost = async (chatTarget: string) => {
+      createdMessageIds.length = 0;
+      const interChunkDelayMs = chunks.length > 15 ? 1100 : chunks.length > 3 ? 120 : 0;
+      const maxAttempts = chunks.length > 15 ? 10 : 5;
+
+      for (let i = 0; i < chunks.length; i++) {
+        if (i > 0 && interChunkDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, interChunkDelayMs));
+        }
+        const chunkText = chunks[i]!;
+        const isLastChunk = i === chunks.length - 1;
+        const sendOptions = isLastChunk ? { reply_markup: replyMarkup } : undefined;
+
+        let result: Record<string, unknown> | undefined;
+        let chunkSent = false;
+        for (let attempt = 0; attempt < maxAttempts && !chunkSent; attempt++) {
+          try {
+            result = await client.sendMessage(chatTarget, chunkText, sendOptions);
+            chunkSent = true;
+          } catch (sendErr: unknown) {
+            if (sendErr instanceof TelegramRateLimitError && attempt < maxAttempts - 1) {
+              // Honor Telegram's exact retry_after (without prematurely capping to 15s) so large 5000+ ticket syncs never abort midway
+              const waitMs = Math.min(Math.max(1, sendErr.retryAfter || 5) * 1000 + 500, 120_000);
+              logger.warn(
+                { lotteryId, chatTarget, chunkIndex: i, totalChunks: chunks.length, retryAfter: sendErr.retryAfter, waitMs },
+                'Telegram 429 during multi-chunk autopost; waiting full retry_after to resume on same chunk',
+              );
+              await new Promise((resolve) => setTimeout(resolve, waitMs));
+              continue;
+            }
+            if (sendErr instanceof TelegramNetworkError && attempt < maxAttempts - 1) {
+              logger.warn(
+                { lotteryId, chatTarget, chunkIndex: i, totalChunks: chunks.length, err: sendErr.message },
+                'Transient Telegram network error during chunked autopost; retrying chunk',
+              );
+              await new Promise((resolve) => setTimeout(resolve, 2000));
+              continue;
+            }
+            throw sendErr;
+          }
+        }
+
+        if (result && typeof result.message_id === 'number') {
+          const chatObj = result.chat as { id?: number | string } | undefined;
+          let numericChatId = 0n;
+          if (chatObj?.id !== undefined && /^-?\d+$/.test(String(chatObj.id))) {
+            numericChatId = BigInt(chatObj.id);
+          } else if (/^-?\d+$/.test(chatTarget)) {
+            numericChatId = BigInt(chatTarget);
+          }
+          createdMessageIds.push({
+            chatId: numericChatId,
+            messageId: BigInt(result.message_id),
+          });
+        }
+      }
+    };
+
+    const publishedAt = new Date();
+    try {
+      try {
+        await sendChunkedAutopost(activeTargetChat);
+      } catch (err: unknown) {
+        // Automatically migrate if a Telegram Basic Group was upgraded to a Supergroup (-100...)
+        if (err instanceof TelegramApiError && err.migrateToChatId && createdMessageIds.length === 0) {
+          activeTargetChat = err.migrateToChatId;
+          updatePlatformSettingsState({ telegramChannelId: activeTargetChat });
+          await sendChunkedAutopost(activeTargetChat);
+        } else {
+          throw err;
+        }
+      }
+
+      await cache
+        .set(`channel_autopost:last_posted:${lotteryId}`, String(Date.now()), 7 * 24 * 60 * 60)
+        .catch(() => undefined);
+
+      return {
+        success: true,
+        channelConfigured: true,
+        messagesSent: createdMessageIds.length || chunks.length,
+      };
+    } catch (err: unknown) {
+      if (err instanceof TelegramRateLimitError) {
+        const waitSeconds = err.retryAfter || 5;
+        return {
+          success: false,
+          throttled: true,
+          channelConfigured: true,
+          messagesSent: createdMessageIds.length,
+          error: `Telegram rate limit reached after sending ${createdMessageIds.length} message(s). Please wait ~${waitSeconds}s before syncing again.`,
+        };
+      }
+
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const isPermissionOrTargetError =
+        errMsg.includes('403') ||
+        errMsg.includes('not a member') ||
+        errMsg.includes('bot was kicked') ||
+        errMsg.includes('chat not found') ||
+        errMsg.includes('not enough rights') ||
+        errMsg.includes('CHAT_WRITE_FORBIDDEN') ||
+        errMsg.includes('need administrator rights') ||
+        errMsg.includes('Unauthorized') ||
+        errMsg.includes('401');
+
+      if (isPermissionOrTargetError) {
+        let friendlyError = `Telegram could not post to "${activeTargetChat}": ${errMsg}`;
+        if (errMsg.includes('not enough rights') || errMsg.includes('CHAT_WRITE_FORBIDDEN') || errMsg.includes('need administrator')) {
+          friendlyError = `Bot does not have permission to send messages in "${activeTargetChat}". Grant Administrator rights with "Send/Post Messages" enabled.`;
+        } else if (errMsg.includes('chat not found')) {
+          friendlyError = `Telegram group/channel "${activeTargetChat}" was not found. Make sure the bot is added to the group as Admin and double-check the @username or numeric ID (-100...).`;
+        } else if (errMsg.includes('403') || errMsg.includes('not a member') || errMsg.includes('bot was kicked')) {
+          friendlyError = `Bot is not a member of "${activeTargetChat}". Add the bot to the Telegram group/channel as Administrator.`;
+        }
+        logger.warn({ lotteryId, channelId: activeTargetChat, errMsg }, friendlyError);
+        return { success: false, channelConfigured: true, error: friendlyError };
+      }
+
+      logger.error({ err, lotteryId, channelId: activeTargetChat }, 'Failed to post Telegram group/channel progress message');
+      throw err;
+    } finally {
+      // Track every newly posted message ID with timestamp (even if a later chunk failed) so 24h cleanup deletes them all cleanly
+      for (const msg of createdMessageIds) {
+        await prisma.channelPost
+          .create({
+            data: {
+              lotteryId,
+              chatId: msg.chatId,
+              messageId: msg.messageId,
+              postType: 'PROGRESS',
+              lastPublishedAt: publishedAt,
+            },
+          })
+          .catch((persistErr) => {
+            logger.warn(
+              { persistErr, lotteryId, messageId: String(msg.messageId) },
+              'Failed to track ChannelPost for 24h cleanup',
+            );
+          });
+      }
     }
-  }
   } finally {
     await cache.del(syncLockKey).catch(() => undefined);
   }
