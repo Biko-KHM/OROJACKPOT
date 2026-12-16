@@ -2309,5 +2309,88 @@ describe('Step 10: Admin Dashboard & Verification Engine', () => {
     expect(await screen.findByText(/All numbers finished posting to your Telegram group\/channel \(49 message\(s\) sent\)/i)).toBeInTheDocument();
     expect(screen.getByText('Sync Channel')).toBeInTheDocument();
   });
+
+  it('23. PaymentReviewsView Erase Payments opens minimal Delete Payments confirmation without elongated scope/purge details', async () => {
+    let purgePayload: { lotteryId?: string; mode?: string } | null = null;
+    const completedLottery = {
+      ...mockCampaignDraft,
+      id: 'camp-completed-1',
+      slug: 'test111',
+      title: 'test111',
+      status: 'COMPLETED' as const,
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      const urlStr = url.toString();
+      if (urlStr.includes('/admin/payment-submissions/purge-campaign') && options?.method === 'POST') {
+        purgePayload = JSON.parse(String(options.body || '{}'));
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            message: 'Erased payments for test111.',
+          }),
+        } as Response);
+      }
+      if (urlStr.includes('/admin/payment-submissions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              ...mockSubmission,
+              reservation: {
+                ...mockSubmission.reservation,
+                lotteryId: 'camp-completed-1',
+                lotteryTitle: 'test111',
+              },
+            },
+          ],
+        } as Response);
+      }
+      if (urlStr.includes('/admin/lotteries')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [completedLottery],
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
+    });
+
+    render(<PaymentReviewsView currentAdmin={mockSuperadmin} />);
+
+    // Open campaign selector dropdown and pick "test111"
+    await waitFor(() => {
+      expect(screen.getByText('Categorize by Campaign')).toBeInTheDocument();
+    });
+    const campaignDropdownBtn = screen.getAllByRole('button', { name: /All Campaigns/i })[0]!;
+    fireEvent.click(campaignDropdownBtn);
+
+    const testCampaignOptions = await screen.findAllByText('test111');
+    fireEvent.click(testCampaignOptions[0]!);
+
+    const eraseBtn = await screen.findByRole('button', { name: /Erase Payments for This Campaign/i });
+    fireEvent.click(eraseBtn);
+
+    // Verify minimal modal content without elongated scope/purge blocks
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Delete Payments?')).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to delete all payments for/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Strict Single-Campaign Scope/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Target Single Campaign/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Purge Mode/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Campaign ID:/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Type PURGE to confirm/i)).not.toBeInTheDocument();
+
+    // Clicking Delete executes purge directly
+    fireEvent.click(screen.getByRole('button', { name: /^Delete$/i }));
+    await waitFor(() => {
+      expect(purgePayload).toEqual({ lotteryId: 'camp-completed-1', mode: 'ALL' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
 });
 

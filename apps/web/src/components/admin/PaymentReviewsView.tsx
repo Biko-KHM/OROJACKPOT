@@ -110,12 +110,10 @@ export const PaymentReviewsView: React.FC = () => {
   const [selectedCampaign, setSelectedCampaign] = useState<string>('ALL');
   const [selectedReviewerId, setSelectedReviewerId] = useState<string>('ALL');
 
-  // Purge Campaign Payments Modal State
+  // Erase Campaign Payments Modal State
   const [isPurgeModalOpen, setIsPurgeModalOpen] = useState(false);
   const [purgeTargetLotteryId, setPurgeTargetLotteryId] = useState<string>('');
-  const [purgeMode, setPurgeMode] = useState<'ALL' | 'PENDING_ONLY'>('ALL');
   const [isPurging, setIsPurging] = useState(false);
-  const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -239,8 +237,6 @@ export const PaymentReviewsView: React.FC = () => {
       return;
     }
     setPurgeTargetLotteryId(targetId);
-    setPurgeMode('ALL');
-    setPurgeConfirmText('');
     setIsPurgeModalOpen(true);
   };
 
@@ -249,16 +245,12 @@ export const PaymentReviewsView: React.FC = () => {
       setError('Please select a campaign to erase payments.');
       return;
     }
-    if (purgeConfirmText.toUpperCase() !== 'PURGE') {
-      setError('Please type "PURGE" to confirm this action.');
-      return;
-    }
 
     setIsPurging(true);
     setActionSuccess(null);
     setError(null);
     try {
-      const res = await api.purgeCampaignPayments(purgeTargetLotteryId, purgeMode);
+      const res = await api.purgeCampaignPayments(purgeTargetLotteryId, 'ALL');
       setIsPurgeModalOpen(false);
       setActionSuccess(res.message);
       await fetchSubmissions();
@@ -1515,128 +1507,75 @@ export const PaymentReviewsView: React.FC = () => {
         </div>
       )}
 
-      {/* Purge Campaign Payments Modal (Overload Safety) */}
+      {/* Minimal Erase Campaign Payments Confirmation Modal */}
       {isPurgeModalOpen && (
-        <div className="fixed inset-0 z-60 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[#0e131b] border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-[#1a2230] pb-3">
-              <div className="flex items-center gap-2 text-rose-400 font-extrabold text-base">
-                <Trash2 className="w-5 h-5 text-rose-400 shrink-0" />
-                <span>Erase Single Campaign Payments & Reset</span>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="erase-payments-modal-title"
+          onClick={() => !isPurging && setIsPurgeModalOpen(false)}
+          className="fixed inset-0 z-60 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-[#0e131b] border border-rose-500/35 rounded-2xl p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <h3
+                  id="erase-payments-modal-title"
+                  className="text-sm font-extrabold text-white leading-tight"
+                >
+                  Delete Payments?
+                </h3>
               </div>
               <button
                 type="button"
+                disabled={isPurging}
                 onClick={() => setIsPurgeModalOpen(false)}
-                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-[#1a2230]"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-[#1a2230] disabled:opacity-50"
+                aria-label="Close delete dialog"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              In case the system becomes overloaded with high transaction volume, conflicting holds, or stalled payments, this tool safely clears payment records and restores ticket numbers back to <b className="text-emerald-400">AVAILABLE</b>.
+            <p className="text-xs text-slate-200 leading-relaxed">
+              Are you sure you want to delete all payments for{' '}
+              <span className="font-bold text-white">
+                &ldquo;
+                {lotteries.find((l) => l.id === purgeTargetLotteryId)?.title ||
+                  selectedCampaign ||
+                  'this campaign'}
+                &rdquo;
+              </span>
+              ?
             </p>
 
-            {/* Target Campaign (Strictly Single Campaign) */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-white">
-                Target Single Campaign
-              </label>
-              <div className="p-3.5 rounded-2xl bg-[#080b10] border border-[#1a2230] flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <span className="text-sm font-extrabold text-white">
-                    {lotteries.find((l) => l.id === purgeTargetLotteryId)?.title || selectedCampaign || 'Single Campaign'}
-                  </span>
-                  <span className="block text-[11px] text-white/90">
-                    Campaign ID: <code className="text-slate-300">{purgeTargetLotteryId}</code>
-                  </span>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#0c251b] text-emerald-400 border border-[#123c2a]">
-                  Single Campaign
-                </span>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-900/40 text-xs text-rose-300 leading-relaxed">
-              ⚠️ <b>Strict Single-Campaign Scope:</b> This overload relief action deletes payment submissions and releases held tickets for <b>only this single campaign</b>. All other campaigns in the system will remain completely untouched.
-            </div>
-
-            {/* Purge Mode Selection */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-white">
-                Purge Mode
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPurgeMode('ALL')}
-                  className={`p-3 rounded-2xl border text-left transition-all space-y-1 ${purgeMode === 'ALL'
-                    ? 'bg-rose-950/60 border-rose-500 text-rose-200 shadow-md'
-                    : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:text-white'
-                    }`}
-                >
-                  <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                    <span className={`w-2.5 h-2.5 rounded-full ${purgeMode === 'ALL' ? 'bg-rose-400' : 'bg-slate-600'}`} />
-                    <span>All Payments & Holds</span>
-                  </div>
-                  <p className="text-[10.5px] leading-tight text-white/90">
-                    Full wipe. Clears all submissions & reservations. Restores 100% of tickets back to AVAILABLE.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPurgeMode('PENDING_ONLY')}
-                  className={`p-3 rounded-2xl border text-left transition-all space-y-1 ${purgeMode === 'PENDING_ONLY'
-                    ? 'bg-amber-950/60 border-amber-500 text-amber-200 shadow-md'
-                    : 'bg-[#080b10] border-[#1a2230] text-white/90 hover:text-white'
-                    }`}
-                >
-                  <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                    <span className={`w-2.5 h-2.5 rounded-full ${purgeMode === 'PENDING_ONLY' ? 'bg-amber-400' : 'bg-slate-600'}`} />
-                    <span>Pending / Unapproved Only</span>
-                  </div>
-                  <p className="text-[10.5px] leading-tight text-white/90">
-                    Removes only unreviewed submissions and held numbers. Keeps already confirmed tickets intact.
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            {/* Confirmation Safety Input */}
-            <div className="p-3.5 rounded-2xl bg-[#080b10] border border-rose-900/40 space-y-2">
-              <span className="text-[11px] text-slate-300 font-semibold block">
-                To confirm, type <b className="text-rose-400 font-mono tracking-wider">PURGE</b> in the box below:
-              </span>
-              <input
-                type="text"
-                value={purgeConfirmText}
-                onChange={(e) => setPurgeConfirmText(e.target.value)}
-                placeholder="Type PURGE to confirm"
-                className="w-full px-3 py-2 rounded-xl bg-[#0e131b] border border-rose-900/60 text-xs font-mono font-bold text-white uppercase placeholder-white focus:outline-none focus:border-rose-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
+                disabled={isPurging}
                 onClick={() => setIsPurgeModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-[#131923] border border-[#1a2230] text-slate-300 font-bold text-xs hover:text-white"
+                className="px-4 py-2 rounded-xl bg-[#131923] border border-[#1a2230] text-slate-300 font-bold text-xs hover:text-white transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void handleExecutePurge()}
-                disabled={isPurging || purgeConfirmText.toUpperCase() !== 'PURGE' || !purgeTargetLotteryId}
-                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center gap-2 disabled:opacity-40 shadow-lg shadow-rose-900/40 transition-all active:scale-95"
+                disabled={isPurging || !purgeTargetLotteryId}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs inline-flex items-center gap-1.5 disabled:opacity-40 shadow-lg shadow-rose-900/40 transition-all active:scale-95"
               >
                 {isPurging ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Trash2 className="w-3.5 h-3.5" />
                 )}
-                <span>Confirm & Erase Payments</span>
+                <span>Delete</span>
               </button>
             </div>
           </div>
