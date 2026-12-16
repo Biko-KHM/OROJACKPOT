@@ -1008,7 +1008,7 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     expect(bgImg.closest('div')?.className).toContain('#FDCE02');
   });
 
-  it('14. Customer HoldScreen requires Phone Number before uploading payment proof', async () => {
+  it('14. Customer HoldScreen requires Full Name and Phone Number before uploading payment proof', async () => {
     const activeHoldRes = {
       id: 'hold-phone-req',
       publicReference: 'RES-998877',
@@ -1054,9 +1054,11 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
     if (continueBtn) fireEvent.click(continueBtn);
 
     await screen.findByText(/Upload Payment Receipt/i);
-    expect(screen.getByText(/required \*/i)).toBeInTheDocument();
+    // Both Full Name and Phone Number show required * (never optional)
+    expect(screen.getAllByText(/required \*/i)).toHaveLength(2);
+    expect(screen.queryByText(/^optional$/i)).not.toBeInTheDocument();
 
-    // Attach receipt file without entering phone number
+    // Attach receipt file
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     const mockPdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'receipt.pdf', {
       type: 'application/pdf',
@@ -1066,9 +1068,19 @@ describe('Step 9: Telegram Lottery Mini App Frontend', () => {
 
     const submitBtn = screen.getByRole('button', { name: /Submit Payment for Verification/i });
     expect(submitBtn).not.toBeDisabled();
-    fireEvent.click(submitBtn);
 
+    // Missing Phone Number blocks submission
+    fireEvent.click(submitBtn);
     expect(await screen.findByText(/Please enter your Phone Number to submit payment/i)).toBeInTheDocument();
+
+    // Enter Phone Number but clear Full Name -> Full Name required error blocks submission
+    const phoneInput = screen.getByPlaceholderText(/e\.g\. 0912 345 678/i);
+    const nameInput = screen.getByPlaceholderText(/e\.g\. Abebe Kebede/i);
+    fireEvent.change(phoneInput, { target: { value: '0911223344' } });
+    fireEvent.change(nameInput, { target: { value: '' } });
+    fireEvent.click(submitBtn);
+    expect(await screen.findByText(/Please enter your Full Name to submit payment/i)).toBeInTheDocument();
+
     expect(fetchSpy).not.toHaveBeenCalledWith(
       expect.stringContaining('/uploads/payment-proof'),
       expect.anything(),

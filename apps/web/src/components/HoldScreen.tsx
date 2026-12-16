@@ -178,9 +178,9 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const autoTelegramHandle = user?.username ? `@${user.username}` : '';
   const autoTelegramId = user?.telegramUserId ? String(user.telegramUserId) : '';
   const autoFullName =
-    (user?.firstName || user?.lastName
-      ? [user.firstName, user.lastName].filter(Boolean).join(' ')
-      : autoTelegramHandle || (autoTelegramId ? `Player #${autoTelegramId}` : '')) || '';
+    user?.firstName || user?.lastName
+      ? [user.firstName, user.lastName].filter(Boolean).join(' ').trim()
+      : '';
 
   // File upload & Contact Info state (restored seamlessly from draft if user switched apps)
   const [file, setFile] = useState<File | null>(() =>
@@ -194,8 +194,9 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fullNameInput, setFullNameInput] = useState<string>(
-    () => initialDraft?.fullNameInput || autoFullName,
+    () => (initialDraft?.fullNameInput !== undefined ? initialDraft.fullNameInput : autoFullName),
   );
+  const hasUserEditedNameRef = React.useRef<boolean>(initialDraft?.fullNameInput !== undefined);
   const [phoneInput, setPhoneInput] = useState<string>(() => initialDraft?.phoneInput || '');
   const [draftReceiptDataUrl, setDraftReceiptDataUrl] = useState<string | undefined>(
     () => initialDraft?.receiptDataUrl,
@@ -206,9 +207,10 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
   const [showCancelConfirm, setShowCancelConfirm] = useState<boolean>(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  // Sync if user object resolves asynchronously
+  // Sync if user object resolves asynchronously (only when user hasn't edited or cleared Full Name)
   useEffect(() => {
-    if (!fullNameInput && autoFullName) {
+    if (!hasUserEditedNameRef.current && !fullNameInput && autoFullName) {
+      hasUserEditedNameRef.current = true;
       setFullNameInput(autoFullName);
     }
   }, [autoFullName, fullNameInput]);
@@ -395,6 +397,16 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
     const phone = phoneInput.trim();
     const normalizedPhoneDigits = phone.replace(/[\s\-()]/g, '');
 
+    if (!customName && !phone) {
+      setErrorMessage(t('contactRequiredError'));
+      return;
+    }
+
+    if (!customName) {
+      setErrorMessage(t('nameRequiredError'));
+      return;
+    }
+
     if (!phone) {
       setErrorMessage(t('phoneRequiredError'));
       return;
@@ -405,17 +417,17 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
       return;
     }
 
-    // Automatically take the verified Telegram username or ID - no manual filling required
+    // Automatically take the verified Telegram username or ID
     const verifiedIdentity = autoTelegramHandle
       ? `${autoTelegramHandle} (TG: ${autoTelegramId || 'Verified'})`
       : autoTelegramId
         ? `TG: ${autoTelegramId}`
-        : autoFullName || 'Authenticated Player';
+        : customName || 'Authenticated Player';
 
-    // Construct tamper-proof combined reference with verified Telegram identity
+    // Construct tamper-proof combined reference with verified Telegram identity, required Full Name, and Phone Number
     const referenceParts = [
       verifiedIdentity,
-      customName && customName !== verifiedIdentity && customName !== autoTelegramHandle ? customName : null,
+      customName && customName !== verifiedIdentity ? customName : null,
       phone ? `Phone: ${phone}` : null,
     ].filter(Boolean);
     const combinedReference = referenceParts.join(' • ');
@@ -707,19 +719,29 @@ export const HoldScreen: React.FC<HoldScreenProps> = ({
             <div>
               <label className="block text-xs font-bold text-white uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>{t('fullNameLabel')}</span>
-                <span className="text-xs text-white/90 font-medium lowercase font-mono">optional</span>
+                <span
+                  className={`text-xs font-bold lowercase font-mono ${
+                    fullNameInput.trim() ? 'text-emerald-400' : 'text-amber-400'
+                  }`}
+                >
+                  {t('requiredBadge')}
+                </span>
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-white/90 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  required
                   value={fullNameInput}
                   onChange={(e) => {
+                    hasUserEditedNameRef.current = true;
                     setFullNameInput(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
                   placeholder={t('namePlaceholder')}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border border-fulus-border text-xs sm:text-sm text-white placeholder-white focus:outline-none focus:border-emerald-500 font-medium transition-colors"
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0c1017] border text-xs sm:text-sm text-white placeholder-white focus:outline-none focus:border-emerald-500 font-medium transition-colors ${
+                    !fullNameInput.trim() && errorMessage ? 'border-rose-500/60' : 'border-fulus-border'
+                  }`}
                   disabled={isSubmitting || isExpired}
                 />
               </div>
